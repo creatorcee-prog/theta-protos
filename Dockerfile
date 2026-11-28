@@ -1,5 +1,6 @@
 # Theta on Railway with a real browser (server/browser.py drives real Google Chrome through Patchright,
-# headed under Xvfb, with headless Chromium as a fallback).
+# headed under Xvfb). There is no headless-Chromium fallback in production: if Patchright, Chrome, or a display
+# is missing, the browser refuses to start instead of running a build bot checks spot.
 # Railway builds this root Dockerfile on its own; railway.json still supplies the healthcheck and restart policy.
 #
 # The official Playwright image: Ubuntu 24.04 (noble), Python 3.12 as `python`/`python3`, pip, and the browsers'
@@ -16,8 +17,9 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 # A virtual display, so real Chrome can run headed (Patchright's real fingerprint) with no monitor.
-# browser.py starts Xvfb on :99 itself when DISPLAY is unset, and stops it when the browser goes idle.
-RUN apt-get update && apt-get install -y --no-install-recommends xvfb && rm -rf /var/lib/apt/lists/*
+# browser.py starts Xvfb on :99 itself when no usable display is set, and stops it when the browser goes idle.
+# xdotool: live.py's real-pointer clicks on Theta's screen (a CDP click resets some human checks).
+RUN apt-get update && apt-get install -y --no-install-recommends xvfb xdotool && rm -rf /var/lib/apt/lists/*
 
 # dependencies first, so code changes don't reinstall them
 COPY requirements.txt .
@@ -25,7 +27,11 @@ RUN python3 -m pip install -r requirements.txt playwright==1.63.0 \
  && python3 -m patchright install chrome \
  && python3 -m playwright install chromium \
  && rm -rf /ms-playwright/firefox-* /ms-playwright/webkit-* \
- && python3 -c "import patchright, playwright, sys; print('patchright ok on', sys.version)"
+ && python -c "import patchright, playwright, sys; print('patchright ok on', sys.version)" \
+ && python -c "from patchright.sync_api import sync_playwright; \
+p = sync_playwright().start(); \
+b = p.chromium.launch(channel='chrome', headless=True, args=['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu']); \
+print('chrome ok:', b.version); b.close(); p.stop()"
 
 # The Bitwarden CLI (server/bitwarden.py signs Theta's browser in with Bitwarden logins): the official standalone
 # build, pinned and checked against its SHA-256 (taken from the GitHub release download, 2026-11-27).

@@ -616,4 +616,55 @@ for k in ("BW_BIN", "BW_CLIENTID", "BW_CLIENTSECRET", "BW_PASSWORD", "BW_FOLDER"
     os.environ.pop(k)
 bitwarden.reset()
 
+# ---------------------------------------------------------------- the headed-Chrome launch: no silent fallback, proxy, display
+os.environ["BROWSER_PROXY"] = "http://user:secret@proxy.example:8080"
+p = browser._browser_proxy()
+check("BROWSER_PROXY: credentials parsed off the URL, server kept clean",
+      p == {"server": "http://proxy.example:8080", "username": "user", "password": "secret"})
+check("and the launch log never shows them", browser._proxy_display(p) == "http://proxy.example:8080"
+      and "secret" not in browser._proxy_display(p) and "user" not in browser._proxy_display(p))
+os.environ["BROWSER_PROXY"] = "socks5://127.0.0.1:1055"
+check("a bare socks5 proxy needs no credentials", browser._browser_proxy() == {"server": "socks5://127.0.0.1:1055"})
+os.environ.pop("BROWSER_PROXY")
+os.environ["PROTOS_BROWSER_PROXY"] = "http://proxy.example:3128"
+check("the old PROTOS_BROWSER_PROXY still works", browser._browser_proxy() == {"server": "http://proxy.example:3128"})
+os.environ.pop("PROTOS_BROWSER_PROXY")
+check("no proxy set: none", browser._browser_proxy() is None and browser._proxy_display(None) == "none")
+os.environ["BROWSER_PROXY"] = "not a url"
+try:
+    browser._browser_proxy()
+    bad_proxy = False
+except tools.ToolError:
+    bad_proxy = True
+check("a malformed BROWSER_PROXY fails loudly instead of half-working", bad_proxy)
+os.environ.pop("BROWSER_PROXY")
+
+check("a DISPLAY that answers nothing is not trusted",
+      not browser._display_ok(":199") and not browser._display_ok("nonsense") and not browser._display_ok(""))
+real_display = browser._display
+browser._display = lambda: False
+try:
+    browser._persistent_context(object())
+    refused = False
+except tools.ToolError as e:
+    refused = "headed" in str(e)
+browser._display = real_display
+check("with no usable display the launch refuses instead of going headless", refused)
+browser._log_launch("patchright", "chrome", False, {"server": "socks5://127.0.0.1:1055"})
+info = browser.launch_info()
+check("the launch line records engine, channel, headless and proxy for the Railway logs",
+      info.get("engine") == "patchright" and info.get("channel") == "chrome" and info.get("headless") is False
+      and info.get("proxy") == "socks5://127.0.0.1:1055")
+browser._LAUNCH_INFO.clear()
+
+s = browser._engine.sessions["theta"]
+n = len(LOG["routed"])
+s.page._route("wss://example.com/live")
+s.page._route("ws://evil.example/x")
+s.page._route("chrome://version/")
+routed = LOG["routed"][n:]
+check("the route guard lets a websocket to a public host through, and blocks one to a private host",
+      ("wss://example.com/live", "continue") in routed and ("ws://evil.example/x", "abort") in routed)
+check("and Chrome's own pages aren't blocked by it", ("chrome://version/", "continue") in routed)
+
 print("all browser tests passed")

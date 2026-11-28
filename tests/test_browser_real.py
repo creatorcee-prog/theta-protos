@@ -358,6 +358,25 @@ check("a frame is a JPEG, scaled to the width asked", jpg[:3] == b"\xff\xd8\xff"
       and size["height"] == 640 and len(jpg) < 150_000)
 
 
+def _no_viewport_size():
+    """live._viewport on a context with no viewport (the production shape): the size comes from CDP."""
+    prof = tempfile.mkdtemp()
+    ctx2 = browser._engine.pw.chromium.launch_persistent_context(
+        prof, executable_path=_local_chromium(), headless=True, no_viewport=True,
+        args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--window-size=800,600"])
+    try:
+        pg = ctx2.new_page()
+        pg.goto("about:blank")
+        return live._viewport(browser._Session(ctx2, pg))
+    finally:
+        ctx2.close()
+
+
+vp2 = browser._engine.call(lambda eng: _no_viewport_size())
+check("live._viewport reads the real window size from CDP with no viewport set (not the 1280x900 guess)",
+      vp2["width"] == 800 and 400 < vp2["height"] < 600)
+
+
 def box(text):
     def work(eng):
         s = eng.sessions["theta"]
@@ -380,6 +399,9 @@ check("a page's 'Are you sure?' is passed to the user, answered no until they sa
 r = live.act("theta", live.clean_act({"type": "tap", "x": x, "y": y, "accept": True}))
 ok, out = act({"do": "scroll", "text": "up"})
 check("their OK goes ahead", "Removed" in out and any("accepted" in d for d in r["dialogs"]))
+check("no headed launch was recorded here, so a tap falls back to CDP instead of xdotool",
+      browser.launch_info() == {}
+      and browser._engine.call(lambda eng: live._os_click(eng.sessions["theta"], 10, 10)) is False)
 try:
     live.act("theta", live.clean_act({"type": "goto", "url": "http://127.0.0.1:%d/private.png" % PORT}))
     went = True

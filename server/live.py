@@ -21,6 +21,8 @@ the page has closed.
 import base64
 import os
 import secrets
+import shutil
+import subprocess
 import threading
 import time
 
@@ -64,7 +66,8 @@ def state(bot="theta"):
 def _viewport(s):
     """The page's size in CSS pixels: Playwright's viewport when one is set, else what CDP reports.
     Patchright's persistent context runs with no_viewport=True, so viewport_size is None there and the
-    window is the viewport."""
+    window is the viewport. (Page.getLayoutMetrics names the size clientWidth/clientHeight, not
+    width/height: reading the wrong keys silently fell back to the 1280x900 guess and mis-scaled taps.)"""
     vp = s.page.viewport_size
     if vp:
         return vp
@@ -73,8 +76,8 @@ def _viewport(s):
         if cdp is None:
             cdp = s.cdp = s.context.new_cdp_session(s.page)
         css = cdp.send("Page.getLayoutMetrics").get("cssLayoutViewport") or {}
-        if css.get("width"):
-            return {"width": int(css["width"]), "height": int(css["height"])}
+        if css.get("clientWidth") and css.get("clientHeight"):
+            return {"width": int(css["clientWidth"]), "height": int(css["clientHeight"])}
     except Exception:  # noqa: BLE001  CDP isn't there: fall back to the old guess
         pass
     return {"width": 1280, "height": 900}
@@ -212,12 +215,42 @@ def act(bot, a):
     return browser._engine.call(work, timeout=40)
 
 
+def _os_click(s, x_css, y_css):
+    """A real X11 click at CSS point (x_css, y_css): xdotool moves the actual pointer and clicks, so a Cloudflare
+    Turnstile checkbox sees a human pointer, not a CDP input event. True when it ran; False when xdotool or a
+    headed display isn't there (the caller falls back to CDP mouse.click). The frame's fractions are CSS pixels
+    of the page viewport; the window's screen position and its top bar are measured live (window.screenX/screenY
+    and outerHeight - innerHeight) rather than guessed, and the Chrome window is launched at (0, 0) with no
+    window manager to move it."""
+    info = browser.launch_info()  # {} unless the persistent Chrome launch recorded a headed display
+    display = info.get("display") or ""
+    if info.get("headless") is not False or not display or not shutil.which("xdotool"):
+        return False
+    try:
+        geom = s.page.evaluate("() => [window.screenX, window.screenY, window.outerHeight - window.innerHeight,"
+                               " window.devicePixelRatio]")
+        sx, sy, bar, dpr = (float(v) for v in geom)
+    except Exception:  # noqa: BLE001  the page went away: say nothing, the CDP fallback runs instead
+        return False
+    x = round(sx + x_css * dpr)
+    y = round(sy + bar + y_css * dpr)
+    env = dict(os.environ)
+    env["DISPLAY"] = display
+    try:
+        r = subprocess.run(["xdotool", "mousemove", "--sync", str(x), str(y), "click", "1"],
+                           env=env, timeout=10, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:  # noqa: BLE001
+        return False
+    return r.returncode == 0
+
+
 def _do_act(s, a, kind, vp, before, url):
     if kind == "tap":
         x, y = a["x"] * vp["width"], a["y"] * vp["height"]
         href = s.page.evaluate("([x, y]) => { const e = document.elementFromPoint(x, y); const l = e && e.closest('a[href]');"
                                " return l ? l.href : ''; }", [x, y]) or ""
-        s.page.mouse.click(x, y)
+        if not _os_click(s, x, y):  # headed under Xvfb: a real pointer click; else CDP mouse.click as before
+            s.page.mouse.click(x, y)
         _settle(s, before, nav=href.startswith("http"))
     elif kind == "type":
         s.page.keyboard.type(a["text"], delay=8)

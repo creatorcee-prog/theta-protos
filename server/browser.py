@@ -36,6 +36,7 @@ import secrets
 import shutil
 import socket
 import subprocess
+import sys
 import threading
 import time
 import urllib.parse
@@ -53,11 +54,18 @@ MAX_ACTIONS = 10
 PLAN_TTL = 24 * 3600
 NO_PASSWORD = ("passwords are never typed by you; to sign in, use browse_sign_in (it fills them from 1Password or "
                "Bitwarden), so nothing was typed there")
-HOW = ("Web browsing needs Patchright with Google Chrome on the server (or Playwright with Chromium as a fallback). "
-       "The repo's Dockerfile installs both; locally: pip install patchright && python -m patchright install chrome "
-       "(the fallback is pip install playwright && python -m playwright install chromium).")
+HOW = ("Web browsing needs Patchright with Google Chrome on the server. "
+       "The repo's Dockerfile installs both; locally: pip install patchright && python -m patchright install chrome. "
+       "There is no silent fallback to Playwright with headless Chromium in production: without Patchright, Chrome, "
+       "or a display, the browser refuses to start instead of running a build bot checks spot "
+       "(pip install playwright only covers the unit tests, which use a fake browser).")
 
-# ---------------------------------------------------------------- availability
+_LAUNCH_INFO = {}  # the last real launch: engine/channel/headless/display/proxy (live.py reads it; see _log_launch)
+
+
+def launch_info():
+    """What the running browser is ({} when it was started by a test's fake launcher, or isn't running)."""
+    return dict(_LAUNCH_INFO)
 
 
 def available():
@@ -66,8 +74,7 @@ def available():
     if _launch is not _real_launch:  # tests
         return True
     try:
-        return (importlib.util.find_spec("patchright") is not None
-                or importlib.util.find_spec("playwright") is not None)
+        return importlib.util.find_spec("patchright") is not None
     except (ImportError, ValueError):
         return False
 
@@ -144,8 +151,30 @@ def check_url(url):
 _xvfb = None  # the virtual display started here for headed Chrome (stopped in _Engine.reap)
 
 
+def _display_ok(display):
+    """True when `display` (e.g. ":99") actually accepts X connections: its socket exists and connects. A DISPLAY
+    variable that points at nothing is not trusted (headed Chrome would die on it, and the old code then silently
+    fell back to headless Chromium)."""
+    if not display or not display.startswith(":"):
+        return False
+    num = display[1:].split(".", 1)[0]
+    if not num.isdigit():
+        return False
+    path = f"/tmp/.X11-unix/X{num}"
+    if not os.path.exists(path):
+        return False
+    try:
+        probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        probe.settimeout(0.5)
+        probe.connect(path)
+        probe.close()
+    except OSError:
+        return False
+    return True
+
+
 def _ensure_display():
-    """Start Xvfb on :99 when there is no display (Railway has no monitor), so real Chrome can run headed.
+    """Start Xvfb on :99 when there is no usable display (Railway has no monitor), so real Chrome can run headed.
     True when a display is usable afterwards."""
     global _xvfb
     if _xvfb is not None:
@@ -155,7 +184,7 @@ def _ensure_display():
     if not shutil.which("Xvfb"):
         return False
     try:
-        _xvfb = subprocess.Popen(["Xvfb", ":99", "-screen", "0", "1280x1024x24", "-nolisten", "tcp"],
+        _xvfb = subprocess.Popen(["Xvfb", ":99", "-screen", "0", "1366x900x24", "-nolisten", "tcp"],
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError:
         return False
@@ -163,15 +192,7 @@ def _ensure_display():
         if _xvfb.poll() is not None:  # :99 was taken, or Xvfb failed to start
             _xvfb = None
             return False
-        if os.path.exists("/tmp/.X11-unix/X99"):
-            try:
-                probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                probe.settimeout(0.5)
-                probe.connect("/tmp/.X11-unix/X99")
-                probe.close()
-            except OSError:
-                time.sleep(0.1)
-                continue
+        if _display_ok(":99"):
             os.environ["DISPLAY"] = ":99"
             return True
         time.sleep(0.1)
@@ -184,9 +205,18 @@ def _ensure_display():
 
 
 def _display():
-    """True when a display is there for headed Chrome (the real one, or the Xvfb started above)."""
-    if os.environ.get("DISPLAY") and _xvfb is None:
-        return True
+    """True when a display is there for headed Chrome: the one already set, but only after it answers (a stale
+    DISPLAY is dropped and our own Xvfb started instead), or the Xvfb started above."""
+    global _xvfb
+    if _xvfb is not None:
+        if _xvfb.poll() is None:
+            return True
+        _xvfb = None  # it died; start a fresh one below
+    existing = os.environ.get("DISPLAY")
+    if existing:
+        if _display_ok(existing):
+            return True
+        os.environ.pop("DISPLAY", None)  # set but dead: don't let headed Chrome die on it
     return _ensure_display()
 
 
@@ -219,66 +249,98 @@ def _profile_dir():
 
 
 def _persistent_context(pw, **kw):
-    """Real Google Chrome, headed under a display when there is one (Xvfb if none), in the persistent
-    profile, with no viewport: the window is the viewport (live.py reads its size from CDP). No custom
-    user agent or automation headers: Patchright relies on Chrome's real fingerprint."""
-    headless = not _display()
-    env = None
-    if not headless:
-        # the driver passes its own environment to Chrome, so a display started after the driver must be
-        # handed over explicitly, or headed Chrome never sees it and dies on launch
-        env = dict(os.environ)
+    """Real Google Chrome, headed under a display (Xvfb on :99 if none was usable), in the persistent profile,
+    with no viewport: the window is the viewport (live.py reads its size from CDP). No custom user agent or
+    automation headers: Patchright relies on Chrome's real fingerprint. Refuses to start headless: without a
+    display there is no real Chrome to run, and a silent headless fallback is exactly what bot checks spot."""
+    if not _display():
+        raise ToolError("Theta's browser can't start headed: no display is usable and Xvfb failed to start, so "
+                        "nothing was opened (it will not fall back to headless Chromium, which bot checks spot).")
+    env = dict(os.environ)  # the driver passes its own environment to Chrome, so a display started after the
+    # driver must be handed over explicitly, or headed Chrome never sees it and dies on launch
     return pw.chromium.launch_persistent_context(
-        _profile_dir(), channel="chrome", headless=headless, no_viewport=True, accept_downloads=False,
+        _profile_dir(), channel="chrome", headless=False, no_viewport=True, accept_downloads=False,
         env=env,
-        args=["--window-size=1280,1024", "--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu",
-              "--disable-extensions", "--no-first-run",
+        args=["--window-position=0,0", "--window-size=1366,900", "--no-sandbox", "--disable-dev-shm-usage",
+              "--disable-gpu", "--disable-extensions", "--no-first-run",
               # Patchright leaves the back-forward cache on: a back navigation then restores the page without
               # a load event, and go_back (which waits for load) times out. Playwright disables it by default.
               "--disable-back-forward-cache"], **kw)
 
 
-def _launch_search_browser(pw):
-    """The search session's own browser: real Chrome when it's there, else the driver's own Chromium.
-    Headless either way: searches need no window, and it keeps the headed Chrome to one instance."""
+def _launch_search_browser(pw, proxy=None):
+    """The search session's own browser: real Chrome, headless (searches need no window, and it keeps the headed
+    Chrome to one instance). No Chromium fallback: without Chrome the search returns nothing, and the main launch
+    says so loudly."""
     args = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--disable-extensions", "--no-first-run",
             "--disable-back-forward-cache"]  # as _persistent_context: back navigations must fire a load event
-    try:
-        return pw.chromium.launch(headless=True, channel="chrome", args=args)
-    except Exception:  # noqa: BLE001  no Chrome (or no patchright): the driver's own Chromium
-        return pw.chromium.launch(headless=True, args=args)
+    kw = {"proxy": proxy} if proxy else {}
+    return pw.chromium.launch(headless=True, channel="chrome", args=args, **kw)
 
 
 def _driver():
-    """The sync driver, started: Patchright when installed, else Playwright."""
+    """The sync driver, started: Patchright. No silent Playwright fallback in production: the browser only runs
+    on Patchright with real Chrome, so a missing Patchright is a loud failure, not a quiet downgrade."""
     try:
         from patchright.sync_api import sync_playwright
     except ImportError:
-        from playwright.sync_api import sync_playwright
+        raise ToolError("Patchright isn't installed in the Python that runs this server, so Theta's browser can't "
+                        "start. " + HOW) from None
     return sync_playwright().start()
 
 
+def _browser_proxy():
+    """The optional browser-only proxy from BROWSER_PROXY (the old PROTOS_BROWSER_PROXY still works):
+    {"server", "username", "password"} for launch_persistent_context, or None. Only the browser uses it, never
+    the server's own API calls. A malformed value fails loudly here, at startup, rather than half-working."""
+    raw = (os.environ.get("BROWSER_PROXY") or os.environ.get("PROTOS_BROWSER_PROXY") or "").strip()
+    if not raw:
+        return None
+    u = urllib.parse.urlsplit(raw)
+    if u.scheme not in ("http", "https", "socks5", "socks5h", "socks4") or not u.hostname:
+        raise ToolError("BROWSER_PROXY isn't a proxy URL (use socks5://host:port or http://user:pass@host:port); "
+                        "nothing was opened")
+    server = f"{u.scheme}://{u.hostname}" + (f":{u.port}" if u.port else "")
+    proxy = {"server": server}
+    if u.username:
+        proxy["username"] = urllib.parse.unquote(u.username)
+    if u.password:
+        proxy["password"] = urllib.parse.unquote(u.password)
+    return proxy
+
+
+def _proxy_display(proxy):
+    """How a proxy shows in the launch log: scheme and host only, never credentials (or "none")."""
+    return (proxy or {}).get("server") or "none"
+
+
+def _log_launch(engine, channel, headless, proxy):
+    """The one startup line to check in Railway's logs after a deploy: it names the engine, the channel, whether
+    Chrome is headed, the display, and the proxy (redacted)."""
+    global _LAUNCH_INFO
+    _LAUNCH_INFO = {"engine": engine, "channel": channel, "headless": headless,
+                    "display": os.environ.get("DISPLAY") or "", "proxy": _proxy_display(proxy)}
+    print(f"[protos] browser launch engine={engine} channel={channel} headless={headless} "
+          f"DISPLAY={_LAUNCH_INFO['display']} proxy={_LAUNCH_INFO['proxy']}", file=sys.stderr, flush=True)
+
+
 def _real_launch(pw=None):
-    """(pw, browser): Patchright's persistent Chrome profile when Chrome is there, else a plain Chromium
-    browser (the old path, sign-ins from signins.json). Patchright first, Playwright when it isn't installed.
-    `pw` is an already-started driver when the engine has one (a search started it)."""
+    """(pw, browser): Patchright's persistent Chrome profile, headed under Xvfb. No silent fallback: without
+    Patchright, Chrome, or a display, this raises instead of quietly running headless Chromium (which is what
+    bot.sannysoft.com spots). `pw` is an already-started driver when the engine has one (a search started it)."""
     if pw is None:
         pw = _driver()
-    kw = {}
-    if os.environ.get("PROTOS_BROWSER_PROXY"):  # a network that only reaches the web through a proxy
-        kw["proxy"] = {"server": os.environ["PROTOS_BROWSER_PROXY"]}
+    proxy = _browser_proxy()
     try:
-        return pw, _persistent_context(pw, **kw)
-    except Exception:  # noqa: BLE001  no Chrome (or the profile won't open): Chromium still browses
-        try:
-            return pw, pw.chromium.launch(headless=True, args=["--disable-dev-shm-usage", "--disable-gpu",
-                                                              "--disable-extensions", "--no-first-run"], **kw)
-        except Exception:  # noqa: BLE001  both launches failed: stop the driver, or the next launch
-            try:  # in this thread fails with "Sync API inside the asyncio loop"
-                pw.stop()
-            except Exception:  # noqa: BLE001
-                pass
-            raise
+        browser = _persistent_context(pw, **({"proxy": proxy} if proxy else {}))
+    except Exception:  # noqa: BLE001  a failed launch must not leak the driver: the next launch in this thread
+        try:  # would fail with "Sync API inside the asyncio loop"
+            pw.stop()
+        except Exception:  # noqa: BLE001
+            pass
+        raise
+    _log_launch("patchright", "chrome", False, proxy)
+    return pw, browser
 
 
 def _is_persistent(browser):
@@ -382,6 +444,7 @@ class _Engine:
                 except Exception:  # noqa: BLE001
                     pass
                 self.pw = self.browser = None
+                _LAUNCH_INFO.clear()  # no browser: live.py must not offer OS clicks for a dead display
             _stop_xvfb()  # also when a launch failed before the driver existed: nothing is using the display
 
     def close(self, key):
@@ -411,7 +474,7 @@ class _Engine:
                 if key == SEARCH_KEY and self.pw is None and _launch is _real_launch:
                     # a search with no browsing session: just the search browser, not headed Chrome
                     self.pw = _driver()
-                    self.search_browser = _launch_search_browser(self.pw)
+                    self.search_browser = _launch_search_browser(self.pw, _browser_proxy())
                 elif _launch is _real_launch:
                     self.pw, self.browser = _launch(self.pw)
                 else:
@@ -423,7 +486,7 @@ class _Engine:
                 self._persistent_wired = True
             elif _is_persistent(self.browser):  # the search session, on its own browser
                 if self.search_browser is None:
-                    self.search_browser = _launch_search_browser(self.pw)
+                    self.search_browser = _launch_search_browser(self.pw, _browser_proxy())
                 ctx, wire = _new_context(self.search_browser, load_signins=False), True
             else:
                 ctx, wire = _new_context(self.browser), True
@@ -431,12 +494,22 @@ class _Engine:
             if wire:
                 def guard(route, *_ignored, _s=s):  # Playwright passes (route, request): keep _s keyword-only
                     url = route.request.url
-                    why = check_url(url) if url.startswith(("http:", "https:")) else (
-                        None if url.startswith(("data:", "blob:", "about:")) else "scheme")
+                    if url.startswith(("http:", "https:")):
+                        why = check_url(url)
+                    elif url.startswith(("ws:", "wss:")):  # a websocket upgrade: the same host check, as http(s)
+                        why = check_url(("https:" if url.startswith("wss:") else "http:") + url.split(":", 1)[1])
+                    elif url.startswith(("data:", "blob:", "about:", "chrome:", "chrome-extension:")):
+                        why = None  # the page's own data, or Chrome itself: not network, so nothing to check
+                    else:
+                        why = "scheme"
                     if why:
                         _s.blocked.append(url[:120])
                         route.abort("blockedbyclient")
                     else:
+                        # continue_() with no overrides: the request goes out exactly as the page made it.
+                        # Patchright only adds an optional patchrightInitScript flag to continue_() (checked in
+                        # its _network.py against Playwright's), which this never sets, so the guard can't strip
+                        # headers or change Chrome's fingerprint; it only ever aborts a disallowed request.
                         route.continue_()
                 ctx.route("**/*", guard)
                 ctx.on("page", lambda p, _s=s: (_watch(_s, p), _s.new_pages.append(p)))
