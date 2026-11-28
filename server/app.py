@@ -57,7 +57,7 @@ BOT_IDS = _BotIds()
 
 SETTINGS_DEFAULTS = {"proactive": True, "quiet": [22, 7], "tz": persona.DEFAULT_TZ, "loc": None, "bot_name": "Theta", "texts_auto": False,
                      "developer": True,
-                     "subagent_daily_usd": 0.05}  # what all workers together may spend a day (server/workers.py)  # developer details (setup steps, env vars, models, tokens): the owner's account
+                     "subagent_daily_usd": 0.05, "helpers": True}  # helpers: a worker reads every message (server/helpers.py)  # what all workers together may spend a day (server/workers.py)  # developer details (setup steps, env vars, models, tokens): the owner's account
 
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
        "font-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self' blob:; "
@@ -441,7 +441,7 @@ def _timing(t0, first=None):
     return {"total_ms": int((now - t0) * 1000), "first_ms": int((first - t0) * 1000) if first else None}
 
 
-def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, tag=None, tainted=False, resume=None):
+def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, tag=None, tainted=False, resume=None, scout=None):
     """A tool turn: agent.run, then the stored reply (with approval chips if a send is waiting).
     `tag` is merged into the meta of every message this turn stores (reply_to, an edit's note)."""
     tag = dict(tag or {})
@@ -472,12 +472,21 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
         if ev == "reset":
             hold.buf, hold.open = "", True
         emit(ev, data)
-    msgs = resume or _build(history, text, bot, context=tools.context_block(bot))
+    ctxb = tools.context_block(bot)
+    if scout and not resume:  # the helper's read goes in with the message when it's in by now; otherwise at the next step
+        from . import helpers
+        scout.wait(helpers.WAIT)
+        hn = scout.notes()
+        if hn:
+            ctxb = f"{ctxb}\n\n{hn}" if ctxb else hn
+    msgs = resume or _build(history, text, bot, context=ctxb)
     info = {"tainted": True} if tainted else {}  # an attached file is outside text: it can't make Theta send
     tctx = {"bot": bot, "user_id": user["id"], "recent_tools": runtime.recent_tools(history),
             "user_text": (user.get("meta") or {}).get("prompt") or user.get("text") or text}
     run = runtime.begin(bot, user["id"], route)
     tctx["inbox"] = run.take
+    if scout:
+        tctx["notes"] = scout.notes
     tctx["stopped"] = lambda: run.stopped
     tctx["checkpoint"] = lambda m, i: runtime.checkpoint(bot, user["id"], route, m, i)
     try:
@@ -652,6 +661,13 @@ def _chat_worker(bot, text, images, client_id, emit, edit=None, show=None, files
             elif q:  # a bare "ok" or "thanks": Read (and a heart), no reply and no model call
                 log_row.update(tier="action", why="read, no reply needed", reply_id=q["id"], ok=True, steps=0, tools=[], chars_out=0)
                 return
+        scout = None  # helpers reading the message alongside Theta (server/helpers.py)
+        if not tap and not images:
+            try:
+                from . import helpers
+                scout = helpers.start(bot, text, user, history)
+            except Exception:  # noqa: BLE001
+                scout = None
         if tap:
             emit("route", {"model": "none", "provider": "theta", "tier": "action", "why": "your tap"})
             res = decide_approval(int(tap.group(2)), tap.group(1).lower(), bot=bot)
@@ -678,7 +694,7 @@ def _chat_worker(bot, text, images, client_id, emit, edit=None, show=None, files
                 # message since the user last spoke) taints it: nothing in it can make Theta send without a tap
                 fresh = list(history or [])[-6:]
                 tainted = bool(fblock) or any((m.get("meta") or {}).get("untrusted") for m in fresh)
-                _agent_turn(bot, mtext, history, user, route, None, emit, log_row, t0, tag=tag, tainted=tainted)
+                _agent_turn(bot, mtext, history, user, route, None, emit, log_row, t0, tag=tag, tainted=tainted, scout=scout)
                 replied = True
             except models.ModelError as e:
                 log_row["error"] = str(e)[:300]
@@ -699,6 +715,12 @@ def _chat_worker(bot, text, images, client_id, emit, edit=None, show=None, files
                 if images and route.tier != "vision":  # no model that can see is configured
                     note = "The user attached an image, but no image-capable model is set up, so say you can't see it."
                     extra = f"{extra}\n\n{note}" if extra else note
+                if scout:  # the helper's quick read, if it's in by now (a short wait at most)
+                    from . import helpers
+                    scout.wait(helpers.WAIT)
+                    hn = scout.notes()
+                    if hn:
+                        extra = f"{extra}\n\n{hn}" if extra else hn
                 msgs = _build(history, mtext, bot, images=images if route.tier == "vision" else None, extra=extra)
             log_row["tried"].append(f"{provider}/{model}")
             log_row.update(provider=provider, model=model, steps=1)
@@ -1362,6 +1384,8 @@ def _clean_settings(body):
         out["texts_auto"] = bool(body["texts_auto"])
     if "developer" in body:
         out["developer"] = bool(body["developer"])
+    if "helpers" in body:
+        out["helpers"] = bool(body["helpers"])
     if "subagent_daily_usd" in body:  # Settings > Usage > Workers: 0 turns workers off
         try:
             usd = float(body["subagent_daily_usd"])

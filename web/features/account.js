@@ -246,6 +246,15 @@
     for (const [v, l] of opts) { const o = el("option", null, l); o.value = String(v); o.selected = Math.abs(v - cur) < 1e-9; sel.append(o); }
     const sub = el("span", null, "All of them together, a day. They run on DeepSeek; at about 0.1 to 0.2¢ a step, 5¢ is 3 to 6 jobs.");
     t.append(el("b", null, "Daily budget"), sub); r.append(t, sel); g.append(r);
+    // helpers: a worker reads each message alongside Theta (server/helpers.py)
+    const hr = el("div", "row-set"), ht = el("div", "txt"), hl = el("label", "switch"), hi = el("input"); hi.type = "checkbox"; hi.id = "set-helpers";
+    hi.setAttribute("switch", ""); hi.setAttribute("aria-label", "Helpers on every message"); hi.checked = (T.state.settings || {}).helpers !== false;
+    hl.append(hi, el("i")); ht.append(el("b", null, "Helpers on every message"), el("span", null, "A worker reads each message with Theta and points out what matters, so answers start from a second look. About 0.05¢ a message, from the budget above."));
+    hr.append(ht, hl); g.append(hr);
+    hi.addEventListener("change", async () => {
+      try { await T.post("/api/settings", {helpers: hi.checked}); T.state.settings = Object.assign(T.state.settings || {}, {helpers: hi.checked}); T.toast(hi.checked ? "Helpers on." : "Helpers off."); }
+      catch (e) { hi.checked = !hi.checked; T.toast("Couldn't save that."); }
+    });
     const used = el("p", "acc-note", ""); used.style.marginBottom = "18px";
     (async () => { try { const w = await T.api("/api/workers"); used.textContent = w.cap_usd ? `Today: ${(w.spent_usd * 100).toFixed(1)}¢ used of ${cents(w.cap_usd)}.` : "Workers are off."; } catch (e) {} })();
     sel.addEventListener("change", async () => {

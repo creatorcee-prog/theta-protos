@@ -301,3 +301,9 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   highlighted as you type (a mirror of the text behind the textarea); "@" lists them all and the first letters of
   one suggest it, Discord-style (arrows, Enter or Tab, Esc). In the chat, agents', contacts', chips' and workers'
   names are highlighted too, and an agent's opens its chat.
+- Helpers on every message (`server/helpers.py`; Settings > Usage > Workers, setting "helpers", default on): a
+  DeepSeek scout reads each message the moment it arrives, with the recent chat and memory, and notes the intent,
+  tools that fit, context that matters, what not to miss and the user's tone. A quick reply waits up to 1.2 s for
+  it; a tool turn gets it with the message when it's in, otherwise at its next step (`ctx["notes"]` in agent.run).
+  Marked as hints, kept on the message (meta.helper), paid from the shared worker budget (about $0.0005 each) and
+  skipped once that's used. Off where the tick loop is off (tests) unless PROTOS_HELPERS=1.

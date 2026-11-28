@@ -459,6 +459,11 @@ def run(route, messages, emit, info=None, ctx=None, on_tool_start=None, max_step
                 msgs.append({"role": "user", "content": "[The user added this while you were working; take it into "
                                                          f"account from now on]\n{extra}"})
                 deadline = max(deadline, time.monotonic() + 60)
+        notes = ctx.get("notes")  # a helper's read that came in after the turn started (server/helpers.py)
+        if callable(notes) and not final:
+            n = notes()
+            if n:
+                msgs.append({"role": "user", "content": n})
         _compact(msgs)
         specs = tools.specs([tools.BY_NAME[n] for n in active if n in tools.BY_NAME])
         out_of_time = time.monotonic() >= deadline - 5
