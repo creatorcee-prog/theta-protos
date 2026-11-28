@@ -119,12 +119,14 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 .result mark { background: rgba(79, 211, 255, .25); color: inherit; border-radius: var(--r-xs); }
 
 .home-bottom {
-  position: absolute; left: 0; right: 0; bottom: 0; grid-template-columns: minmax(0, 1fr); padding: 0 calc(var(--sar) + 16px) calc(var(--sab) + 12px) calc(var(--sal) + 16px);
+  /* the search bar sits just above the home indicator (it was 12px higher than that) */
+  position: absolute; left: 0; right: 0; bottom: 0; grid-template-columns: minmax(0, 1fr); padding: 0 calc(var(--sar) + 16px) calc(max(var(--sab), 10px) - 2px) calc(var(--sal) + 16px);
   display: grid; gap: 12px; z-index: 4;
 }
 .banner {
   display: flex; align-items: center; gap: 12px; padding: 14px 14px 14px 16px; border-radius: var(--r-xl); border: 1px solid var(--fill);
-  background: linear-gradient(#191919, var(--sunk)); margin: 0 4px; animation: fadeUp .5s var(--ease);
+  background: rgba(27, 27, 29, .66); -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3);
+  margin: 0 4px; animation: fadeUp .5s var(--ease);
 }
 .banner svg { color: var(--accent); width: 24px; height: 24px; }
 .banner .round svg { color: var(--muted); width: 18px; height: 18px; }
@@ -133,9 +135,9 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 .banner .b-txt span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .home-bar { display: flex; gap: 12px; align-items: center; }
 .search-pill {
-  flex: 1; min-width: 0; height: 56px; border-radius: var(--r-pill); border: 1px solid var(--fill-2); background: rgba(22, 22, 22, .9);
+  flex: 1; min-width: 0; height: 56px; border-radius: var(--r-pill); border: 1px solid var(--fill-2); background: rgba(30, 30, 32, .7);
   display: flex; align-items: center; gap: 12px; padding: 0 20px; color: var(--muted);
-  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(22px) saturate(1.3); backdrop-filter: blur(22px) saturate(1.3);
 }
 .search-pill svg { width: 22px; height: 22px; color: var(--text-2); }
 .search-pill input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-size: var(--fs-body); color: var(--text); }
@@ -640,11 +642,13 @@ details > summary { min-height: 44px; display: flex; align-items: center; }
     #000 calc(100% - var(--fade-bot) - 6px), transparent calc(100% - var(--fade-bot) + 30px));
 }
 .chat-head { background: linear-gradient(var(--bg) 0, rgba(20, 20, 20, .85) 40%, rgba(20, 20, 20, 0)); }
+/* Home's vignettes are light: content shows through, softened, under the header and behind the frosted search bar
+   and banner (it used to fade to nothing, which read as two dark bands) */
 #home .home-mid {
-  -webkit-mask-image: linear-gradient(to bottom, transparent calc(var(--sat) + 4px), #000 calc(var(--sat) + 40px),
-    #000 calc(100% - var(--home-bottom-h, 150px) - 4px), transparent calc(100% - var(--home-bottom-h, 150px) + 28px));
-  mask-image: linear-gradient(to bottom, transparent calc(var(--sat) + 4px), #000 calc(var(--sat) + 40px),
-    #000 calc(100% - var(--home-bottom-h, 150px) - 4px), transparent calc(100% - var(--home-bottom-h, 150px) + 28px));
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,.2) 0, #000 26px,
+    #000 calc(100% - var(--home-bottom-h, 150px) - 4px), rgba(0,0,0,.32) calc(100% - var(--home-bottom-h, 150px) + 44px), rgba(0,0,0,.2) 100%);
+  mask-image: linear-gradient(to bottom, rgba(0,0,0,.2) 0, #000 26px,
+    #000 calc(100% - var(--home-bottom-h, 150px) - 4px), rgba(0,0,0,.32) calc(100% - var(--home-bottom-h, 150px) + 44px), rgba(0,0,0,.2) 100%);
 }
 
 /* replies: section titles, smaller headings, labels, rules and tables */

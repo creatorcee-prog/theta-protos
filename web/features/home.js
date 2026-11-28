@@ -16,7 +16,7 @@
 #home .home-mid { bottom: 0; overflow-y: auto; overflow-x: hidden; align-content: start; -webkit-overflow-scrolling: touch;
   padding-bottom: calc(var(--home-bottom-h, calc(var(--sab) + 150px)) + 16px); scrollbar-width: none; }
 #home .home-mid::-webkit-scrollbar { display: none; }
-#home.has-feed .home-bottom { padding-top: 30px; background: linear-gradient(to bottom, transparent, var(--bg) 30px); }
+#home.has-feed .home-bottom { padding-top: 30px; background: linear-gradient(to bottom, transparent, rgba(20, 20, 20, .5) 40px); }
 #home.has-feed .home-orb-wrap { width: 170px; height: 170px; margin: -22px 0 -26px; }
 #home.lay-dock .home-orb-wrap { width: 205px; height: 205px; margin: -26px 0 -30px; }
 #home.lay-bento .home-orb-wrap { width: 165px; height: 165px; }
