@@ -355,3 +355,10 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   with nothing scheduled that turn becomes a "followup" job at the time its words imply (tonight 7 PM, tomorrow
   9 AM, in N hours, keep an eye: 4 h, otherwise 3 h); when due it checks and reports, or stays quiet. At most 6
   follow-ups a day; both paid from the workers' budget.
+- Keeping what Theta sends (`web/features/media.js`, `server/media.py`, `browser.shot_clip`): tapping any image Theta
+  sent (generated images, browser screenshots, gallery-card photos) opens it full screen, scrollable and zoomable,
+  with Save: the share sheet with the file (on iPhone "Save Image" puts it in Photos), else a download
+  (`/api/media/<id>.png?dl=1` sends it as a named attachment). Long-press works on them again (chat bubbles turn the
+  iOS callout off for text). In the chat a tall image shows only its top (420 px) with "Tap to see all". A
+  full-page browser screenshot is cut at 2.2 times its width from the top, so it's about two phone screens, not a
+  strip dozens of screens long.
