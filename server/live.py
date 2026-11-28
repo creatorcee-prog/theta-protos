@@ -13,7 +13,7 @@ All are ext ROUTES, so only the signed-in user reaches them. These taps and keys
 browse_act they may press a submit button or type into a password field: that is the person doing it, which is what
 the approval rule asks for. What stays the same: goto is URL-checked like browse_open, every request the page makes
 still goes through the private-address guard, and what the user types is never logged or shown to the model.
-Everything runs on browser.py's one Playwright thread.
+Everything runs on browser.py's one browser thread.
 
 snapshot(bot) keeps the last picture of a turn that used the browser, so the reply can show "Theta's screen" after
 the page has closed.
@@ -61,9 +61,28 @@ def state(bot="theta"):
             "busy": not browser._engine.q.empty()}
 
 
+def _viewport(s):
+    """The page's size in CSS pixels: Playwright's viewport when one is set, else what CDP reports.
+    Patchright's persistent context runs with no_viewport=True, so viewport_size is None there and the
+    window is the viewport."""
+    vp = s.page.viewport_size
+    if vp:
+        return vp
+    try:
+        cdp = getattr(s, "cdp", None)
+        if cdp is None:
+            cdp = s.cdp = s.context.new_cdp_session(s.page)
+        css = cdp.send("Page.getLayoutMetrics").get("cssLayoutViewport") or {}
+        if css.get("width"):
+            return {"width": int(css["width"]), "height": int(css["height"])}
+    except Exception:  # noqa: BLE001  CDP isn't there: fall back to the old guess
+        pass
+    return {"width": 1280, "height": 900}
+
+
 def _shot(s, width, quality):
-    """JPEG bytes of the visible page, scaled down to `width` (CDP when it's there, else Playwright's own)."""
-    vp = s.page.viewport_size or {"width": 1280, "height": 900}
+    """JPEG bytes of the visible page, scaled down to `width` (CDP when it's there, else the browser's own)."""
+    vp = _viewport(s)
     scale = min(1.0, float(width) / vp["width"])
     try:
         cdp = getattr(s, "cdp", None)
@@ -173,7 +192,7 @@ def act(bot, a):
     def work(eng):
         s = _session(eng, bot)
         s.used = time.time()
-        vp = s.page.viewport_size or {"width": 1280, "height": 900}
+        vp = _viewport(s)
         before = s.page.url
         s.dialogs.clear()
         s.accept_dialogs = bool(a.get("accept"))  # only after the person said OK to the page's own question

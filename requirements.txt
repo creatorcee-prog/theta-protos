@@ -1,3 +1,9 @@
+# Patchright (server/browser.py): a Playwright fork that drives real Google Chrome, so "Sign in with Google"
+# and bot-protected sites stop rejecting Theta's browser. Pinned to the Playwright version the Docker image
+# carries (1.63.0); the Dockerfile runs `patchright install chrome`. Without it, browser.py falls back to
+# Playwright + Chromium (and everything still works except the sites that reject headless Chromium).
+patchright==1.63.0
+
 # The server's own code is Python 3.11+ standard library. These packages add optional pieces; without any of them
 # everything else still works. This one adds phone notifications (Web Push:
 # payload encryption and VAPID signing). Without it everything else still works and Settings says why.

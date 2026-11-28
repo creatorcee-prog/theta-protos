@@ -1,4 +1,4 @@
-"""Theta's own web browser: headless Chromium through Playwright for Python (docs/FEATURES.md, Builder C).
+"""Theta's own web browser: real Google Chrome through Patchright for Python (docs/FEATURES.md, Builder C).
 
     browse_open (read)        open a URL: title, URL, the page's text (capped) and a numbered list of links,
                               buttons and inputs, each with a ref like e7 that stays put while the page does
@@ -17,11 +17,12 @@ Safety:
   - Page text is outside content: it travels in an untrusted frame and can never ask for anything.
   - Password fields are never typed into by the model ("password entry isn't available"); browse_sign_in fills
     them from 1Password or Bitwarden (server/vault.py) on a page that matches the login's saved site, without showing the value.
-  - One browser context per conversation (bot), closed after IDLE seconds; the browser itself closes when no
-    context is left (Railway bills RAM).
+  - The main session is one persistent Chrome profile, shared by every conversation (so a sign-in survives
+    between turns), closed with the browser after IDLE seconds idle (Railway bills RAM); web search runs in
+    its own incognito context, so it never touches the signed-in profile.
 
-Playwright's sync API belongs to the thread that started it, and the server is threaded, so every browser call
-runs on one worker thread (_Engine). Playwright is imported lazily: without it the tools say how to enable it.
+Patchright's sync API (Playwright's underneath) belongs to the thread that started it, and the server is threaded, so every browser call
+runs on one worker thread (_Engine). The driver is imported lazily: without it the tools say how to enable it.
 Tests swap `_launch` for a fake browser and `_resolve` for a fake DNS.
 """
 import hashlib
@@ -32,7 +33,9 @@ import os
 import queue
 import re
 import secrets
+import shutil
 import socket
+import subprocess
 import threading
 import time
 import urllib.parse
@@ -50,8 +53,9 @@ MAX_ACTIONS = 10
 PLAN_TTL = 24 * 3600
 NO_PASSWORD = ("passwords are never typed by you; to sign in, use browse_sign_in (it fills them from 1Password or "
                "Bitwarden), so nothing was typed there")
-HOW = ("Web browsing needs Playwright and Chromium on the server. The repo's Dockerfile installs both; locally: "
-       "pip install playwright && python -m playwright install chromium.")
+HOW = ("Web browsing needs Patchright with Google Chrome on the server (or Playwright with Chromium as a fallback). "
+       "The repo's Dockerfile installs both; locally: pip install patchright && python -m patchright install chrome "
+       "(the fallback is pip install playwright && python -m playwright install chromium).")
 
 # ---------------------------------------------------------------- availability
 
@@ -62,7 +66,8 @@ def available():
     if _launch is not _real_launch:  # tests
         return True
     try:
-        return importlib.util.find_spec("playwright") is not None
+        return (importlib.util.find_spec("patchright") is not None
+                or importlib.util.find_spec("playwright") is not None)
     except (ImportError, ValueError):
         return False
 
@@ -136,27 +141,168 @@ def check_url(url):
 # ---------------------------------------------------------------- the engine (one thread owns Playwright)
 
 
-def _real_launch():
-    from playwright.sync_api import sync_playwright
-    pw = sync_playwright().start()
+_xvfb = None  # the virtual display started here for headed Chrome (stopped in _Engine.reap)
+
+
+def _ensure_display():
+    """Start Xvfb on :99 when there is no display (Railway has no monitor), so real Chrome can run headed.
+    True when a display is usable afterwards."""
+    global _xvfb
+    if _xvfb is not None:
+        if _xvfb.poll() is None:
+            return True
+        _xvfb = None  # it died; start a fresh one below
+    if not shutil.which("Xvfb"):
+        return False
+    try:
+        _xvfb = subprocess.Popen(["Xvfb", ":99", "-screen", "0", "1280x1024x24", "-nolisten", "tcp"],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        return False
+    for _ in range(50):  # wait until Xvfb is actually listening (its socket file appears before it is ready)
+        if _xvfb.poll() is not None:  # :99 was taken, or Xvfb failed to start
+            _xvfb = None
+            return False
+        if os.path.exists("/tmp/.X11-unix/X99"):
+            try:
+                probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                probe.settimeout(0.5)
+                probe.connect("/tmp/.X11-unix/X99")
+                probe.close()
+            except OSError:
+                time.sleep(0.1)
+                continue
+            os.environ["DISPLAY"] = ":99"
+            return True
+        time.sleep(0.1)
+    try:
+        _xvfb.terminate()
+    except Exception:  # noqa: BLE001
+        pass
+    _xvfb = None
+    return False
+
+
+def _display():
+    """True when a display is there for headed Chrome (the real one, or the Xvfb started above)."""
+    if os.environ.get("DISPLAY") and _xvfb is None:
+        return True
+    return _ensure_display()
+
+
+def _stop_xvfb():
+    """Stop the virtual display started here (only the one this process started)."""
+    global _xvfb
+    p, _xvfb = _xvfb, None
+    if p is None:
+        return
+    if os.environ.get("DISPLAY") == ":99":
+        os.environ.pop("DISPLAY", None)
+    try:
+        p.terminate()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        p.wait(timeout=5)
+    except Exception:  # noqa: BLE001
+        try:
+            p.kill()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _profile_dir():
+    """<data>/browser/profile: the persistent Chrome profile (owner-only)."""
+    d = os.path.join(db.data_dir(), "browser", "profile")
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    return d
+
+
+def _persistent_context(pw, **kw):
+    """Real Google Chrome, headed under a display when there is one (Xvfb if none), in the persistent
+    profile, with no viewport: the window is the viewport (live.py reads its size from CDP). No custom
+    user agent or automation headers: Patchright relies on Chrome's real fingerprint."""
+    headless = not _display()
+    env = None
+    if not headless:
+        # the driver passes its own environment to Chrome, so a display started after the driver must be
+        # handed over explicitly, or headed Chrome never sees it and dies on launch
+        env = dict(os.environ)
+    return pw.chromium.launch_persistent_context(
+        _profile_dir(), channel="chrome", headless=headless, no_viewport=True, accept_downloads=False,
+        env=env,
+        args=["--window-size=1280,1024", "--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu",
+              "--disable-extensions", "--no-first-run",
+              # Patchright leaves the back-forward cache on: a back navigation then restores the page without
+              # a load event, and go_back (which waits for load) times out. Playwright disables it by default.
+              "--disable-back-forward-cache"], **kw)
+
+
+def _launch_search_browser(pw):
+    """The search session's own browser: real Chrome when it's there, else the driver's own Chromium.
+    Headless either way: searches need no window, and it keeps the headed Chrome to one instance."""
+    args = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--disable-extensions", "--no-first-run",
+            "--disable-back-forward-cache"]  # as _persistent_context: back navigations must fire a load event
+    try:
+        return pw.chromium.launch(headless=True, channel="chrome", args=args)
+    except Exception:  # noqa: BLE001  no Chrome (or no patchright): the driver's own Chromium
+        return pw.chromium.launch(headless=True, args=args)
+
+
+def _driver():
+    """The sync driver, started: Patchright when installed, else Playwright."""
+    try:
+        from patchright.sync_api import sync_playwright
+    except ImportError:
+        from playwright.sync_api import sync_playwright
+    return sync_playwright().start()
+
+
+def _real_launch(pw=None):
+    """(pw, browser): Patchright's persistent Chrome profile when Chrome is there, else a plain Chromium
+    browser (the old path, sign-ins from signins.json). Patchright first, Playwright when it isn't installed.
+    `pw` is an already-started driver when the engine has one (a search started it)."""
+    if pw is None:
+        pw = _driver()
     kw = {}
     if os.environ.get("PROTOS_BROWSER_PROXY"):  # a network that only reaches the web through a proxy
         kw["proxy"] = {"server": os.environ["PROTOS_BROWSER_PROXY"]}
-    browser = pw.chromium.launch(headless=True, args=["--disable-dev-shm-usage", "--disable-gpu",
-                                                      "--disable-extensions", "--no-first-run"], **kw)
-    return pw, browser
-
-
-def _user_agent(browser):
-    """Chrome's own user agent, minus "Headless": some sites refuse or strip pages for a headless browser, and
-    Theta is browsing for a person."""
     try:
-        ver = browser.version or ""
-    except Exception:  # noqa: BLE001
-        ver = ""
-    if not re.match(r"^\d+\.", ver):
-        return None
-    return f"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{ver} Safari/537.36"
+        return pw, _persistent_context(pw, **kw)
+    except Exception:  # noqa: BLE001  no Chrome (or the profile won't open): Chromium still browses
+        try:
+            return pw, pw.chromium.launch(headless=True, args=["--disable-dev-shm-usage", "--disable-gpu",
+                                                              "--disable-extensions", "--no-first-run"], **kw)
+        except Exception:  # noqa: BLE001  both launches failed: stop the driver, or the next launch
+            try:  # in this thread fails with "Sync API inside the asyncio loop"
+                pw.stop()
+            except Exception:  # noqa: BLE001
+                pass
+            raise
+
+
+def _is_persistent(browser):
+    """True when the launch returned a persistent context (the Chrome profile), not a browser to open
+    contexts on."""
+    return not hasattr(browser, "new_context")
+
+
+def _new_context(browser, load_signins=True):
+    """A fresh incognito context on an ephemeral browser: the user's sign-ins from signins.json, or a
+    clean one when that file is damaged (or when load_signins is False: web search never touches them)."""
+    kw = {}
+    state = _load_signins() if load_signins else None
+    if state:
+        kw["storage_state"] = state
+    try:
+        return browser.new_context(viewport=VIEWPORT, accept_downloads=False,
+                                   service_workers="block", java_script_enabled=True,
+                                   locale="en-US", **kw)
+    except Exception:  # noqa: BLE001  a damaged sign-in file: start clean rather than not at all
+        kw.pop("storage_state", None)
+        return browser.new_context(viewport=VIEWPORT, accept_downloads=False,
+                                   service_workers="block", java_script_enabled=True,
+                                   locale="en-US", **kw)
 
 
 _launch = _real_launch
@@ -183,6 +329,8 @@ class _Engine:
         self.q = queue.Queue()
         self.thread = None
         self.pw = self.browser = None
+        self.search_browser = None  # web_results' own browser (only with a persistent profile)
+        self._persistent_wired = False  # the profile's route guard / page watcher, registered once
         self.sessions = {}
         self.lock = threading.Lock()
 
@@ -215,20 +363,26 @@ class _Engine:
             self.reap()
 
     def reap(self, now=None):
+        """Close contexts idle for IDLE, then the browser (and Xvfb, and the search browser) when none are left."""
         now = now or time.time()
         for key in [k for k, s in self.sessions.items() if now - s.used > IDLE]:
             self.close(key)
-        if not self.sessions and self.browser is not None:
-            try:
-                self.browser.close()
-            except Exception:  # noqa: BLE001
-                pass
-            try:
-                if self.pw is not None:
+        if not self.sessions:
+            if self.pw is not None:
+                for b in (self.search_browser, self.browser):
+                    if b is not None:
+                        try:
+                            b.close()
+                        except Exception:  # noqa: BLE001
+                            pass
+                self.search_browser = None
+                self._persistent_wired = False
+                try:
                     self.pw.stop()
-            except Exception:  # noqa: BLE001
-                pass
-            self.pw = self.browser = None
+                except Exception:  # noqa: BLE001
+                    pass
+                self.pw = self.browser = None
+            _stop_xvfb()  # also when a launch failed before the driver existed: nothing is using the display
 
     def close(self, key):
         s = self.sessions.get(key)
@@ -237,44 +391,55 @@ class _Engine:
         s = self.sessions.pop(key, None)
         if s:
             try:
-                s.context.close()
+                if s.context is self.browser:  # the persistent profile is shared: close this tab, not Chrome
+                    s.page.close()
+                else:
+                    s.context.close()
             except Exception:  # noqa: BLE001
                 pass
 
     def session(self, key, create=True):
+        """The context for this conversation (or SEARCH_KEY's own, for web results), making one when needed.
+
+        The main session is the persistent Chrome profile: one context shared by every conversation, so a
+        sign-in survives between turns (its route guard and page watcher are registered once, on first use).
+        The search session is a fresh incognito context on its own browser, so searches never touch the
+        signed-in profile."""
         s = self.sessions.get(key)
         if s is None and create:
             if self.browser is None:
-                self.pw, self.browser = _launch()
-            kw = {}
-            ua = _user_agent(self.browser)
-            if ua:
-                kw["user_agent"] = ua
-            state = _load_signins()
-            if state:
-                kw["storage_state"] = state
-            try:
-                ctx = self.browser.new_context(viewport=VIEWPORT, accept_downloads=False,
-                                               service_workers="block", java_script_enabled=True,
-                                               locale="en-US", **kw)
-            except Exception:  # noqa: BLE001  a damaged sign-in file: start clean rather than not at all
-                kw.pop("storage_state", None)
-                ctx = self.browser.new_context(viewport=VIEWPORT, accept_downloads=False,
-                                               service_workers="block", java_script_enabled=True,
-                                               locale="en-US", **kw)
-            s = _Session(ctx, None)
-
-            def guard(route, *_ignored, _s=s):  # Playwright passes (route, request): keep _s keyword-only
-                url = route.request.url
-                why = check_url(url) if url.startswith(("http:", "https:")) else (
-                    None if url.startswith(("data:", "blob:", "about:")) else "scheme")
-                if why:
-                    _s.blocked.append(url[:120])
-                    route.abort("blockedbyclient")
+                if key == SEARCH_KEY and self.pw is None and _launch is _real_launch:
+                    # a search with no browsing session: just the search browser, not headed Chrome
+                    self.pw = _driver()
+                    self.search_browser = _launch_search_browser(self.pw)
+                elif _launch is _real_launch:
+                    self.pw, self.browser = _launch(self.pw)
                 else:
-                    route.continue_()
-            ctx.route("**/*", guard)
-            ctx.on("page", lambda p, _s=s: (_watch(_s, p), _s.new_pages.append(p)))
+                    self.pw, self.browser = _launch()
+            if self.browser is None:  # the search-only path above: no main browser at all
+                ctx, wire = _new_context(self.search_browser, load_signins=False), True
+            elif _is_persistent(self.browser) and key != SEARCH_KEY:
+                ctx, wire = self.browser, not self._persistent_wired
+                self._persistent_wired = True
+            elif _is_persistent(self.browser):  # the search session, on its own browser
+                if self.search_browser is None:
+                    self.search_browser = _launch_search_browser(self.pw)
+                ctx, wire = _new_context(self.search_browser, load_signins=False), True
+            else:
+                ctx, wire = _new_context(self.browser), True
+            s = _Session(ctx, None)
+            if wire:
+                def guard(route, *_ignored, _s=s):  # Playwright passes (route, request): keep _s keyword-only
+                    url = route.request.url
+                    why = check_url(url) if url.startswith(("http:", "https:")) else (
+                        None if url.startswith(("data:", "blob:", "about:")) else "scheme")
+                    if why:
+                        _s.blocked.append(url[:120])
+                        route.abort("blockedbyclient")
+                    else:
+                        route.continue_()
+                ctx.route("**/*", guard)
+                ctx.on("page", lambda p, _s=s: (_watch(_s, p), _s.new_pages.append(p)))
             s.page = ctx.new_page()
             self.sessions[key] = s
         if s is not None:
@@ -423,20 +588,17 @@ def signed_in_sites():
 
 
 def forget_signins():
-    """Delete the saved state and clear cookies in any open context: Theta's browser is signed out everywhere."""
+    """Forget every saved sign-in: shut the browser down (all sessions, then Chrome itself) and remove
+    signins.json and the persistent Chrome profile, so the next sign-in starts clean."""
+    if _engine.thread is not None and _engine.thread.is_alive():
+        def work(eng):
+            eng.reap(time.time() + IDLE + 1)  # every session is idle by then; the browser shuts down with them
+        _engine.call(work, timeout=20)
     try:
         os.remove(_signins_path())
     except OSError:
         pass
-
-    def work(eng):
-        for s in eng.sessions.values():
-            try:
-                s.context.clear_cookies()
-            except Exception:  # noqa: BLE001
-                pass
-    if _engine.thread is not None and _engine.thread.is_alive():
-        _engine.call(work, timeout=20)
+    shutil.rmtree(_profile_dir(), ignore_errors=True)
 
 
 # ---------------------------------------------------------------- reading a page

@@ -1,4 +1,4 @@
-"""Theta's browser in real Chromium, doing what a person does on the web, against a local site (tests/site/):
+"""Theta's browser in a real browser, doing what a person does on the web, against a local site (tests/site/):
 cookie walls, search, links that open new tabs, popups that close themselves, hover menus, web components (shadow
 DOM), iframes from another site, a booking form with a date, radios, a checkbox, a custom dropdown and an
 autocomplete box, infinite scroll, a page that loads slowly, alerts and "Are you sure?" dialogs, photo uploads, a
@@ -7,8 +7,8 @@ pictures, the user's own taps and typing.
 
 Every step goes through the same tools the model calls (browse_open, browse_act, browse_submit, browse_sign_in),
 so the checks read the same text the model reads. The private-address guard stays on: the site's hosts (*.test)
-resolve to a public address for Theta's check, and Chromium maps them to this machine. Skips when Playwright or
-Chromium isn't installed."""
+resolve to a public address for Theta's check, and Chromium maps them to this machine. Skips when neither Patchright
+nor Playwright is installed."""
 import http.cookies, http.server, json, os, re, socketserver, sys, tempfile, threading, time
 import urllib.parse
 sys.dont_write_bytecode = True
@@ -17,10 +17,13 @@ sys.path.insert(0, ROOT)
 os.environ.update(PROTOS_KEY="k", PROTOS_TICK="0", PROTOS_DATA=tempfile.mkdtemp())
 os.environ.pop("THETA_BROWSER", None)
 try:
-    from playwright.sync_api import sync_playwright
+    from patchright.sync_api import sync_playwright
 except ImportError:
-    print("SKIP: Playwright for Python isn't installed (pip install playwright)")
-    sys.exit(0)
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        print("SKIP: neither Patchright nor Playwright is installed (pip install patchright)")
+        sys.exit(0)
 from server import bitwarden, browser, db, ext, live, tools, uploads, vault
 
 SITE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "site")
@@ -126,15 +129,33 @@ browser._resolve = lambda host, port: ["93.184.216.34"] if host.endswith(".test"
 browser._host_ok.clear()
 
 
+def _local_chromium():
+    """This machine's Chromium, when the driver's own browser isn't installed (Patchright's driver with
+    Playwright's Chromium in the cache, for instance)."""
+    import glob
+    base = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or os.path.join(os.path.expanduser("~"), ".cache", "ms-playwright")
+    for c in sorted(glob.glob(os.path.join(base, "chromium-*", "chrome-linux*", "chrome")), reverse=True):
+        if os.path.exists(c):
+            return c
+    return None
+
+
 def launch():
     pw = sync_playwright().start()
     args = ["--disable-dev-shm-usage", "--disable-gpu", "--host-resolver-rules=MAP *.test 127.0.0.1",
-            "--no-proxy-server"]  # this machine's proxy settings would catch *.test
+            "--no-proxy-server",  # this machine's proxy settings would catch *.test
+            "--disable-back-forward-cache"]  # Patchright leaves bfcache on; a back navigation then restores
+            # the page without a load event and go_back times out (see server/browser.py)
     try:
         b = pw.chromium.launch(headless=True, args=args)
-    except Exception:  # noqa: BLE001  this container's own Chromium
-        b = pw.chromium.launch(headless=True, args=args, executable_path="/opt/pw-browsers/chromium/chrome-linux/chrome"
-                               if os.path.exists("/opt/pw-browsers/chromium/chrome-linux/chrome") else None)
+    except Exception:  # noqa: BLE001  no driver browser: real Chrome, then this machine's Chromium
+        try:
+            b = pw.chromium.launch(headless=True, args=args, channel="chrome")
+        except Exception:  # noqa: BLE001
+            exe = _local_chromium()
+            if exe is None and os.path.exists("/opt/pw-browsers/chromium/chrome-linux/chrome"):
+                exe = "/opt/pw-browsers/chromium/chrome-linux/chrome"
+            b = pw.chromium.launch(headless=True, args=args, executable_path=exe)
     return pw, b
 
 

@@ -1,9 +1,10 @@
-# Theta on Railway with a real browser (server/browser.py drives headless Chromium through Playwright).
+# Theta on Railway with a real browser (server/browser.py drives real Google Chrome through Patchright,
+# headed under Xvfb, with headless Chromium as a fallback).
 # Railway builds this root Dockerfile on its own; railway.json still supplies the healthcheck and restart policy.
 #
 # The official Playwright image: Ubuntu 24.04 (noble), Python 3.12 as `python`/`python3`, pip, and the browsers'
-# system libraries. The pip package below MUST stay the same version as the image tag, or Playwright looks for
-# a Chromium build that isn't there.
+# system libraries. The pip packages below MUST stay the same version as the image tag, or the driver looks for
+# a Chromium build that isn't there (Patchright 1.63.0 tracks Playwright 1.63.0).
 FROM mcr.microsoft.com/playwright/python:v1.63.0-noble
 
 ENV PYTHONUNBUFFERED=1 \
@@ -14,12 +15,17 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
+# A virtual display, so real Chrome can run headed (Patchright's real fingerprint) with no monitor.
+# browser.py starts Xvfb on :99 itself when DISPLAY is unset, and stops it when the browser goes idle.
+RUN apt-get update && apt-get install -y --no-install-recommends xvfb && rm -rf /var/lib/apt/lists/*
+
 # dependencies first, so code changes don't reinstall them
 COPY requirements.txt .
 RUN python3 -m pip install -r requirements.txt playwright==1.63.0 \
+ && python3 -m patchright install chrome \
  && python3 -m playwright install chromium \
  && rm -rf /ms-playwright/firefox-* /ms-playwright/webkit-* \
- && python3 -c "import playwright, sys; print('playwright ok on', sys.version)"
+ && python3 -c "import patchright, playwright, sys; print('patchright ok on', sys.version)"
 
 # The Bitwarden CLI (server/bitwarden.py signs Theta's browser in with Bitwarden logins): the official standalone
 # build, pinned and checked against its SHA-256 (taken from the GitHub release download, 2026-11-27).
