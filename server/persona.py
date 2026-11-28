@@ -224,6 +224,13 @@ def system_prompt(bot="theta", now=None, extra=None, tools=True):
     fb = feedback_block()
     if fb:
         parts.append(fb)
+    try:  # what comparing drafts has taught it (server/drafts.py)
+        from . import drafts
+        dn = drafts.notes()
+    except Exception:  # noqa: BLE001
+        dn = ""
+    if dn:
+        parts.append(dn)
     if extra:
         parts.append(str(extra))
     return "\n\n".join(parts)

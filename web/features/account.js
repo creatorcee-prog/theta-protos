@@ -251,6 +251,15 @@
     hi.setAttribute("switch", ""); hi.setAttribute("aria-label", "Helpers on every message"); hi.checked = (T.state.settings || {}).helpers !== false;
     hl.append(hi, el("i")); ht.append(el("b", null, "Helpers on every message"), el("span", null, "A worker reads each message with Theta and points out what matters, so answers start from a second look. About 0.05¢ a message, from the budget above."));
     hr.append(ht, hl); g.append(hr);
+    // two drafts: Theta writes a second draft and a grader sends the better one (server/drafts.py)
+    const dr = el("div", "row-set"), dt = el("div", "txt"), dl = el("label", "switch"), di = el("input"); di.type = "checkbox"; di.id = "set-drafts";
+    di.setAttribute("switch", ""); di.setAttribute("aria-label", "Two drafts, the better one sent"); di.checked = !!(T.state.settings || {}).two_drafts;
+    dl.append(di, el("i")); dt.append(el("b", null, "Two drafts, the better one sent"), el("span", null, "A second draft of each reply, and a grader picks the one that fits you best: your pace, the right cards, taking the job off your plate. It learns from each pick. Replies show whole, a few seconds later. About 0.1¢ a reply, from the budget above."));
+    dr.append(dt, dl); g.append(dr);
+    di.addEventListener("change", async () => {
+      try { await T.post("/api/settings", {two_drafts: di.checked}); T.state.settings = Object.assign(T.state.settings || {}, {two_drafts: di.checked}); T.toast(di.checked ? "Two drafts on." : "Two drafts off."); }
+      catch (e) { di.checked = !di.checked; T.toast("Couldn't save that."); }
+    });
     hi.addEventListener("change", async () => {
       try { await T.post("/api/settings", {helpers: hi.checked}); T.state.settings = Object.assign(T.state.settings || {}, {helpers: hi.checked}); T.toast(hi.checked ? "Helpers on." : "Helpers off."); }
       catch (e) { hi.checked = !hi.checked; T.toast("Couldn't save that."); }

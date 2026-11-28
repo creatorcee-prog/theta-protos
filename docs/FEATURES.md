@@ -307,3 +307,11 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   it; a tool turn gets it with the message when it's in, otherwise at its next step (`ctx["notes"]` in agent.run).
   Marked as hints, kept on the message (meta.helper), paid from the shared worker budget (about $0.0005 each) and
   skipped once that's used. Off where the tick loop is off (tests) unless PROTOS_HELPERS=1.
+- Two drafts (`server/drafts.py`; Settings > Usage > Workers, setting "two_drafts", off by default): draft A is the
+  reply as usual; a DeepSeek writer makes draft B from the same chat, A, the tools used and the helper's read of the
+  user's tone, with no new facts or actions; a DeepSeek grader compares them in random order on cadence, the right
+  cards (pushing for one when it helps them act), offloading the job (never engagement bait), and honesty, and the
+  winner is sent whole (nothing streams while it's on). The verdict (pick, why, lesson, the draft not sent) is kept
+  in meta.drafts and "draft_log"; the latest lessons, and a line to reach for cards when they keep winning, go in
+  the system prompt; a card the grader asks for is made. From the workers' budget (about $0.001 a reply); without
+  it, draft A goes out alone. Developer accounts see which draft was sent in the reply's details.

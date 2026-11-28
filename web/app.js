@@ -1360,6 +1360,8 @@
     else if (S.dev && (meta.model || r.model)) {
       const why = meta.why || r.why, tier = meta.tier || r.tier;
       line.append("Model: ", el("b", null, meta.model || r.model), tier ? ` · ${tier}` : "", why ? ` · ${why}` : "", " · " + fmtTime(m.t || 0));
+      const d = meta.drafts;  // two drafts (server/drafts.py): which one the grader sent, and why
+      if (d && d.picked) line.append(el("div", "mb-drafts", `Grader sent draft ${d.picked.toUpperCase()}${d.why ? ": " + d.why : ""}`));
     } else line.append("Theta · " + fmtTime(m.t || 0));
     return line;
   }

@@ -283,6 +283,7 @@ async function waitUp(url) {
         const v = await page.$eval("#set-worker-budget", e => e.selectedOptions[0].textContent).catch(() => "");
         check(v === "5¢", "Settings > Usage has the workers' daily budget, at 5¢: " + v);
         check(await page.isChecked("#set-helpers").catch(() => false), "and the helpers-on-every-message switch, on");
+        check(await page.$("#set-drafts") !== null && !(await page.isChecked("#set-drafts")), "and the two-drafts switch, off to start");
       }
       if (pg === "chips") { // Suggested: skills from other agents, adapted; nothing is added until you tap Add
         await page.waitForSelector("#tab-chips .chh-item", {timeout: 4000}).catch(() => {});

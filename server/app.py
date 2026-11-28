@@ -57,7 +57,7 @@ BOT_IDS = _BotIds()
 
 SETTINGS_DEFAULTS = {"proactive": True, "quiet": [22, 7], "tz": persona.DEFAULT_TZ, "loc": None, "bot_name": "Theta", "texts_auto": False,
                      "developer": True,
-                     "subagent_daily_usd": 0.05, "helpers": True}  # helpers: a worker reads every message (server/helpers.py)  # what all workers together may spend a day (server/workers.py)  # developer details (setup steps, env vars, models, tokens): the owner's account
+                     "subagent_daily_usd": 0.05, "helpers": True, "two_drafts": False}  # helpers: a worker reads every message (server/helpers.py)  # what all workers together may spend a day (server/workers.py)  # developer details (setup steps, env vars, models, tokens): the owner's account
 
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
        "font-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self' blob:; "
@@ -462,8 +462,9 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
     def on_tool_start(_calls):  # no stock "On it." when the model went straight to a tool: the status line shows it
         acked["done"] = True
 
-    from . import quiet, runtime
-    hold = quiet.Hold(emit)  # a reply that's exactly [read] never reaches the screen
+    from . import drafts, quiet, runtime
+    two = drafts.on()  # two drafts: nothing streams; the chosen reply goes out whole (server/drafts.py)
+    hold = quiet.Hold((lambda ev, data: None) if two else emit)  # a reply that's exactly [read] never reaches the screen
 
     def emit_held(ev, data):
         if ev == "delta":
@@ -504,6 +505,14 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
     silent = hold.release() or quiet.is_token(out)
     if silent:  # nothing to say: the Read receipt (and any card or reaction) is the answer
         out = ""
+    dmeta = {}
+    if two and out:  # a second draft and a grader; then the chosen reply, whole
+        if not info.get("approvals"):
+            tone = (getattr(scout, "data", None) or {}).get("tone", "") if scout else ""
+            out, dmeta = drafts.choose((user.get("meta") or {}).get("prompt") or user.get("text") or text, history, out,
+                                       tools_used=info.get("tools") or [], tone=tone,
+                                       cards=[c.get("type") for c in (tctx.get("cards") or []) if isinstance(c, dict)])
+        emit("delta", {"text": out})
     # images a tool made (generate_image, a browser screenshot) always show, even if the model left out the marker
     cards = [c for c in (tctx.get("cards") or []) if isinstance(c, dict) and c.get("type")][:6]
     for image_id in tctx.get("images") or []:
@@ -523,6 +532,7 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
              "steps": info.get("steps") or 0}
     if silent:
         rmeta.update(silent=True, read=True)
+    rmeta.update(dmeta)
     if info.get("tools"):
         rmeta["tools"] = info["tools"]
     if info.get("activity"):  # "Took 6s · read your inbox, drafted an email" under the reply
@@ -547,6 +557,7 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
     if not info.get("tools"):  # a tool turn's reply reports what was done; it isn't a list to fill in
         cards = _card_if_fits(text, out, cards)
     cards = _connect_from_text(out, cards)
+    cards = _card_from_grader(text, out, cards, dmeta)
     cards = approval_cards(approvals) + list(cards or [])
     if cards:  # approvals first, then rich cards tools asked for (ctx["cards"]): weather, link, connect...
         rmeta["cards"] = cards
@@ -727,8 +738,9 @@ def _chat_worker(bot, text, images, client_id, emit, edit=None, show=None, files
             cleaner = persona.Cleaner()
             sent = False
             usage = {}
-            from . import quiet
-            hold = quiet.Hold(emit)  # exactly [read]: no words (server/quiet.py)
+            from . import drafts, quiet
+            two = drafts.on()  # two drafts: nothing streams; the chosen reply goes out whole (server/drafts.py)
+            hold = quiet.Hold((lambda ev, data: None) if two else emit)  # exactly [read]: no words (server/quiet.py)
             try:
                 for chunk in _stream(provider, model, msgs, usage):
                     if not chunk:
@@ -770,6 +782,14 @@ def _chat_worker(bot, text, images, client_id, emit, edit=None, show=None, files
             if quiet.is_token(full):
                 full = ""
                 rmeta.update(silent=True, read=True)
+            elif two:
+                tone = (getattr(scout, "data", None) or {}).get("tone", "") if scout else ""
+                full, dmeta = drafts.choose(text, history, full, tone=tone)
+                rmeta.update(dmeta)
+                emit("delta", {"text": full})
+                gc = _card_from_grader(text, full, [], dmeta)
+                if gc:
+                    rmeta["cards"] = gc
             if sources:
                 rmeta["sources"] = sources
             pc = _connect_from_text(full, [])
@@ -906,6 +926,19 @@ def _cards_from_text(text, cards, tools_ran=False):
     if made and rest.strip():
         return rest, (cards + made)[:6]
     return text, cards
+
+
+def _card_from_grader(user_text, reply_text, cards, dmeta):
+    """The drafts grader said a card of some kind would help and the reply has none: fill one (server/cards.py)."""
+    kind = ((dmeta or {}).get("drafts") or {}).get("card")
+    if not kind or any(c.get("type") == kind for c in cards or []) or len(cards or []) >= 2:
+        return cards
+    try:
+        from . import cards as C, tools as T
+        card = C.cardify(user_text, reply_text, kind, T.local_time(time.time()).isoformat(timespec="minutes"))
+        return list(cards or []) + [card] if card else cards
+    except Exception:  # noqa: BLE001
+        return cards
 
 
 def _card_if_fits(user_text, reply_text, cards):
@@ -1386,6 +1419,8 @@ def _clean_settings(body):
         out["developer"] = bool(body["developer"])
     if "helpers" in body:
         out["helpers"] = bool(body["helpers"])
+    if "two_drafts" in body:  # two drafts, the grader sends the better one (server/drafts.py)
+        out["two_drafts"] = bool(body["two_drafts"])
     if "subagent_daily_usd" in body:  # Settings > Usage > Workers: 0 turns workers off
         try:
             usd = float(body["subagent_daily_usd"])
