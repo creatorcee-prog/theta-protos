@@ -323,3 +323,7 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   `escalate {issue, id?}` (one level up: worker -> its agent -> Theta -> the user, with a notification). Workers
   check trails first, file what they find, file their result signed with their address, and keep their chat
   (GET /api/workers/<id>: chat and files). GET /api/trails, GET /api/trails/<id>.
+- Settings > Workers and routines (`web/features/agentwork.js`): every routine with an on/off switch and Run now;
+  every recent worker, which opens to its whole chat (the job, each tool call and result, its answer) and what it
+  filed; and what the agents have filed (trails): tags with who added them, how it was found, the trail's strength
+  and who used it for what. Developer accounts also see a worker's cost.

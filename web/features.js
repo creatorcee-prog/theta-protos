@@ -10,6 +10,7 @@
   FEATURES.push("models"); // Settings > General > Models
   FEATURES.push("bank"); // Settings > Apps > Bank accounts
   FEATURES.push("account", "chips", "look", "home", "chiphub", "progress");
+  FEATURES.push("agentwork"); // Settings > Workers and routines: routines on/off, workers' chats and files
   FEATURES.push("mentions"); // known names highlighted and suggested in the box (server/vocab.py)
   FEATURES.push("agents"); // the agents beside Theta: Home's row, making and editing one
   FEATURES.push("desktop"); // a mouse can scroll the sideways rows (wheel and drag)

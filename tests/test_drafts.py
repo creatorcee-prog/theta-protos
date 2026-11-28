@@ -30,7 +30,8 @@ def fake_call(provider, model, messages, tools_=None, max_tokens=1024, on_text=N
     if sysmsg.startswith("You grade two candidate"):
         LOG.append("grader")
         u = messages[-1]["content"]
-        one_is_b = u.index(B_TEXT) < u.index("Reply 2:")
+        u = u[u.index("Reply 1:"):]  # the chat history above may hold B from an earlier turn
+        one_is_b = u.index(B_TEXT) < u.index("Reply 2:") if B_TEXT in u else False
         pick = (1 if one_is_b else 2) if VERDICT["pick_b"] else (2 if one_is_b else 1)
         return {"text": json.dumps({"pick": pick, "why": "matches their short style and offers the next task",
                                     "lesson": "Lead with the answer, then offer the next task in one line.", "card": VERDICT["card"]}),

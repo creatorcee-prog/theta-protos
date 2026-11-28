@@ -271,14 +271,27 @@ async function waitUp(url) {
     await shot("09-settings");
     check(!(await page.isHidden("#tab-root")) && (await page.textContent("#set-me-name")).length > 0, "Settings opens on the list, with the profile card");
     const rows = await page.$$eval("#tab-root .nav-row span", e => e.map(x => x.textContent));
-    check(["Personalization", "Memory", "Chips", "Profile", "Usage", "Data and storage", "Apps", "General", "Log out"].every(r => rows.includes(r)), "the list has every page: " + rows.join(", "));
+    check(["Personalization", "Memory", "Chips", "Workers and routines", "Profile", "Usage", "Data and storage", "Apps", "General", "Log out"].every(r => rows.includes(r)), "the list has every page: " + rows.join(", "));
     for (const [pg, sel, name] of [["profile", "#acc-name", "09e-profile"], ["personalize", "#tab-personalize select", "09f-personalization"],
-      ["memory", "#tab-memory .mem-line", "09g-memory"], ["chips", "#tab-chips .chp-item", "09h-chips"], ["usage", "#tab-usage .use-card", "09i-usage"],
+      ["memory", "#tab-memory .mem-line", "09g-memory"], ["chips", "#tab-chips .chp-item", "09h-chips"], ["usage", "#tab-usage .use-card", "09i-usage"], ["agentwork", "#tab-agentwork .aw-row", "09m-agentwork"],
       ["data", "#tab-data .dat-state", "09j-data"]]) {
       await page.click(`#tab-root [data-go="${pg}"]`);
       await page.waitForSelector(sel, {timeout: 4000});
       await sleep(300);
       await shot(name);
+      if (pg === "agentwork") { // routines on/off; a worker's chat and what it filed
+        const sw = await page.$("#tab-agentwork .aw-row input[type=checkbox]");
+        const before = sw ? await sw.isChecked() : null;
+        if (sw) { await page.click("#tab-agentwork .aw-row label.switch"); await sleep(300); }
+        check(sw && (await sw.isChecked()) !== before, "a routine can be switched on or off here");
+        const jobs = await page.$$("#tab-agentwork button.aw-row");
+        if (jobs.length) { await jobs[0].click(); await page.waitForSelector("#tab-agentwork .aw-chat .aw-msg", {timeout: 4000}).catch(() => {}); }
+        const det = await page.evaluate(() => ({steps: document.querySelectorAll("#tab-agentwork .aw-msg").length, calls: document.querySelectorAll("#tab-agentwork .aw-msg.call").length,
+          files: document.querySelectorAll("#tab-agentwork .aw-file").length}));
+        check(det.steps >= 3 && det.calls >= 1 && det.files >= 1, "a worker opens to its whole chat (tool calls too) and what it filed: " + JSON.stringify(det));
+        await shot("09m2-worker-chat");
+        await page.click("#tab-agentwork .aw-back").catch(() => {}); await sleep(300);
+      }
       if (pg === "usage") { // the workers' daily budget is set here, 5 cents to start
         const v = await page.$eval("#set-worker-budget", e => e.selectedOptions[0].textContent).catch(() => "");
         check(v === "5¢", "Settings > Usage has the workers' daily budget, at 5¢: " + v);

@@ -9,7 +9,13 @@
   const msgs = [];
   let bot = "theta";  // the chat a demo turn belongs to (agents: each has its own)
   const add = (role, text, meta, t) => { const m = {id: nextId++, bot, role, text, t: t || now(), meta: meta || {}}; msgs.push(m); return m; };
-  const agents = [], started = Date.now();  // the demo's own agents (server/agents.py keeps the real ones)
+  const agents = [], started = Date.now();
+  const demoTrails = [{id: 1, title: "Standing desks under $500", author: "w2.theta@home", t: Math.round(Date.now() / 1000) - 560, uses: 2, trail: 2.8,
+    how: "worker job: compare 5 standing desks (web_search, 3 reviews)", source: "message 41",
+    body: "FlexiSpot E7 $380 · Uplift V2 $499 · Fully Jarvis $479 · Branch Duo $449 · Vari Electric $495. All 3+ year warranties.",
+    tags: [{tag: "desks", by: "w2.theta@home"}, {tag: "shopping", by: "w2.theta@home"}, {tag: "office", by: "theta@home"}]}];
+  const demoRoutines = [{id: 1, name: "Morning brief", when_words: "Every day at 7:30 AM", enabled: true, last_run: Math.round(Date.now() / 1000) - 40000},
+                        {id: 2, name: "Inbox sweep", when_words: "Weekdays at 5 PM", enabled: false}];  // the demo's own agents (server/agents.py keeps the real ones)
 
   // a little history, so the chat isn't empty
   const H = now() - 3600 * 20;
@@ -166,6 +172,20 @@
         {id: "jd1", agent: "theta", address: "w1.theta@home", title: "Sort newsletters into Later", state: "done", started: t0 - 3600, ended: t0 - 3400, cost: 0.0083}]});
     }
     if (p.startsWith("/api/workers/") && method === "POST") return json({ok: true});
+    if (p.startsWith("/api/workers/") && method === "GET") return json({id: "jd2", agent: "theta", address: "w2.theta@home", title: "Compare 5 standing desks", state: "done",
+      started: Math.round(started / 1000) - 600, ended: Math.round(started / 1000) - 560, cost: 0.004,
+      chat: [{role: "user", text: "The job: find 5 well-reviewed standing desks under $500, with price and links."},
+             {role: "assistant", text: "", calls: [{name: "trail_search", args: "{\"query\": \"standing desks\"}"}]},
+             {role: "tool", tool: "trail_search", text: "Nothing filed matches."},
+             {role: "assistant", text: "", calls: [{name: "web_search", args: "{\"query\": \"best standing desk under $500 2026\"}"}]},
+             {role: "tool", tool: "web_search", text: "1. FlexiSpot E7 ($380) ... 2. Uplift V2 ($499) ..."},
+             {role: "assistant", text: "Five desks under $500: FlexiSpot E7 $380, Uplift V2 $499, Fully Jarvis $479, Branch Duo $449, Vari Electric $495."}],
+      files: [demoTrails[0]]});
+    if (p === "/api/trails") return json({entries: demoTrails});
+    if (p.startsWith("/api/trails/")) return json(Object.assign({}, demoTrails[0], {used: [{by: "theta@home", t: Math.round(started / 1000) - 300, why: "answering which desk fits the office"}]}));
+    if (p === "/api/routines" && method === "GET") return json({routines: demoRoutines, runs_today: 1, cap: 12});
+    if (p === "/api/routines" && method === "PATCH") { const r = demoRoutines.find(x => x.id === body.id); if (r) r.enabled = !!body.enabled; return json({ok: true, routine: r}); }
+    if (p === "/api/routines" && method === "POST") return json({ok: true, started: true});
     if (p === "/api/bots" && method === "POST") {
       const name = String(body.name || "").trim(); if (!name) return json({error: "a name is 1 to 24 letters"}, 400);
       const id = name.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + (agents.length + 1);
