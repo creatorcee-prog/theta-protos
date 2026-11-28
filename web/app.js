@@ -473,7 +473,7 @@
       b.append(fileChip(String(f.name || "file"), f.size ? kb(f.size) : "", S.demo ? null : "/api/files/" + f.id)); out.push(b);
     }
     const text = m.text || "";
-    if (text || !out.length) {
+    if (text || (!out.length && !meta.silent)) {  // a silent reply (read, no words: server/quiet.py) has no bubble
       const parts = !user && !streaming ? chatParts(text, meta) : [text];
       parts.forEach((part, i) => {
         const b = el("div", "msg text " + (user ? "u" : "a"));
@@ -545,14 +545,15 @@
     let main, all;
     if (meta.task && typeof meta.task === "object") { main = taskCard(m); all = [main]; }
     else { all = bubbles(m); main = all.find(b => b.classList.contains("text")) || all[0]; }
+    if (meta.silent) row.classList.add("silent");
     for (const b of all) {
       if (opts.pending) b.classList.add("pending");
       if (opts.fresh) { b.classList.add("fresh"); setTimeout(() => b.classList.add("settled"), 2500); }
       else if (opts.anim) b.classList.add("new");
       row.append(b);
     }
-    if (meta.effect && main.classList.contains("text")) applyEffect(main, meta.effect, !!opts.effectNow);
-    const tbs = tapbackBadges(m, opts.popTb);
+    if (meta.effect && main && main.classList.contains("text")) applyEffect(main, meta.effect, !!opts.effectNow);
+    const tbs = all.length ? tapbackBadges(m, opts.popTb) : null;
     if (tbs) { all[0].append(tbs); row.classList.add("has-tb"); }
     // cards sit right under the words that brought them, before the status, sources and token lines (a link Theta
     // shared showed up below all of those, apart from the message it belonged to)
@@ -564,7 +565,7 @@
       }
     }
     if (Array.isArray(meta.actions) && meta.actions.length && m.role === "assistant") row.append(actionChips(meta.actions, m));
-    if (m.role === "assistant" && !meta.ack && !meta.task) {
+    if (m.role === "assistant" && !meta.ack && !meta.task && !(meta.silent && !(meta.tools || []).length)) {  // a silent read shows nothing; a silent act shows what it did
       const after = afterText(meta, opts.measuredMs);
       if (after) row.append(activityLine(after, m, false));
       const src = Array.isArray(meta.sources) && meta.sources.length ? sourcesRow(meta.sources) : null;
@@ -688,6 +689,10 @@
   }
   function historyReceipt() {
     const items = [...thread.querySelectorAll(".item[data-key^='m']")], last = items[items.length - 1];
+    if (last && last.classList.contains("silent")) {  // Theta read it and had nothing to add
+      const prev = items[items.length - 2];
+      receipt(prev && prev.dataset.role === "user" ? prev : null, "read", Number(last.dataset.t) || null); return;
+    }
     receipt(last && last.dataset.role === "user" ? last : null, "delivered");
   }
 
@@ -981,7 +986,8 @@
         shown._row.replaceWith(final); prow.remove(); porb.destroy();
         regroup(); follow(true);
       } else await land(reply, prow, porb, {measuredMs, readAt: readAt || t0});
-      receipt(null);
+      // read, no words: "Read 9:41 AM" stays under their message, like any texting app (server/quiet.py)
+      if (reply.meta.silent && row.isConnected) receipt(row, "read", reply.t); else receipt(null);
       playFx(fxFor(reply.text), reply.id);
       if (sawReact && userMsg) refreshReactions(userMsg);
       orbs.head.done(); orbs.home.done();
@@ -1075,7 +1081,7 @@
     rest.forEach(r => { r.hidden = true; });
     const live = prow.querySelector(".activity-line"); if (live) live.remove();
     // the first bubble: only what's left of its typing beat since Theta read the message
-    if (!hurry()) await wait(typingMs(parts[0] && parts[0].textContent) - (performance.now() - o.readAt));
+    if (!hurry() && parts.length) await wait(typingMs(parts[0] && parts[0].textContent) - (performance.now() - o.readAt));
     thread.insertBefore(final, prow.isConnected ? prow : null);
     receipt(null);
     if (parts.length < 2) { prow.remove(); porb.destroy(); }

@@ -284,3 +284,10 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   screen reports high dynamic range; otherwise nothing is added. Photos and video show their own HDR
   (dynamic-range-limit: no-limit), or SDR with HDR off. CSS can't make text or backgrounds brighter than white in any
   browser yet; Safari 26 added HDR images and dynamic-range-limit (webkit.org/blog/17333).
+- Read, react, act or reply (`server/quiet.py`): a bare "ok" / "sounds good" / "👍" with nothing offered gets no
+  model call and no words: the user's message shows "Read 9:41 AM". A thank-you also gets a ❤️ on their message.
+  The same words after Theta offered something (a question, choice chips, a waiting approval) are a yes: a tool turn
+  told to do it, which answers `[read]` when the result needs no words (approvals still run only from their cards).
+  Any reply may be exactly `[read]` (persona.STYLE says when); it's held back from the stream, stored silent
+  (meta.silent, no text) and shown as no bubble, just the receipt, a reaction and the line saying what was done. In
+  history the model sees it as `[read]`.

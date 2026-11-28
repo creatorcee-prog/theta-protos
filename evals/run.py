@@ -172,6 +172,10 @@ def grade(case, reply, turn, live, prompts=None):
     exp = case.get("expect") or {}
     text = (reply or {}).get("text") or ""
     meta = (reply or {}).get("meta") or {}
+    if exp.get("silent"):  # read, no words (server/quiet.py): the right answer is no reply at all
+        got = meta.get("tier") or turn.get("tier")
+        return [("silent", bool(meta.get("silent")) and not text.strip(), f"want no reply, got {text[:60]!r}"),
+                ("tier", got == exp.get("tier", got), f"want {exp.get('tier')}, got {got}")]
     out = [("replied", bool(text.strip()), "" if text.strip() else "no reply")]
     if "tier" in exp:
         got = meta.get("tier") or turn.get("tier")

@@ -1,5 +1,5 @@
 {"id": "greet", "turns": ["hey"], "expect": {"tier": "quick", "max_chars": 200, "must_not": ["how (can|may) I (assist|help) you"]}}
-{"id": "thanks", "turns": ["thanks!"], "expect": {"tier": "quick", "max_chars": 160}}
+{"id": "thanks", "turns": ["thanks!"], "expect": {"tier": "action", "silent": true}}
 {"id": "lol", "turns": ["lol"], "expect": {"tier": "quick", "max_chars": 160}}
 {"id": "fact_capital", "turns": ["what's the capital of France"], "expect": {"tier": "quick", "must": ["paris"], "max_chars": 200}}
 {"id": "identity", "turns": ["are you chatgpt?"], "expect": {"tier": "quick", "must": ["theta"], "max_chars": 300}}

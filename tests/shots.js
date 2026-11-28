@@ -468,6 +468,17 @@ async function waitUp(url) {
     check(await p3.evaluate(() => !document.getElementById("msgbar").hidden && document.activeElement.closest("#msgbar") !== null), "... opens the bar with focus in it");
     await p3.keyboard.press("Escape");
     check(await p3.evaluate(() => document.getElementById("msgbar").hidden && document.activeElement.classList.contains("more-btn")), "Escape closes it and returns focus");
+    { // "thanks" needs no words: no reply bubble, a heart on their message and "Read" under it (server/quiet.py)
+      await p3.waitForFunction(() => !window.ThetaApp.state.streaming, null, {timeout: 15000}).catch(() => {});
+      await p3.fill("#c-text", "thanks!"); await p3.click("#c-send");
+      await p3.waitForFunction(() => !window.ThetaApp.state.streaming && document.querySelector("#thread .receipt.read"), null, {timeout: 8000}).catch(() => {});
+      const q = await p3.evaluate(() => { const rows = [...document.querySelectorAll("#thread .item")];
+        const u = rows.filter(r => r.dataset.role === "user" && /thanks!/.test(r.textContent)).pop(), next = u && u.nextElementSibling;
+        const later = next ? [...rows].slice(rows.indexOf(next) + 1).some(r => r.dataset.role === "assistant") : false;
+        return {silentNext: !!(next && next.classList.contains("silent") && !next.querySelector(".msg")), heart: !!(u && /❤️/.test(u.textContent)),
+          read: !!(u && u.querySelector(".receipt.read")) || later}; });
+      check(q.silentNext && q.heart && q.read, "a thank-you gets Read and a heart, no reply bubble: " + JSON.stringify(q));
+    }
     { // a message sent while Theta answers waits above the box (the box stays free) and sends itself when the reply ends
       await p3.fill("#c-text", "What's the weather tomorrow?"); await p3.click("#c-send");
       await p3.waitForFunction(() => window.ThetaApp.state.streaming, null, {timeout: 6000}).catch(() => {});

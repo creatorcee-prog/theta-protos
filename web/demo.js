@@ -107,6 +107,13 @@
         if (edit) send("deleted", {ids: deleted, user_id: user.id});
         send("user", user);
         await sleep(250);
+        if (!edit && /^\s*(ok(ay)?|k|got it|sounds good|cool|thanks?|thank you|👍)[\s.!]*$/i.test(user.text)) {  // read, no words (server/quiet.py)
+          send("route", {model: "none", provider: "theta", tier: "action", why: "read"});
+          const meta = {silent: true, read: true, reply_to: user.id};
+          if (/thank/i.test(user.text)) { user.meta.reactions = {theta: "❤️"}; meta.reacted = "❤️"; send("user", user); }
+          bot = user.bot; const done = add("assistant", "", meta); bot = "theta";
+          send("done", done); if (!cancelled) ctl.close(); return;
+        }
         send("route", r.route);
         await sleep(r.route.tier === "think" ? 1400 : 700); // a beat of thinking
         const parts = r.text.match(/\S+\s*|\s+/g) || [];

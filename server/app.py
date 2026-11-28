@@ -462,7 +462,16 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
     def on_tool_start(_calls):  # no stock "On it." when the model went straight to a tool: the status line shows it
         acked["done"] = True
 
-    from . import runtime
+    from . import quiet, runtime
+    hold = quiet.Hold(emit)  # a reply that's exactly [read] never reaches the screen
+
+    def emit_held(ev, data):
+        if ev == "delta":
+            hold.delta((data or {}).get("text") or "")
+            return
+        if ev == "reset":
+            hold.buf, hold.open = "", True
+        emit(ev, data)
     msgs = resume or _build(history, text, bot, context=tools.context_block(bot))
     info = {"tainted": True} if tainted else {}  # an attached file is outside text: it can't make Theta send
     tctx = {"bot": bot, "user_id": user["id"], "recent_tools": runtime.recent_tools(history),
@@ -472,7 +481,7 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
     tctx["stopped"] = lambda: run.stopped
     tctx["checkpoint"] = lambda m, i: runtime.checkpoint(bot, user["id"], route, m, i)
     try:
-        final = agent.run(route, msgs, emit, info=info, ctx=tctx,
+        final = agent.run(route, msgs, emit_held, info=info, ctx=tctx,
                           on_tool_start=on_tool_start, on_note=on_note, max_tokens=agent.MAX_TOKENS)
     finally:
         runtime.end(bot, run)
@@ -483,6 +492,9 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
         if info.get("ttft"):
             log_row["ttft_ms"] = int((info["ttft"] - t0) * 1000)
     out = (final or "").strip()
+    silent = hold.release() or quiet.is_token(out)
+    if silent:  # nothing to say: the Read receipt (and any card or reaction) is the answer
+        out = ""
     # images a tool made (generate_image, a browser screenshot) always show, even if the model left out the marker
     cards = [c for c in (tctx.get("cards") or []) if isinstance(c, dict) and c.get("type")][:6]
     for image_id in tctx.get("images") or []:
@@ -494,11 +506,14 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
     if not out and approvals:
         out = "Ready for your OK." if len(approvals) == 1 else f"{len(approvals)} things are ready for your OK."
         emit("delta", {"text": out})
-    if not out:
+        silent = False
+    if not out and not silent:
         out = "Done." if info.get("tools") and not info.get("error") else "Sorry, that didn't work. Try again?"
         emit("delta", {"text": out})
     rmeta = {"model": log_row["model"], "provider": log_row["provider"], "tier": route.tier,
              "steps": info.get("steps") or 0}
+    if silent:
+        rmeta.update(silent=True, read=True)
     if info.get("tools"):
         rmeta["tools"] = info["tools"]
     if info.get("activity"):  # "Took 6s · read your inbox, drafted an email" under the reply
@@ -628,6 +643,15 @@ def _chat_worker(bot, text, images, client_id, emit, edit=None, show=None, files
                                chars_out=len(claimed[-1]["text"]))
                 emit("done", claimed[-1])
                 return
+        act = False  # "sounds good" to something Theta offered: do it (server/quiet.py)
+        if not edit and not tap and not images and not fblock:
+            from . import quiet
+            q = quiet.handle(bot, text, user, history, emit)
+            if q == "act":
+                act, mtext = True, text + quiet.NOTE
+            elif q:  # a bare "ok" or "thanks": Read (and a heart), no reply and no model call
+                log_row.update(tier="action", why="read, no reply needed", reply_id=q["id"], ok=True, steps=0, tools=[], chars_out=0)
+                return
         if tap:
             emit("route", {"model": "none", "provider": "theta", "tier": "action", "why": "your tap"})
             res = decide_approval(int(tap.group(2)), tap.group(1).lower(), bot=bot)
@@ -646,7 +670,7 @@ def _chat_worker(bot, text, images, client_id, emit, edit=None, show=None, files
         log_row.update(tier=route.tier, why=route.why)
         live = router.search_live()
         ack_text = persona.ack(route.tier, text, live=live, seed=user["id"])
-        if _use_tools(text, images, route) or (fblock and not images):
+        if act or _use_tools(text, images, route) or (fblock and not images):
             try:
                 # no canned line ("Good one. Thinking it through now."): the model's own line before its first
                 # call is the one acknowledgement, and the "Thinking it through" status covers the wait until then
@@ -681,6 +705,8 @@ def _chat_worker(bot, text, images, client_id, emit, edit=None, show=None, files
             cleaner = persona.Cleaner()
             sent = False
             usage = {}
+            from . import quiet
+            hold = quiet.Hold(emit)  # exactly [read]: no words (server/quiet.py)
             try:
                 for chunk in _stream(provider, model, msgs, usage):
                     if not chunk:
@@ -690,11 +716,12 @@ def _chat_worker(bot, text, images, client_id, emit, edit=None, show=None, files
                     out = cleaner.feed(chunk)
                     if out:
                         sent = True
-                        emit("delta", {"text": out})
+                        hold.delta(out)
                 tail = cleaner.finish()
                 if tail:
                     sent = True
-                    emit("delta", {"text": tail})
+                    hold.delta(tail)
+                hold.release()
             except models.ModelError as e:
                 last_err = str(e)[:160]
                 log(f"chat: {provider}/{model} failed: {last_err}")
@@ -718,6 +745,9 @@ def _chat_worker(bot, text, images, client_id, emit, edit=None, show=None, files
                 ttft = None
                 continue
             rmeta = {"model": model, "provider": provider, "tier": route.tier, "timing": _timing(t0, ttft)}
+            if quiet.is_token(full):
+                full = ""
+                rmeta.update(silent=True, read=True)
             if sources:
                 rmeta["sources"] = sources
             pc = _connect_from_text(full, [])
@@ -750,7 +780,7 @@ def _chat_worker(bot, text, images, client_id, emit, edit=None, show=None, files
             log("turn log failed:\n" + traceback.format_exc())
         if replied:
             _compact_later(bot)
-        if log_row.get("reply_id") and log_row.get("ok") and log_row.get("tier") != "action":
+        if log_row.get("reply_id") and log_row.get("ok") and log_row.get("tier") != "action" and log_row.get("chars_out") != 0:  # nothing to review in a silent read
             try:
                 from . import selfcheck
                 selfcheck.queue(log_row["reply_id"])
