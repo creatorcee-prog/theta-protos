@@ -14,6 +14,7 @@
   FEATURES.push("mentions"); // known names highlighted and suggested in the box (server/vocab.py)
   FEATURES.push("agents"); // the agents beside Theta: Home's row, making and editing one
   FEATURES.push("desktop"); // a mouse can scroll the sideways rows (wheel and drag)
+  FEATURES.push("dots", "dotchat", "dothead", "dothome"); // Theta's dots: the engine, the chat (typing, suggestion, reactions), the header, Home and the rest
   FEATURES.push("dialogs"); // Escape, focus, inert background and swipes for every sheet and menu // home: the smart stack, finds, chips and top stories // look: theme color, the globe's dots, the opening, on every device // Settings: profile, personalization, memory, usage, data; chips (skills)
   for (const f of FEATURES) {
     const s = document.createElement("script");

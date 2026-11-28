@@ -11,6 +11,11 @@
   if (!T) return;
   const el = T.el;
   const NS = "http://www.w3.org/2000/svg";
+  // done becomes a dot (web/features/dots.js): a finished action folds into a one-line receipt
+  const Dots = () => window.ThetaDots && window.ThetaDots.doneText ? window.ThetaDots : null;
+  // POST /api/approve; in demo mode nothing is sent, and the card shows what would happen
+  const approve = (c, decision) => T.state.demo ? (T.toast("Demo mode: nothing was sent."), Promise.resolve({state: decision === "deny" ? "denied" : "done"}))
+    : T.post("/api/approve", {id: c.id, decision, quiet: true});
 
   const style = document.createElement("style");
   style.textContent = `
@@ -73,6 +78,8 @@ blockquote.q { margin: 8px 0; padding: 6px 12px; border-left: 3px solid #444; co
 .apl-why { color: var(--bad-text); padding-top: 0; font-size: var(--fs-s); }
 .apl-all { font-size: var(--fs-s); font-weight: 600; color: var(--accent); letter-spacing: 0; text-transform: none; padding: 4px 0 4px 10px; }
 .apl-all[disabled] { opacity: .45; }
+.apl.apl-receipts { background: none; padding: 0; overflow: visible; width: auto; }
+.apl.apl-receipts .apl-head { display: none; }
 `;
   document.head.append(style);
 
@@ -165,10 +172,12 @@ blockquote.q { margin: 8px 0; padding: 6px 12px; border-left: 3px solid #444; co
       const r = rowsById.get(c.id);
       r.btns.forEach(b => { b.disabled = true; });
       try {
-        const res = await T.post("/api/approve", {id: c.id, decision, quiet: true});
+        const res = await approve(c, decision);
         const st = (res && res.state) || (decision === "deny" ? "denied" : "done");
         T.store("ap:" + c.id, st); c.state = st;
-        r.slot.replaceChildren(doneMark(st));
+        const D = Dots();
+        if (D && D.folds(st) && r.row.isConnected) { r.more.remove(); r.why.remove(); D.foldInto(r.row, {text: D.doneText(c, st), undo: D.undoFor(c)}); }
+        else r.slot.replaceChildren(doneMark(st));
         if (st === "failed") { r.why.textContent = human(res && res.result); r.why.hidden = false; }
       } catch (e) {
         r.btns.forEach(b => { b.disabled = false; });
@@ -176,6 +185,7 @@ blockquote.q { margin: 8px 0; padding: 6px 12px; border-left: 3px solid #444; co
       }
       head.firstChild.textContent = headText();
       if (waiting().length < 2) all.remove();
+      if (box._allDone) box._allDone();
       window.dispatchEvent(new Event("protos:inbox"));
     }
 
@@ -198,16 +208,20 @@ blockquote.q { margin: 8px 0; padding: 6px 12px; border-left: 3px solid #444; co
         const yes = el("button", "apl-dot yes"), no = el("button", "apl-dot no");
         yes.type = no.type = "button"; yes.append(I.check()); no.append(I.x());
         yes.setAttribute("aria-label", "Approve: " + title); no.setAttribute("aria-label", "Discard: " + title);
-        yes.addEventListener("click", () => { if (T.state.demo) { T.toast("Demo mode: nothing was sent."); return; } decide(c, "approve"); });
-        no.addEventListener("click", () => { if (T.state.demo) { T.toast("Demo mode: nothing was sent."); return; } decide(c, "deny"); });
+        yes.addEventListener("click", () => decide(c, "approve"));
+        no.addEventListener("click", () => decide(c, "deny"));
         slot.append(yes, no); btns.push(yes, no);
       } else slot.append(doneMark(st));
       row.append(txt, slot);
-      box.append(row, why, more);
-      rowsById.set(c.id, {slot, btns, why});
+      const D = Dots();
+      if (D && D.folds(st)) box.append(D.receipt({text: D.doneText(c, st), undo: D.undoFor(c)}));  // already done: its receipt
+      else box.append(row, why, more);
+      rowsById.set(c.id, {slot, btns, why, row, more});
     }
+    // all of them done: just the receipts, no card around them
+    const allDone = () => { const D = Dots(); if (D && items.every(c => D.folds(stateOf(c)))) box.classList.add("apl-receipts"); };
+    allDone(); box._allDone = allDone;
     all.addEventListener("click", async () => {
-      if (T.state.demo) { T.toast("Demo mode: nothing was sent."); return; }
       all.disabled = true;
       for (const c of waiting()) await decide(c, "approve");
     });
@@ -266,14 +280,14 @@ blockquote.q { margin: 8px 0; padding: 6px 12px; border-left: 3px solid #444; co
       yes.type = no.type = "button"; yes.append(I.check()); no.append(I.x());
       yes.setAttribute("aria-label", "Send it"); no.setAttribute("aria-label", "Discard it");
       const go = async decision => {
-        if (T.state.demo) { T.toast("Demo mode: nothing was sent."); return; }
         yes.disabled = no.disabled = true;
         try {
-          const res = await T.post("/api/approve", {id: c.id, decision, quiet: true});
+          const res = await approve(c, decision);
           const s2 = (res && res.state) || (decision === "deny" ? "denied" : "done");
           T.store("ap:" + c.id, s2); c.state = s2;
           const np = pill(kind, s2); p.replaceWith(np); p = np; acts.remove();
           if (s2 === "failed") box.append(el("div", "cm-why", human(res && res.result)));
+          const D = Dots(); if (D && D.folds(s2)) D.foldCard(box, {text: D.doneText(c, s2), undo: D.undoFor(c), after: box.closest(".msg")});
         } catch (e) { yes.disabled = no.disabled = false; T.toast(human(e && e.message), 3600); }
         window.dispatchEvent(new Event("protos:inbox"));
       };
@@ -309,7 +323,13 @@ blockquote.q { margin: 8px 0; padding: 6px 12px; border-left: 3px solid #444; co
     nodes.forEach(n => n.remove());
     if (comms.length && bubble && bubble.classList.contains("msg")) {
       if (meta.comm) bubble.replaceChildren();  // an incoming text: the frame is the whole message
-      for (const c of comms) bubble.append(frame(c));
+      const D = Dots(); let at = bubble;
+      for (const c of comms) {
+        const f = frame(c), st = c.type === "approval" ? stateOf(c) : "";
+        // a draft already sent (or discarded) is its receipt, under the bubble; a tap opens the draft again
+        if (D && D.folds(st)) { const w = D.receiptWrap(f, {text: D.doneText(c, st), undo: D.undoFor(c)}); at.after(w); at = w; }
+        else bubble.append(f);
+      }
     }
   });
 

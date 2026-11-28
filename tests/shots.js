@@ -120,7 +120,7 @@ async function waitUp(url) {
     check(await page.isHidden(".chp-row"), "the chips row hides while you type");
     await page.click("#c-send");
     await page.waitForSelector("#thread .pending-orb", {timeout: 2000});
-    check(await page.$("#thread .typing") === null, "no three-dot typing indicator");
+    check(await page.$("#thread .pending-orb .dt-bub canvas") !== null, "Theta's typing bubble is three tiny globes of its dots");
     check(await page.evaluate(() => [...document.querySelectorAll("#thread .msg.u")].some(e => e.textContent.startsWith("Should I buy"))), "user bubble shown at once");
     await sleep(500);
     await shot("03-chat-working");
@@ -538,6 +538,48 @@ async function waitUp(url) {
             "a question card sends each answer (several where allowed) and closes: " + JSON.stringify(r));
       check(eq.length === 0, "question card: no page errors" + (eq.length ? ": " + eq.join(" | ") : ""));
       await actx.close();
+    }
+    { // Theta's dots (web/features/dots.js and friends): the iMessage chat, the header with what's waiting orbiting the
+      // pill, a finished card folding into a receipt, Undo unfolding it, the typing globes, and the agents around Home
+      const dctx2 = await browser.newContext({...devices["iPhone 14"]});
+      const pd = await dctx2.newPage(); const ed = []; pd.on("pageerror", e => ed.push(String(e))); pd.on("console", m => { if (m.type() === "error") ed.push(m.text()); });
+      const dshot = async name => { const f = path.join(OUT, name + ".png"); await pd.screenshot({path: f}); console.log("shot " + f); };
+      await pd.goto(base + "/?demo=1&dots=1"); await pd.waitForSelector("#home:not([hidden])", {timeout: 8000});
+      await pd.evaluate(async () => { await window.Theta.post("/api/bots", {name: "Money", color: "#fbbf24"}); await window.Theta.post("/api/bots", {name: "Trips", color: "#a78bfa"}); await window.Theta.agents.reload(); });
+      await sleep(2600);
+      await dshot("19-dots-home");
+      check(await pd.evaluate(() => !!document.querySelector("#home .dk-orbit") && window.Theta.agents.list().length === 3), "Home: the agents orbit Theta's globe");
+      await pd.click("#home-bot"); await pd.waitForSelector("#thread .dr", {timeout: 8000}).catch(() => {}); await sleep(900);
+      const look = await pd.evaluate(() => { const u = document.querySelector("#thread .msg.u"), a = document.querySelector("#thread .msg.a"), h = getComputedStyle(document.querySelector(".chat-head"));
+        return {bg: getComputedStyle(document.getElementById("chat")).backgroundColor, u: u && getComputedStyle(u).backgroundColor, a: a && getComputedStyle(a).backgroundColor,
+          head: h.backgroundImage, pill: document.getElementById("chat-name").getAttribute("aria-label"), more: !!document.querySelector("#chat-more canvas")}; });
+      check(look.bg === "rgb(0, 0, 0)" && look.u === "rgb(10, 132, 255)" && look.a === "rgb(38, 38, 41)", "the chat is iMessage: black, blue for you, gray for Theta: " + JSON.stringify(look));
+      check(/linear-gradient\(rgba\(0, 0, 0, 0\.9\)/.test(look.head) && look.more, "the header is a small see-through fade (no bar), and the ... button is Theta's dots");
+      check(/2 waiting for you/.test(look.pill || ""), "what's waiting (a draft and a question) orbits the pill: " + look.pill);
+      await dshot("20-dots-chat");
+      await pd.click("#chat-name"); await pd.waitForSelector(".dh-panel", {timeout: 3000}).catch(() => {}); await sleep(700);
+      await dshot("21-dots-waiting");
+      await pd.click(".dh-panel .dh-b.go"); await sleep(400);
+      const fold = await pd.evaluate(() => { const r = document.querySelector(".dh-panel .dr"), t = [...document.querySelectorAll("#thread .dr")].find(x => /Sent the email to Dana Kim/.test(x.textContent));
+        return {panel: r && r.textContent, op: r ? getComputedStyle(r).opacity : null, thread: !!t}; });
+      check(/Sent the email to Dana Kim/.test(fold.panel || "") && fold.op === "1" && fold.thread, "approving folds the row into a receipt, readable within 0.4 s, and the card in the chat too: " + JSON.stringify(fold));
+      await pd.keyboard.press("Escape"); await sleep(300);
+      await pd.evaluate(() => document.querySelector("#thread .dr-undo").scrollIntoView({block: "center"})); await sleep(300);
+      await dshot("22-dots-receipts");
+      await pd.click("#thread .dr-undo"); await sleep(260);
+      check(await pd.evaluate(() => !!document.querySelector("#thread .dr-uc")), "Undo unfolds the dot into a card of what's being put back");
+      await dshot("23-dots-undo");
+      await sleep(1600);
+      check(await pd.evaluate(() => [...document.querySelectorAll("#thread .dr")].some(x => /14 emails are back in your Inbox/.test(x.textContent)) && !document.querySelector("#thread .dr-uc")),
+            "and folds into a new receipt once it's done");
+      await pd.fill("#c-text", "hi"); await pd.click("#c-send");
+      await pd.waitForSelector("#thread .pending-orb .dt-bub", {timeout: 3000}).catch(() => {}); await sleep(400);
+      await dshot("24-dots-typing");
+      await pd.waitForFunction(() => !window.ThetaApp.state.streaming, null, {timeout: 15000}).catch(() => {}); await sleep(700);
+      check(await pd.evaluate(() => { const a = [...document.querySelectorAll("#thread .msg.a")].pop(); return !!a && a.classList.contains("dots-in") && !document.querySelector("#thread .pending-orb"); }),
+            "the typing globes burst into the reply, whose words fade in");
+      check(ed.length === 0, "dots: no page errors" + (ed.length ? ": " + ed.join(" | ") : ""));
+      await dctx2.close();
     }
     { // agents: make one from a ready-made start on Home, chat with it, and Theta's chat stays its own
       const actx = await browser.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 2});

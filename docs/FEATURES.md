@@ -362,3 +362,44 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   iOS callout off for text). In the chat a tall image shows only its top (420 px) with "Tap to see all". A
   full-page browser screenshot is cut at 2.2 times its width from the top, so it's about two phone screens, not a
   strip dozens of screens long.
+- Theta's dots (the "Living Dots" design; `web/features/dots.js`, `dotchat.js`, `dothead.js`, `dothome.js`): one engine
+  for every dot in the app. Every dot takes the same 5.5 s breath (`ThetaDots.breath`); dots use the shape picked in
+  Settings (`ThetaOrb.dotPath`) and Theta's color (`ThetaOrb.look`, in P3 through `ThetaHDR.hsla`). Small canvases are
+  `ThetaDots.widget(canvas, draw)`, all drawn by one loop: 30 fps while only breathing, full rate while dots fly,
+  paused while the page is hidden, still with Reduce Motion. Flying dots go on one fixed overlay canvas
+  (pointer-events none, screen blend, the visual viewport's size): `fly`, `absorb(el)`, `emitTo(el)`, `fold(el,
+  point)`, `unfold(point, el)`, `burst(from, el)`, each a promise that resolves on landing (at once with Reduce Motion).
+  - **The chat is iMessage, dark:** black, your bubbles `--im-blue` (#0A84FF) on the right, Theta's `--im-gray`
+    (#262629) on the left, with iMessage's tails on the last bubble of a group; 10 px between senders, 3 px within a
+    group, "Delivered" / "Read 9:41 AM" (the real read time) 9 px under your newest message, centered time
+    separators with the day in bold. Framed emails and texts, cards, mentions, markdown and links stay inside.
+  - **The header has no bar:** a round see-through back button, Theta's pill (its globe and name) and a round "..."
+    whose three dots are Theta's, over a small fade (90% black to clear over 84 px), so messages scroll on under it.
+  - **Done becomes a dot:** an answered question card, an approval or drafted email/text that was approved or
+    discarded, and an event added to the calendar fold into one dot and a one-line receipt (`ThetaDots.foldCard`,
+    `foldInto`; already-done ones render as receipts). Tap the receipt to open the card again. The words show at once
+    (a 0.3 s fade); dots never hold them back. Undo shows only when a card carries `undo: {path, body, what}` for a
+    route that reverses it, and then unfolds into a small card of what's being put back before folding into a new
+    receipt. No server card carries `undo` yet (there is no undo route), so in the real app no Undo shows; the
+    `?demo=1&dots=1` demo has one, answered by the demo itself.
+  - **Typing in Theta's dots:** the typing bubble is iMessage's gray bubble with three tiny globes bouncing in a wave
+    (dots stream instead while a tool runs); when the reply comes they burst into dots that land on its words while
+    they fade in (0.4 s).
+  - **Workers as satellites:** while Theta works, workers really running (GET /api/workers) show under the typing
+    bubble with a small globe in their agent's color and a dot per step they've taken.
+  - **A reaction instead of a reply:** when Theta reacts to your message, its dots fly from the header globe to your
+    bubble's corner and form the tapback; a silent turn that only reacted says so in one small line.
+  - **The suggested reply is written in dots** (faint, breathing, with a "Suggested" label); sent as is, the dots fly
+    up into your new blue bubble; typing replaces it at once.
+  - **What's waiting orbits the pill:** approvals still waiting (they last 24 h) and unanswered question cards in the
+    open chat are dots circling the pill's globe. Tapping the pill opens a short list (Approve or Send folds the row
+    into a receipt; a question goes to its card); with nothing waiting, it scrolls to the newest message as before.
+  - **Waiting, then all clear:** every empty state's icon becomes a calm grid of dots breathing out from the middle;
+    a "Loading…" line gets dots orbiting beside it.
+  - **Budget as dots** (Settings > Usage > Workers): today's pool, one dot per 0.1¢ of `subagent_daily_usd` (at most
+    100, then it says what one dot is worth); spent dots go hollow, from /api/workers' real spend.
+  - **Home, Theta and its agents:** your agents orbit Home's globe as small globes in their colors. "Today" is a row
+    of dots for what was really done today (workers that finished today, approvals done today in the open chat,
+    finished task cards) with the latest as a receipt; hidden when there's nothing.
+  - **Pages trade dots** between Home and a chat (about 0.6 s), nowhere else, never side by side or with Reduce Motion.
+  - Not built: voice notes in dots (the chat has no voice messages; call recordings live in Call history).
