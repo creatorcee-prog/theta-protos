@@ -254,7 +254,7 @@ def _t_escalate(args, ctx):
     ref = f" (entry #{args['id']})" if args.get("id") else ""
     if ctx.get("worker"):  # a worker -> its agent, in that agent's chat
         db.add_message(bot, "assistant", f"**Escalated by {address_of(ctx)}**{ref}: {issue}",
-                       {"proactive": True, "source": "escalation", "from": address_of(ctx)})
+                       {"proactive": True, "source": "escalation", "from": address_of(ctx), "a2a": True})
         return f"Escalated to {workers.address(bot)}. Carry on with what you can; say what's blocked."
     if bot != "theta":  # an agent -> Theta
         name = (agents.get(bot) or {}).get("name", bot)

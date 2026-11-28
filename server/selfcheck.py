@@ -303,7 +303,7 @@ def candidates(st=None):
 # replies worse while its own numbers say "helping". So a lesson Theta proposes about itself goes into its
 # instructions only after a stronger model (Claude Opus by default) has read the evidence and adopted it, and it is
 # reviewed again if the log later says it isn't helping. The user's own ratings still apply at once, without review.
-REVIEW_MODEL = os.environ.get("THETA_REVIEW_MODEL", "claude-opus-5-5")
+REVIEW_MODEL = os.environ.get("THETA_REVIEW_MODEL", "deepseek-reasoner")  # was Claude Opus: the owner's call, for cost
 REVIEW_DAILY = 10
 REVIEWER = None  # tests set a fake: fn(messages) -> text
 
@@ -367,9 +367,10 @@ def review_lesson(cause, call=None, now=None, followup=""):
         text, model = (call or REVIEWER)(msgs), "fake"
     else:
         from . import models
-        if "anthropic" not in models.available():
-            raise RuntimeError("no Anthropic key: proposed lessons wait for a review")
-        res = models.call("anthropic", REVIEW_MODEL, msgs, None, 6000, tool_choice="none", timeout=180)
+        provider = "anthropic" if REVIEW_MODEL.startswith("claude") else "deepseek"
+        if provider not in models.available():
+            raise RuntimeError(f"no {provider} key: proposed lessons wait for a review")
+        res = models.call(provider, REVIEW_MODEL, msgs, None, 6000, tool_choice="none", timeout=180)
         text, model = res.get("text") or "", REVIEW_MODEL
     m = re.search(r"\{.*\}", text or "", re.S)
     try:

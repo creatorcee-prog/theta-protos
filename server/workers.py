@@ -217,11 +217,13 @@ def _run(job, route):
     if u.get("tokens_in") or u.get("tokens_out"):
         meta["usage"] = {"in": int(u.get("tokens_in") or 0), "out": int(u.get("tokens_out") or 0),
                          "cached": int(u.get("cache_read") or 0), "model": meta["model"], "cost_usd": round(cost, 6)}
+    if job.get("from"):  # a job another agent handed over: agent-to-agent, pushed only if it's about the user
+        meta["a2a"] = True
     msg = db.add_message(bot, "assistant", text, meta)
     if job.get("reply_to") and job["reply_to"] != bot:  # a job one agent handed another: the answer goes back too
         name = (agents.get(bot) or {}).get("name", bot)
         db.add_message(job["reply_to"], "assistant", f"**{name}** ({address(bot)}) answered:\n\n{text}",
-                       {"proactive": True, "source": "worker", "job": jid, "worker": job["address"]})
+                       {"proactive": True, "source": "worker", "job": jid, "worker": job["address"], "a2a": True})
     job.update(state=state, ended=int(time.time()), cost=round(cost, 6), steps=info.get("steps") or 0, message=msg["id"])
     if state == "done" and len(out) > 40:  # its result, filed and signed (server/trails.py)
         try:
@@ -301,7 +303,7 @@ def _t_send(args, ctx):
     msg = str(args.get("message") or "").strip()
     me_name = (agents.get(me) or {}).get("name", me)
     db.add_message(to["id"], "assistant", f"From **{me_name}** ({address(me)}): {msg}",
-                   {"proactive": True, "source": "agent_send", "from": address(me)})
+                   {"proactive": True, "source": "agent_send", "from": address(me), "a2a": True})
     j = start(to["id"], args.get("title") or msg, msg, origin=f"{me_name} ({address(me)})", reply_to=me)
     return (f"Handed to {to['name']} ({address(to['id'])}); its worker {j['address']} is on it and the answer "
             "will come back to this chat. Tell the user who has it; don't wait.")

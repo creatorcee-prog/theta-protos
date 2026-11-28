@@ -232,8 +232,8 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   route) with the problem rate in each. Settings > General > What Theta learned shows it under Details. Removing a
   lesson Theta made itself mutes that cause.
 - Lesson review (`server/selfcheck.py`): a lesson Theta proposes about itself (a problem its self-check found in 3 of
-  20 replies) is not used until a stronger model reviews it: Claude Opus (`claude-opus-5-5`, THETA_REVIEW_MODEL to
-  change) reads the flagged replies, the self-check's notes, clean replies for contrast and the user's settings, and
+  20 replies) is not used until a reasoning model reviews it: DeepSeek's reasoner (`deepseek-reasoner`, it was Claude
+  Opus; THETA_REVIEW_MODEL to change, a claude-* name uses Anthropic) reads the flagged replies, the self-check's notes, clean replies for contrast and the user's settings, and
   adopts it (in its own wording, optionally only for one kind of task) or turns it down. It is reviewed again when the
   log says an adopted one isn't helping (and can be retired), or when the evidence doubles after a no. At most 10
   reviews a day; with no Anthropic key, proposals wait. Settings shows proposals and the reviewer's reason. The
@@ -343,3 +343,6 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   answer is their next message; the card closes and shows what was picked. persona.STYLE: ask this way when the
   choice is theirs and the options are clear, recommended option first, never for what Theta can find out or do.
   Workers attach the cards they make to their result, so a background job can ask too.
+- Agent-to-agent messages (agent_send, a worker's answer to the agent that asked, a worker's escalation to its agent,
+  a job one agent handed another) carry meta.a2a and are pushed only when they reference the user (you@home, "the
+  user", their name or nickname: `push.about_user`).

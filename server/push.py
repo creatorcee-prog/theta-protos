@@ -248,11 +248,27 @@ def on_message(msg):
     meta = msg.get("meta") or {}
     if msg.get("role") != "assistant" or meta.get("ack") or meta.get("silent") or not (msg.get("text") or "").strip():
         return
+    if meta.get("a2a") and not about_user(msg.get("text")):  # agents talking among themselves: not a notification
+        return
     if not _background():
         return
     t = threading.Timer(DELAY, _later, args=(msg,))
     t.daemon = True
     t.start()
+
+
+def about_user(text):
+    """Does an agent-to-agent message reference the user: you@home, "the user", or their name or nickname?"""
+    t = str(text or "")
+    if re.search(r"\byou@home\b|\bthe user\b|\buser'?s\b|\bthe owner\b|\bneeds you\b|\bask (?:them|the user)\b", t, re.I):
+        return True
+    try:
+        from . import account
+        p = account.profile() or {}
+        names = {w for v in (p.get("name"), p.get("nickname")) for w in str(v or "").split() if len(w) >= 2}
+    except Exception:  # noqa: BLE001
+        names = set()
+    return any(re.search(r"\b" + re.escape(n) + r"\b", t, re.I) for n in names)
 
 
 def _sender(bot):

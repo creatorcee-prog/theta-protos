@@ -88,4 +88,17 @@ n = len(SENT)
 push.flush_held()
 check("when quiet hours end, the held ones go out as one", len(SENT) == n + 1 and "came in during quiet hours" in SENT[-1][1]
       and not db.get_setting("push_held"), SENT[-1])
+# ---------------------------------------------------------------- agents talking among themselves
+n = len(SENT)
+db.add_message("job-hunter", "assistant", "From **Money** (money@home): what was the May total?", {"a2a": True})
+settle()
+check("an agent-to-agent message isn't a notification", len(SENT) == n)
+db.add_message("job-hunter", "assistant", "From **Money** (money@home): the user should approve the refund.", {"a2a": True})
+settle()
+check("unless it references the user", len(SENT) == n + 1)
+from server import account  # noqa: E402
+account.profile = lambda: {"name": "Cee Example", "nickname": "Cee"}
+db.add_message("job-hunter", "assistant", "**Money** answered: Cee's rent went up 4%.", {"a2a": True})
+settle()
+check("by name too", len(SENT) == n + 2)
 print("all push-all tests passed")
