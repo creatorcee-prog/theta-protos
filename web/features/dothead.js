@@ -106,7 +106,7 @@
       let st;
       try {
         if (T.state.demo) { T.toast("Demo mode: nothing was sent."); st = "done"; }
-        else { const res = await T.post("/api/approve", {id: it.c.id, decision: "approve", quiet: true}); st = (res && res.state) || "done"; }
+        else { const res = await T.post("/api/approve", {id: it.c.id, decision: "approve", quiet: true}); st = (res && res.state) || "done"; if (res && res.undo) it.c.undo = res.undo; }
       } catch (e) { ok.disabled = show.disabled = false; T.toast((e && e.message) || "That didn't go through. Try again.", 3600); return; }
       T.store("ap:" + it.c.id, st); it.c.state = st;
       if (D.folds(st)) D.foldInto(r, {text: D.doneText(it.c, st), undo: D.undoFor(it.c)});

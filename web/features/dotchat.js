@@ -100,6 +100,24 @@
   T.on("activity", (d, ctx) => { const st = typingOf(ctx && ctx.pending); if (st && d && d.state !== "done") st.mode = "stream"; workers(ctx && ctx.pending); });
   T.on("delta", (d, ctx) => { const st = typingOf(ctx && ctx.pending); if (st) st.mode = "think"; });
 
+  // ---------------------------------------------------------------- receipts for what a turn did (server/undo.py)
+  // meta.receipts: [{text, undo: {path, body, what}, undone}] under the reply; an Undo message is a receipt itself
+  T.decorate((m, row) => {
+    const meta = m.meta || {};
+    if (m.role !== "assistant") return;
+    if (meta.source === "undo") {  // "14 emails are back in your inbox": a receipt line, not a bubble
+      row.querySelectorAll(".msg.text").forEach(b => b.remove());
+      if (!row.querySelector(".dr")) row.append(D.receipt({text: m.text || "Put back."}));
+      return;
+    }
+    if (!Array.isArray(meta.receipts) || row.querySelector(".dr.turn")) return;
+    for (const r of meta.receipts.slice(0, 6)) {
+      if (!r || !r.text) continue;
+      const line = D.receipt({text: r.undone || r.text, undo: r.undone ? null : D.undoFor({undo: r.undo, title: r.text})});
+      line.classList.add("turn"); row.append(line);
+    }
+  });
+
   // ---------------------------------------------------------------- a reaction instead of a reply
   const reacted = new Set();
   T.decorate((m, row) => {

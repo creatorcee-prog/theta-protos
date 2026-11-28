@@ -173,6 +173,7 @@ blockquote.q { margin: 8px 0; padding: 6px 12px; border-left: 3px solid #444; co
       r.btns.forEach(b => { b.disabled = true; });
       try {
         const res = await approve(c, decision);
+        if (res && res.undo) c.undo = res.undo;  // what the server can put back (server/undo.py): the receipt's Undo
         const st = (res && res.state) || (decision === "deny" ? "denied" : "done");
         T.store("ap:" + c.id, st); c.state = st;
         const D = Dots();
@@ -283,6 +284,7 @@ blockquote.q { margin: 8px 0; padding: 6px 12px; border-left: 3px solid #444; co
         yes.disabled = no.disabled = true;
         try {
           const res = await approve(c, decision);
+          if (res && res.undo) c.undo = res.undo;
           const s2 = (res && res.state) || (decision === "deny" ? "denied" : "done");
           T.store("ap:" + c.id, s2); c.state = s2;
           const np = pill(kind, s2); p.replaceWith(np); p = np; acts.remove();

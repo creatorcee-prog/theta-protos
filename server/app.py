@@ -420,13 +420,13 @@ def approval_cards(approvals):
     return out
 
 
-def _mark_approval_card(aid, state, result=None):
+def _mark_approval_card(aid, state, result=None, undo=None):
     """Set the state on the card for approval `aid` in the message that carries it (recent messages only)."""
     try:
         for m in reversed(db.messages("theta", limit=300)):
             cards = (m.get("meta") or {}).get("cards") or []
             if any(isinstance(c, dict) and c.get("type") == "approval" and c.get("id") == aid for c in cards):
-                new = [dict(c, state=state, result=str(result or "")[:300]) if isinstance(c, dict) and
+                new = [dict(c, state=state, result=str(result or "")[:300], **({"undo": undo} if undo else {})) if isinstance(c, dict) and
                        c.get("type") == "approval" and c.get("id") == aid else c for c in cards]
                 db.update_message(m["id"], meta={"cards": new})
                 return
@@ -561,6 +561,9 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
     cards = approval_cards(approvals) + list(cards or [])
     if cards:  # approvals first, then rich cards tools asked for (ctx["cards"]): weather, link, connect...
         rmeta["cards"] = cards
+    receipts = _undo_receipts(tctx, bot)
+    if receipts:  # what the turn did that can be put back: a receipt line with Undo under the reply
+        rmeta["receipts"] = receipts
     usage = _usage_meta(info.get("usage"), log_row["provider"], log_row["model"], tctx.get("research_usage") or ())
     if usage:
         rmeta["usage"] = usage
@@ -848,7 +851,7 @@ def decide_approval(aid, decision, bot=None, quiet=False):
         return {"ok": False, "id": aid, "state": "missing", "result": None, "message": msg, "status": 404}
     action = ap.get("action") or {}
     bot = action.get("bot") if action.get("bot") in BOT_IDS else (bot or "theta")
-    result, status = None, 200
+    result, status, undo_card = None, 200, None
     with _approve_lock:
         state = ap["state"]
         expires = float(action.get("expires") or (float(ap.get("t") or 0) + APPROVAL_TTL))
@@ -867,17 +870,41 @@ def decide_approval(aid, decision, bot=None, quiet=False):
         elif not db.set_approval(aid, "approved", expect="pending"):
             state, text, status = (db.get_approval(aid) or {}).get("state", "unknown"), "That one was already handled.", 409
         else:
-            ok, result = tools.run_approved(action)
+            actx = {}
+            ok, result = tools.run_approved(action, actx)
             state = "done" if ok else "failed"
             db.set_approval(aid, state)
             text = f"Done. {result}" if ok else f"That didn't go through: {result}"
-    _mark_approval_card(aid, state, result)
+            if ok:
+                undo_card = _undo_for(actx, bot)
+    _mark_approval_card(aid, state, result, undo_card)
     # quiet: tapped in a list of approvals, where the row's own mark says what happened (no bubble per tap)
     # an extra tap on something already handled changes nothing, so it adds nothing to the chat either (the card
     # already shows what happened)
     msg = None if quiet or status == 409 else db.add_message(bot, "assistant", text, {"approval": aid, "state": state, "source": "approval"})
     return {"ok": status == 200 and state in ("done", "denied"), "id": aid, "state": state, "result": result, "message": msg,
-            "status": status}
+            "status": status, "undo": undo_card}
+
+
+def _undo_for(ctx, bot):
+    """What an approved action offered to undo, as the card's undo {path, body, what} (the first one), or None."""
+    try:
+        from . import undo
+        made = undo.record(ctx, bot)
+        return undo.receipts(made)[0]["undo"] if made else None
+    except Exception:  # noqa: BLE001
+        log("undo record failed:\n" + traceback.format_exc())
+        return None
+
+
+def _undo_receipts(ctx, bot):
+    """The turn's undoable actions, as receipts for the reply's meta (server/undo.py)."""
+    try:
+        from . import undo
+        return undo.receipts(undo.record(ctx, bot))
+    except Exception:  # noqa: BLE001
+        log("undo record failed:\n" + traceback.format_exc())
+        return []
 
 
 def approve(req, start):

@@ -82,6 +82,14 @@ def _list(args, ctx):
 
 # ---------------------------------------------------------------- write (undoable)
 
+def _offer(ctx, text, what, steps, done):
+    try:
+        from . import undo
+        undo.offer(ctx, text, what, steps, done)
+    except Exception:  # noqa: BLE001  undo is a bonus: never fail the action over it
+        pass
+
+
 def _mkdir(args, ctx):
     _full(ctx)
     name = str(args.get("name") or "").strip()[:200]
@@ -100,6 +108,9 @@ def _move(args, ctx):
     f = _get(fid)
     old = ",".join(f.get("parents") or [])
     _g().api("PATCH", f"{API}/files/{fid}", {}, params={"addParents": to, "removeParents": old, "fields": "id,parents"})
+    if len(f.get("parents") or []) == 1:
+        _offer(ctx, f"Moved {f.get('name')!r}.", f"{f.get('name')!r}, back where it was",
+               [("drive_move", {"file_id": fid, "folder_id": f["parents"][0]})], f"{f.get('name')!r} is back where it was.")
     return f"Moved {f.get('name')!r} into the folder {to}. Undo: move it back to {old or 'My Drive'}."
 
 
@@ -111,6 +122,9 @@ def _rename(args, ctx):
         raise ToolError("name is empty")
     f = _get(fid)
     _g().api("PATCH", f"{API}/files/{fid}", {"name": name}, params={"fields": "id,name"})
+    if f.get("name"):
+        _offer(ctx, f"Renamed to {name!r}.", f"its old name, {f.get('name')!r}",
+               [("drive_rename", {"file_id": fid, "name": f["name"]})], f"It's {f.get('name')!r} again.")
     return f"Renamed {f.get('name')!r} to {name!r}. Undo: rename it back."
 
 
@@ -178,6 +192,8 @@ def _trash(args, ctx):
     _full(ctx)
     fid = _id(args.get("file_id"))
     f = _g().api("PATCH", f"{API}/files/{fid}", {"trashed": True}, params={"fields": "id,name"})
+    _offer(ctx, f"Moved {f.get('name')!r} to Drive's trash.", f"{f.get('name')!r}, out of the trash",
+           [("drive_restore", {"file_id": fid})], f"{f.get('name')!r} is out of the trash.")
     return f"Moved {f.get('name')!r} to Drive's trash (drive_restore brings it back for 30 days)."
 
 

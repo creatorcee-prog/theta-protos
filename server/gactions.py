@@ -116,8 +116,22 @@ def _archive(args, ctx):
     if not ids:
         return f"Nothing to archive: no inbox mail matches {_query(args)!r}."
     _modify(ids, remove=["INBOX"])
+    _offer_restore(ctx, ids, "Archived", "back into your inbox")
     return (f"Archived {len(ids)} message(s) ({what}): out of the inbox, still in All Mail. That's all of them."
             f" Undo: gmail_restore with the same ids, or the search without in:inbox.")
+
+
+def _offer_restore(ctx, ids, verb, where):
+    """Undo for archive and trash: gmail_restore with exactly the ids moved (in chunks the tool takes)."""
+    try:
+        from . import undo
+        n = len(ids)
+        word = f"{n} email{'s' if n != 1 else ''}"
+        undo.offer(ctx, f"{verb} {word}.", f"{word}, {where}",
+                   [("gmail_restore", {"message_ids": ids[i:i + MAX_IDS]}) for i in range(0, n, MAX_IDS)],
+                   f"{word} {'are' if n != 1 else 'is'} back in your inbox.")
+    except Exception:  # noqa: BLE001  undo is a bonus: never fail the action over it
+        pass
 
 
 def _mark_read(args, ctx):
@@ -155,6 +169,7 @@ def _trash(args, ctx):
     if not ids:
         return "Nothing to trash: nothing matches any more."
     _modify(ids, add=["TRASH"], remove=["INBOX"])
+    _offer_restore(ctx, ids, "Moved to Trash:", "back into your inbox")
     return f"Moved {len(ids)} message(s) to Trash ({what}). They can come back for 30 days (gmail_restore)."
 
 
@@ -215,6 +230,16 @@ def _filter(args, ctx):
         if ids:
             _modify(ids, add=action.get("addLabelIds", []), remove=action.get("removeLabelIds", []))
             msg += f" Also moved the {len(ids)} already in your inbox."
+    else:
+        ids = []
+    try:
+        from . import undo
+        back = [("gmail_restore", {"message_ids": ids[i:i + MAX_IDS]}) for i in range(0, len(ids), MAX_IDS)] if act != "read" else []
+        undo.offer(ctx, f"Filter made for {sender}.", f"the filter, and {len(ids)} email{'s' if len(ids) != 1 else ''} back in your inbox"
+                   if back else "the filter", [("gmail_filter_delete", {"filter_id": f.get("id")})] + back,
+                   "Filter removed" + (f"; {len(ids)} emails are back in your inbox." if back else "."))
+    except Exception:  # noqa: BLE001
+        pass
     return msg + " Undo: gmail_filter_delete with that id."
 
 
@@ -367,6 +392,15 @@ def _move(args, ctx):
     body, start = _move_body(args, e)
     g.api("PATCH", f"{g.CAL}/calendars/primary/events/{urllib.parse.quote(e['id'])}", body,
           params={"sendUpdates": "all" if _guests(e) else "none"})
+    try:
+        from . import undo
+        s0, e0 = (e.get("start") or {}).get("dateTime"), (e.get("end") or {}).get("dateTime")
+        if s0 and e0:
+            name = e.get("summary") or "the event"
+            undo.offer(ctx, f"Moved {name} to {start.strftime('%a %-I:%M %p')}.", f"{name}, back to {_when_text(e)}",
+                       [("calendar_move", {"event_id": e["id"], "start": s0, "end": e0})], f"{name} is back at its old time.")
+    except Exception:  # noqa: BLE001
+        pass
     return f"Moved {e.get('summary') or 'the event'} to {start.strftime('%a %b %-d, %-I:%M %p')}."
 
 

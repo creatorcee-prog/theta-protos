@@ -709,15 +709,18 @@ def preview(name, args):
     return fn(args) if fn else f"**{name}**\n" + json.dumps(args, ensure_ascii=False, indent=1, sort_keys=True)
 
 
-def run_approved(action):
-    """Run a stored send action with exactly its stored args (no model involved). Returns (ok, text)."""
+def run_approved(action, ctx=None):
+    """Run a stored send action with exactly its stored args (no model involved). Returns (ok, text). `ctx`, when
+    given, collects what the action offers to undo (server/undo.py)."""
     _ext()
     tool = BY_NAME.get((action or {}).get("tool"))
     if tool is None or tool["risk"] != "send":
         return False, "That action isn't something Theta can run."
     try:
         args = validate(tool, copy.deepcopy(action.get("args") or {}))
-        return True, cap(tool["run"](args, {"bot": action.get("bot") or "theta", "now": time.time()}))
+        ctx = ctx if ctx is not None else {}
+        ctx.update(bot=action.get("bot") or "theta", now=time.time())
+        return True, cap(tool["run"](args, ctx))
     except ToolError as e:
         return False, str(e)
     except Exception as e:  # noqa: BLE001

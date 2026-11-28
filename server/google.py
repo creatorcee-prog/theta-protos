@@ -775,6 +775,13 @@ def _calendar_add(args, ctx):
     _auto(ctx, "event", {"title": body["summary"], "start": (body["start"].get("dateTime") or body["start"].get("date")),
                          "end": (body["end"].get("dateTime") or body["end"].get("date")), "location": body.get("location"),
                          "calendar": "Google Calendar"})
+    if e.get("id"):
+        try:
+            from . import undo
+            undo.offer(ctx, f"Added {body['summary']} to your calendar.", f"{body['summary']}, off your calendar",
+                       [("calendar_delete", {"event_id": e["id"]})], f"{body['summary']} is off your calendar.")
+        except Exception:  # noqa: BLE001
+            pass
     return (f"Added to the user's Google Calendar (no guests): {body['summary']} on {_fmt_ev(body)}. "
             f"Link: {e.get('htmlLink', '')}")
 

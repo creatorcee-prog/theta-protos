@@ -403,3 +403,13 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
     finished task cards) with the latest as a receipt; hidden when there's nothing.
   - **Pages trade dots** between Home and a chat (about 0.6 s), nowhere else, never side by side or with Reduce Motion.
   - Not built: voice notes in dots (the chat has no voice messages; call recordings live in Call history).
+- Undo on receipts (`server/undo.py`, POST /api/undo {id}; tests/test_undo.py): an undoable action records its way
+  back when it runs, with exactly what it changed: archive and trash (restore those message ids), a Gmail filter
+  (delete it and restore what it moved), adding an event (delete that event), moving one (back to its old time),
+  Drive move, rename and trash (back where it was, its old name, out of the trash). The turn's offers become
+  `meta.receipts` under the reply ("Archived 14 emails." + Undo); an approved action's card gets `undo` too. Undo
+  runs once, within 30 days, only through UNDO_TOOLS; the person's tap is the yes, so a step whose tool would
+  otherwise need an approval card runs. Then the old receipt says it was put back and the chat gets a receipt line.
+- Shared Chrome profile (`server/browser.py`): each conversation owns its tabs; a popup goes to the conversation
+  whose page opened it and a blocked request to the one that made it. Chrome's cache lives in the container's
+  temporary disk (200 MB cap), not in the profile on the data volume. tests/test_browser_shared.py (real Chrome).

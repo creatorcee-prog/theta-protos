@@ -128,6 +128,13 @@ def _turn(route, note, source, extra_meta=None, history=True):
         meta["cards"] = cards
     if info.get("sources"):
         meta["sources"] = info["sources"]
+    try:
+        from . import undo
+        rec = undo.receipts(undo.record(ctx, "theta"))
+        if rec:
+            meta["receipts"] = rec
+    except Exception:  # noqa: BLE001
+        pass
     return db.add_message("theta", "assistant", out or "Here's what needs you.", meta)
 
 
