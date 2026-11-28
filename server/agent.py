@@ -223,7 +223,9 @@ def _after_step(results, calls, msgs, fails, info, route, cands, ci, emit):
     fails["escalated"] = True
     try:
         from . import router
+        # a stronger model for a stuck turn, but not a paid one by surprise: Anthropic only when nothing else is set up
         strong = [c for c in router.candidates("think") if models.supports_tools(c[0]) and c != cands[ci]]
+        strong = [c for c in strong if c[0] != "anthropic"] or strong
     except Exception:  # noqa: BLE001
         strong = []
     if strong:

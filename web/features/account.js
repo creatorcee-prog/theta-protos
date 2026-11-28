@@ -229,9 +229,18 @@
     for (const d of u.days) { const i = el("i"); i.style.height = Math.round(d.cost_usd / max * 100) + "%"; i.title = `${d.day}: ${money(d.cost_usd)}, ${d.replies} replies`; bars.append(i); }
     const lbl = el("div", "use-days"); lbl.append(el("span", null, "14 days ago"), el("span", null, "Today"));
     const ms = el("div", "group acc-form");
-    for (const m of u.models) { const r = el("div", "use-model"); r.append(document.createTextNode(m.model), el("span", null, `${m.replies} · ${money(m.cost_usd)}`)); ms.append(r); }
+    for (const m of u.models) {
+      const r = el("div", "use-model"); r.append(document.createTextNode(m.model), el("span", null, `${m.replies} · ${money(m.cost_usd)}`)); ms.append(r);
+      // what sent replies there: the router's reasons, most often first
+      for (const w of m.why || []) { const s = el("div", "use-why"); s.append(document.createTextNode(w.why), el("span", null, `${w.n}× · ${money(w.cost_usd)}`)); ms.append(s); }
+    }
     if (!u.models.length) ms.append(el("p", "acc-note", "No replies yet."));
-    page.replaceChildren(workersGroup(), cards, el("h3", "sec", "Cost per day"), bars, lbl, el("h3", "sec", "By model (30 days)"), ms,
+    // every model call in the last 7 days, chat or not, by the part of Theta that made it
+    const calls = el("div", "group acc-form");
+    for (const c of u.calls || []) { const r = el("div", "use-model"); r.append(document.createTextNode(`${c.model} · ${c.caller}`), el("span", null, `${c.calls}× · ${money(c.cost_usd)}`)); calls.append(r); }
+    if (!(u.calls || []).length) calls.append(el("p", "acc-note", "Nothing counted yet. Every model call from now on is."));
+    page.replaceChildren(workersGroup(), cards, el("h3", "sec", "Cost per day"), bars, lbl, el("h3", "sec", "By model, and what sent replies there (30 days)"), ms,
+      el("h3", "sec", "Every model call, by what made it (7 days)"), calls,
       el("p", "acc-note", "Costs are estimates from each provider's published prices; your provider's bill is the real number."));
   }
 

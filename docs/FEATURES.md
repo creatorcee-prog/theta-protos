@@ -327,3 +327,9 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   every recent worker, which opens to its whole chat (the job, each tool call and result, its answer) and what it
   filed; and what the agents have filed (trails): tags with who added them, how it was found, the trail's strength
   and who used it for what. Developer accounts also see a worker's cost.
+- Keeping paid models for when they're needed (`server/router.py`, tests/test_costs.py): the code tier only fires on
+  real code (fences, tracebacks, code lines, "fix my script"), not everyday words, and tries DeepSeek first; a stuck
+  turn escalates to DeepSeek's reasoner; the reply checker grades with DeepSeek's other model; a one-off Anthropic
+  fallback never becomes the sticky model. Anthropic stays as the fallback when DeepSeek fails, and for images when
+  Gemini isn't set up. Every model call is counted (`models.ledger`, setting "model_ledger", 14 days) by model and
+  the part of Theta that made it; Settings > Usage shows that, and what sent replies to each model.

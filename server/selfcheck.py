@@ -136,7 +136,10 @@ def _grader(answered_by):
     """A different model from the one that answered, when one is set up (no model grades its own homework if it
     can be helped)."""
     from . import router
-    cands = router.candidates("think") or router.candidates("quick")
+    cands = router.candidates("think") + router.candidates("quick")
+    # DeepSeek's two models grade each other; Sonnet only when nothing else is set up (it graded every reply the
+    # reasoner wrote)
+    cands = [c for c in cands if c[0] != "anthropic"] or cands
     for p, m in cands:
         if m != answered_by:
             return p, m

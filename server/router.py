@@ -78,8 +78,8 @@ TIER_CANDIDATES = {
               _m("anthropic"),
               _m("gemini", "GEMINI_THINK_MODEL"),
               _m("groq", "GROQ_THINK_MODEL", "openai/gpt-oss-120b")],
-    "code": [_m("anthropic"),
-             _m("deepseek", None, "deepseek-chat"),
+    "code": [_m("deepseek", None, "deepseek-chat"),  # DeepSeek first: Sonnet is the fallback, not the default
+             _m("anthropic"),
              _m("gemini", "GEMINI_THINK_MODEL"),
              _m("groq", "GROQ_THINK_MODEL", "openai/gpt-oss-120b")],
     "search": [],  # the quick list (plus web results in the prompt)
@@ -93,13 +93,20 @@ WHY = {"quick": "short chat", "think": "needs reasoning", "code": "code or error
 
 # ---- heuristics
 
+# Real code only. It used to match everyday words ("function", "debug", "json", "html"), any line starting with
+# "Let", "Update", "Select", "Public" or "Var", any line ending in ";", and any "...Error" (a DMV site's
+# ValidationError): about half of ordinary messages went to the code tier, and its first model was Sonnet.
 _CODE = re.compile(
-    r"```|Traceback \(most recent call last\)|\bstack ?trace\b|\b[A-Z][a-zA-Z]+(Error|Exception)\b"
-    r"|\bsegfault\b|\bnull pointer\b|\bundefined is not\b|\bsyntax error\b|^\s*(def|class|import|from \S+ import|"
-    r"function|const|let|var|public|private|#include|SELECT|INSERT|UPDATE)\b|=>|;\s*$|\{\s*$"
-    r"|\b(python|javascript|typescript|bash|regex|sql|json|yaml|dockerfile|kotlin|rust|golang|java|c\+\+|html|css)\b"
-    r"|\b(compile|compiler|debug|refactor|function|variable|npm|pip install|git (push|pull|merge|rebase)|api endpoint)\b",
-    re.I | re.M)
+    r"```|Traceback \(most recent call last\)|\bstack ?trace\b|\b[A-Z][a-zA-Z]+(?:Error|Exception):"
+    r"|\bsegfault\b|\bnull pointer\b|\bundefined is not a function\b|\bsyntax error\b"
+    r"|^\s*(?:def|class)\s+\w+\s*[(:]|^\s*(?:import\s+[\w.]+\s*$|from\s+[\w.]+\s+import\s+\w)"
+    r"|^\s*(?:const|let|var)\s+\w+\s*=|^\s*function\s+\w+\s*\(|^\s*(?:public|private)\s+\w+\s+\w+\s*\("
+    r"|^\s*#include\s*<|\bSELECT\s+.+\s+FROM\s+\w|\bINSERT\s+INTO\b|\bUPDATE\s+\w+\s+SET\b|=>\s*\{"
+    r"|\b(?:pip install|npm (?:install|run)|git (?:push|pull|merge|rebase|commit))\b"
+    r"|\b(?:python|javascript|typescript|regex|sql|dockerfile|kotlin|rust|golang|c\+\+)\s+(?:code|script|error|bug|function|question)\b"
+    r"|\b(?:write|fix|debug|refactor|review)\s+(?:my|this|the|a|some)\s+(?:code|script|function|query|regex|program)\b"
+    r"|\b[A-Z][a-z]+(?:[A-Z][a-z]+)*(?:Error|Exception)\b.{0,40}\b(?:code|function|script|program|method|module|class)\b",
+    re.M)
 _SEARCH = re.compile(
     r"\b(?:today(?!\s+(?:was|has|had|went|felt|sucked|i\b|i'm|i've|we\b|is (?:a|so|been)\b)))\b"
     r"|\b(news|headlines?|latest|today's|tonight|this (week|morning|weekend)|right now|currently|current(ly)?"
@@ -320,7 +327,9 @@ def pick(text, history=(), attachments=(), last=None, now=None):
     if not cands:
         raise models.ModelError("no model provider is configured (set DEEPSEEK_API_KEY or another key)",
                                 retryable=False)
-    if stuck and prev and (prev[1], prev[2]) in cands and cands[0] != (prev[1], prev[2]):
+    # sticky keeps the provider cache warm, but never pins a paid fallback: one Sonnet answer (when DeepSeek failed)
+    # kept Sonnet first for the next 10 minutes
+    if stuck and prev and prev[1] != "anthropic" and (prev[1], prev[2]) in cands and cands[0] != (prev[1], prev[2]):
         pair = (prev[1], prev[2])
         cands = [pair] + [c for c in cands if c != pair]
         why = f"{why}; sticky model"

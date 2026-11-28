@@ -417,6 +417,15 @@ def usage(now=None):
                      "ORDER BY c DESC, n DESC LIMIT 12", (now - 30 * 86400,)).fetchall()
     out["models"] = [{"provider": r["provider"], "model": r["model"], "replies": r["n"], "tokens": r["tok"] or 0,
                       "cost_usd": round(r["c"] or 0.0, 4)} for r in rows]
+    for m in out["models"]:  # what sent replies to this model (the router's reasons), most often first
+        m["why"] = [{"why": w["why"] or "unknown", "n": w["n"], "cost_usd": round(w["c"] or 0.0, 4)} for w in c.execute(
+            "SELECT why, COUNT(*) AS n, SUM(cost_usd) AS c FROM turns WHERE t >= ? AND provider = ? AND model = ? GROUP BY why "
+            "ORDER BY n DESC LIMIT 5", (now - 30 * 86400, m["provider"], m["model"])).fetchall()]
+    try:  # every model call, chat or not (cards, checks, helpers, suggestions...): which part of Theta made it
+        from . import models as M
+        out["calls"] = M.ledger(7)[:20]
+    except Exception:  # noqa: BLE001
+        out["calls"] = []
     days = []
     for d in range(13, -1, -1):
         a = start_today - d * 86400

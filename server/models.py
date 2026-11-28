@@ -23,6 +23,8 @@ LOCAL_LLM_URL (+ LOCAL_LLM_MODEL, optional LOCAL_LLM_KEY).
 import json
 import os
 import socket
+import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -570,7 +572,71 @@ def _gen(provider):
     fn = _GENS.get(provider)
     if fn is None:
         raise ModelError(f"unknown provider {provider!r}", retryable=False, provider=provider)
-    return fn
+    return _ledgered(fn)
+
+
+# ---- the ledger: every model call, by day, provider, model and the part of Theta that made it (for Settings >
+# Usage: which features use which model, how often, at what cost). Kept 14 days in the setting "model_ledger".
+_ledger_lock = threading.Lock()
+
+
+def _caller():
+    """'module.function' of the first frame outside this file (and the agent loop, which serves many callers)."""
+    f = sys._getframe(2)
+    skip = {__name__}
+    while f is not None:
+        mod = f.f_globals.get("__name__", "")
+        if mod not in skip and mod.startswith("server."):
+            return mod.split(".", 1)[1] + "." + f.f_code.co_name
+        f = f.f_back
+    return "other"
+
+
+def _ledgered(fn):
+    def run(provider, model, messages, max_tokens, tools, usage, *rest):
+        u = usage if usage is not None else {}
+        who = _caller()
+        try:
+            yield from fn(provider, model, messages, max_tokens, tools, u, *rest)
+        finally:
+            try:
+                _record(provider, model, who, u)
+            except Exception:  # noqa: BLE001  the ledger never breaks a call
+                pass
+    return run
+
+
+def _record(provider, model, who, usage):
+    from . import db
+    day = time.strftime("%Y-%m-%d")
+    with _ledger_lock:
+        led = db.get_setting("model_ledger") or {}
+        led = {d: v for d, v in led.items() if d >= time.strftime("%Y-%m-%d", time.localtime(time.time() - 14 * 86400))}
+        key = f"{provider}|{model}|{who}"
+        row = led.setdefault(day, {}).setdefault(key, [0, 0.0])
+        row[0] += 1
+        row[1] = round(row[1] + cost(model, usage, provider), 6)
+        db.set_setting("model_ledger", led)
+
+
+def ledger(days=7):
+    """[{provider, model, caller, calls, cost_usd}] over the last `days` days, costliest first."""
+    from . import db
+    led = db.get_setting("model_ledger") or {}
+    since = time.strftime("%Y-%m-%d", time.localtime(time.time() - (days - 1) * 86400))
+    tot = {}
+    for d, rows in led.items():
+        if d < since:
+            continue
+        for key, (n, usd) in rows.items():
+            t = tot.setdefault(key, [0, 0.0])
+            t[0] += n
+            t[1] += usd
+    out = []
+    for key, (n, usd) in tot.items():
+        p, m, who = key.split("|", 2)
+        out.append({"provider": p, "model": m, "caller": who, "calls": n, "cost_usd": round(usd, 4)})
+    return sorted(out, key=lambda r: (-r["cost_usd"], -r["calls"]))
 
 
 def stream(provider, model, messages, max_tokens=1024, usage=None):

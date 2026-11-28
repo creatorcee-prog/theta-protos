@@ -694,3 +694,6 @@ html.p3:not(.accent-set) { --accent: color(display-p3 0.3098 0.8275 1); }
 img, video { dynamic-range-limit: no-limit; }
 html.hdr-off img, html.hdr-off video { dynamic-range-limit: standard; }
 .hdr-glow { z-index: 1; }
+
+/* Settings > Usage: under each model, what sent replies there */
+.use-why { display: flex; justify-content: space-between; gap: 10px; padding: 2px 14px 6px 28px; font-size: var(--fs-xs); color: var(--muted); }

@@ -65,9 +65,11 @@ def main():
     r = router.pick("why is the sky blue and should i care")
     check("think defaults to deepseek-reasoner", (r.provider, r.model) == ("deepseek", "deepseek-reasoner"), r)
     r = router.pick("fix this TypeError in my function")
-    check("code prefers claude", r.provider == "anthropic" and r.model == "claude-sonnet-5-5", r)
+    # code goes to DeepSeek first now, Claude second (Claude first was most of the Anthropic bill)
+    check("code tries DeepSeek first, Claude next", r.tier == "code" and r.provider == "deepseek"
+          and r.candidates[1] == ("anthropic", "claude-sonnet-5-5"), r)
     os.environ["ANTHROPIC_MODEL"] = "claude-test-1"
-    check("ANTHROPIC_MODEL overrides", router.pick("fix this TypeError").model == "claude-test-1")
+    check("ANTHROPIC_MODEL overrides", router.pick("fix this TypeError in my function").candidates[1][1] == "claude-test-1")
 
     hist = [{"role": "user", "text": "fix my python bug"}, {"role": "assistant", "text": "...",
                                                              "meta": {"tier": "code"}}]
@@ -135,15 +137,16 @@ def main():
     check("search after quick switches tier", router.pick("latest news on the storm", last=router.pick("hi", now=now),
                                                           now=now + 30).tier == "search")
     # same tier, the last turn used a fallback model: keep it so its cache stays warm
-    prev = {"role": "assistant", "text": "x", "t": now, "meta": {"tier": "think", "provider": "anthropic",
-                                                                "model": "claude-sonnet-5-5"}}
+    # (a paid Anthropic fallback is never kept this way: tests/test_costs.py)
+    prev = {"role": "assistant", "text": "x", "t": now, "meta": {"tier": "think", "provider": "deepseek",
+                                                                "model": "deepseek-chat"}}
     r = router.pick("why is that better, explain how it works", last=prev, now=now + 120)
-    check("same tier reuses the last model (Message as last)", (r.provider, r.model) == ("anthropic", "claude-sonnet-5-5")
+    check("same tier reuses the last model (Message as last)", (r.provider, r.model) == ("deepseek", "deepseek-chat")
           and r.candidates[1] == ("deepseek", "deepseek-reasoner") and "sticky model" in r.why, r)
     r = router.pick("why is that better, explain how it works", last=prev, now=now + 900)
     check("old last route is ignored", r.provider == "deepseek", r)
     hist = [{"role": "user", "text": "q"}, prev, {"role": "assistant", "text": "On it.", "meta": {"ack": True}}]
-    check("last_route finds the newest routed reply", router.last_route(hist)["provider"] == "anthropic"
+    check("last_route finds the newest routed reply", router.last_route(hist)["provider"] == "deepseek"
           and router.last_route([prev, {"role": "assistant", "text": "x", "meta": {}}]) is None)
     env(DEEPSEEK_API_KEY="x")
     r = router.pick("why is that better, explain how it works", last=prev, now=now + 120)
