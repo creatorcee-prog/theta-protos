@@ -12,6 +12,8 @@
   const el = T.el;
   const NS = "http://www.w3.org/2000/svg";
   const Q = new URLSearchParams(location.search);
+  // done becomes a dot (web/features/dots.js): an answered question or an added event folds into a receipt line
+  const Dots = () => window.ThetaDots && window.ThetaDots.foldCard ? window.ThetaDots : null;
 
   const style = document.createElement("style");
   style.textContent = `
@@ -410,19 +412,21 @@
     const key = "cards:added:" + (m && m.id) + ":" + c.title + c.start;
     if (c.add) {
       const b = btn("Add to calendar", {primary: true, icon: I.plus()});
-      const added = () => { b.replaceChildren(I.check(), document.createTextNode("Added")); b.classList.remove("primary"); b.classList.add("done"); b.disabled = true; };
+      const added = live => { b.replaceChildren(I.check(), document.createTextNode("Added")); b.classList.remove("primary"); b.classList.add("done"); b.disabled = true;
+        const D = Dots(), card = b.closest(".card"); if (live && D && card) D.foldCard(card, {text: "Added to your calendar: " + c.title}); };
       if (T.store(key)) added();
       b.addEventListener("click", async () => {
         if (b.disabled) return;
-        if (T.state.demo) { demoNote(); added(); return; }
+        if (T.state.demo) { demoNote(); added(true); return; }
         b.disabled = true;
-        try { const r = await T.post("/api/calendar/events", c.add); T.store(key, "1"); added(); T.toast(r && r.where === "google" ? "Added to Google Calendar." : "Added to your calendar in Theta."); }
+        try { const r = await T.post("/api/calendar/events", c.add); T.store(key, "1"); added(true); T.toast(r && r.where === "google" ? "Added to Google Calendar." : "Added to your calendar in Theta."); }
         catch (e) { b.disabled = false; T.toast("Couldn't add it: " + (e.status ? "HTTP " + e.status : e.message || e)); }
       });
       btns.append(b);
     }
     if (c.url) btns.append(btn("Open", {href: c.url, icon: I.out()}));
-    return wrap("cards-event", [head, btns.children.length ? btns : null]);
+    const card = wrap("cards-event", [head, btns.children.length ? btns : null]), D = Dots();
+    return c.add && T.store(key) && D ? D.receiptWrap(card, {text: "Added to your calendar: " + c.title}) : card;
   };
 
   R.email = c => {
@@ -533,6 +537,7 @@
       const text = qs.length === 1 ? answer(0).join(", ") : qs.map((q, i) => `${q.header || q.question}: ${answer(i).join(", ")}`).join("\n");
       box.classList.add("used"); T.store(key, text); send.textContent = "Sent";
       sendText(text, text);
+      const D = Dots(); if (D) D.foldCard(box, {text: "Answered: " + text.replace(/\n/g, " · ")});
     };
     qs.forEach((q, i) => {
       const sec = el("div", "cards-ask-q");
@@ -571,6 +576,9 @@
       const oin = box.querySelector(".cards-ask-other"); oin.addEventListener("input", () => { s2.disabled = !oin.value.trim(); }); s2.addEventListener("click", submit); hint.append(s2); box.append(hint); }
     if (done) { box.querySelectorAll("button, input").forEach(x => { x.disabled = true; }); const n = box.querySelector(".cards-ask-send"); if (n) n.textContent = "Answered"; }
     send.addEventListener("click", submit);
+    // answered (or closed by a later message): its receipt; a tap opens the card again
+    const D = Dots();
+    if (done && D) return D.receiptWrap(box, {text: saved ? "Answered: " + saved.replace(/\n/g, " · ") : "Question closed"});
     return box;
   };
 

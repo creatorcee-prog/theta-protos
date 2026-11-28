@@ -102,6 +102,14 @@ for bad in ("../protos.db", "..%2Fprotos.db", iid.upper() + ".png", iid + ".jpg"
 check("path_for refuses unsafe ids", media.path_for("../x") is None and media.path_for("a" * 31) is None
       and media.path_for("A" * 32) is None and media.path_for(iid))
 check("POST -> 405", call(f"/api/media/{iid}.png", "POST")[0] == 405)
+_env = {"REQUEST_METHOD": "GET", "PATH_INFO": f"/api/media/{iid}.png", "QUERY_STRING": "dl=1", "CONTENT_LENGTH": "0",
+        "wsgi.input": io.BytesIO(b""), "wsgi.url_scheme": "http", "REMOTE_ADDR": "1.2.3.4", "HTTP_X_PROTOS_KEY": "k"}
+_got = {}
+_body = b"".join(app.app(_env, lambda s, h: _got.update(s=int(s.split()[0]), h=dict(h))))
+check("?dl=1 serves the same image as a named download (Save where the share sheet isn't there)",
+      _got["s"] == 200 and _body == PNG and _got["h"].get("Content-Disposition", "").startswith("attachment; filename=\"theta-")
+      and _got["h"]["Content-Disposition"].endswith('.png"'), _got.get("h"))
+check("without ?dl=1 it shows inline, as before", "Content-Disposition" not in call(f"/api/media/{iid}.png")[1])
 
 # failures give the slot back and say how to fix it
 before = media.made_today()
@@ -137,6 +145,8 @@ check("generate_image is a write tool; RELEVANT words match",
       and tools.relevant("make an image of a sunset") and tools.relevant("generate a logo for my bakery"))
 
 js = open(os.path.join(ROOT, "web", "features", "media.js"), encoding="utf-8").read()
+check("media.js: a tapped image opens full screen with Save (the share sheet's Save Image), long-press allowed",
+      "navigator.share" in js and "canShare" in js and "dl=1" in js and "touch-callout" in js and "Save" in js)
 check("media.js: decorates replies, builds an <img> for the marker, no innerHTML",
       "Theta.decorate" in js.replace("T.decorate", "Theta.decorate") and "/api/media/" in js
       and 'createElement("img")' in js and ".innerHTML" not in js and ".outerHTML" not in js and ".insertAdjacentHTML" not in js)

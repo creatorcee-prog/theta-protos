@@ -1,7 +1,8 @@
 /* Theta: the phone app. Talks to the HTTP API in docs/SPEC.md; in demo mode (?demo=1, or no API) to demo.js.
  * Views: splash -> home <-> chat, plus full-screen sheets (Settings, with its tabs; Connections is one), the attach sheet, the "..." menu,
  * voice mode, and a login screen when the server answers 401.
- * Theta's status is its globe's motion (orb.js): idle, ack, working, speaking, waiting on you, done. No typing dots.
+ * Theta's status is its globe's motion (orb.js): idle, ack, working, speaking, waiting on you, done. Its typing bubble is
+ * iMessage's with three tiny globes of its dots (web/features/dotchat.js); the dots engine is web/features/dots.js.
  * Texting (0.4): bubbles group like a text thread (tails on the last of a group, time separators, Delivered/Read,
  * swipe left for times), tapbacks, screen and bubble effects, photos and GIFs, haptics, and human pacing: a short
  * chatty reply lands as a few bubbles with a typing beat each. Pacing is presentation only; the words are exactly
@@ -250,6 +251,7 @@
   const pair = n => WIDE.matches && (n === "home" || n === "chat");
   function show(name) {
     if (view === name) return;
+    if (listeners.view) for (const fn of listeners.view) { try { fn({from: view, to: name}, {}); } catch (err) { console.error(err); } }  // before the switch: features see both pages
     const wasShown = !$(name).hidden;
     view = name;
     for (const v of views) { const e = $(v); if (v === "splash") continue; e.hidden = !(v === name || (pair(name) && (v === "home" || v === "chat"))); }
@@ -875,10 +877,10 @@
     const t0 = performance.now();
     // acknowledged: one pulse; then working: the swirl, in a small bubble where the reply will appear
     orbs.head.ack(); setStatus("working");
-    const prow = el("div", "pending-row"), pend = el("div", "pending-orb"), pcv = el("canvas"); pcv.setAttribute("aria-hidden", "true"); pend.append(pcv);
+    const prow = el("div", "pending-row"), pend = el("div", "pending-orb");
     pend.setAttribute("role", "status"); pend.setAttribute("aria-label", "Theta is typing");
     prow.append(pend); thread.append(prow);
-    const porb = ThetaOrb.mount(pcv, {dots: 140, scale: 1.55, dotK: 1.5, glow: 0.8, maxDpr: 3}); porb.ack(); porb.setState("working");
+    const porb = typing(pend); porb.ack(); porb.setState("working");
     follow(true);
 
     // the live status line: what Theta is doing right now, and for how long
@@ -921,11 +923,12 @@
     const startShow = () => {
       if (shown || reply) return;
       clearTimeout(timer);
+      const from = typedFrom(porb);
       prow.remove(); porb.destroy(); clearInterval(liveTick);
       receipt(null);
       shown = el("div", "msg a text streaming new"); const srow = el("div", "item from-a streaming-row"); srow.dataset.role = "assistant"; srow.dataset.t = String(Math.round(Date.now() / 1000));
       srow.append(shown); thread.append(srow); shown._row = srow; regroup();
-      setStatus("speaking"); draw(); haptic("light");
+      setStatus("speaking"); draw(); haptic("light"); dotsLand(from, shown);
     };
     try {
       if (imgs.length) await prepImages(imgs);
@@ -1075,7 +1078,19 @@
     setTimeout(() => send(q.text, q.opts), 300);
   }
 
-  // a finished short reply lands bubble by bubble, each after its typing beat; the typing globe stays between them
+  // Theta's typing bubble: three tiny globes of its dots (web/features/dotchat.js), or its globe if that didn't load
+  function typing(pend) {
+    if (window.ThetaDots && window.ThetaDots.typing) return window.ThetaDots.typing(pend);
+    const pcv = el("canvas"); pcv.setAttribute("aria-hidden", "true"); pend.append(pcv);
+    return ThetaOrb.mount(pcv, {dots: 140, scale: 1.55, dotK: 1.5, glow: 0.8, maxDpr: 3});
+  }
+  const typedFrom = porb => (porb && porb.points && view === "chat" ? porb.points() : null);
+  // the typing globes burst into dots that land on the reply's words while they fade in (under half a second)
+  function dotsLand(from, bubble) {
+    if (!from || !bubble || !window.ThetaDots || REDUCE.matches) return;
+    bubble.classList.add("dots-in"); window.ThetaDots.burst(from, bubble);
+  }
+  // a finished short reply lands bubble by bubble, each after its typing beat; the typing bubble stays between them
   async function land(reply, prow, porb, o) {
     const final = item(reply, {anim: true, measuredMs: o.measuredMs});
     const parts = [...final.children].filter(c => c.classList.contains("msg"));
@@ -1086,13 +1101,16 @@
     const live = prow.querySelector(".activity-line"); if (live) live.remove();
     // the first bubble: only what's left of its typing beat since Theta read the message
     if (!hurry() && parts.length) await wait(typingMs(parts[0] && parts[0].textContent) - (performance.now() - o.readAt));
+    const from = typedFrom(porb);
     thread.insertBefore(final, prow.isConnected ? prow : null);
+    if (parts[0]) dotsLand(from, parts[0]);
     receipt(null);
     if (parts.length < 2) { prow.remove(); porb.destroy(); }
     regroup(); haptic("light"); setStatus("speaking"); follow(true);
     for (let i = 1; i < parts.length; i++) {
       if (!hurry()) await wait(typingMs(parts[i].textContent));
-      parts[i].hidden = false; parts[i].classList.add("new");
+      const fromI = typedFrom(porb);
+      parts[i].hidden = false; parts[i].classList.add("new"); dotsLand(fromI, parts[i]);
       if (i === parts.length - 1) { prow.remove(); porb.destroy(); }
       regroup(); follow(true);
     }
@@ -1108,7 +1126,9 @@
   requestAnimationFrame(renderLater);  // messages still queued from before a reload
   const queue = []; // photos waiting in the composer: {blob, view, type}
   function sizeTa() {
-    ta.style.height = "auto"; ta.style.height = Math.min(140, ta.scrollHeight) + "px";
+    // measured only when it's on screen: sized while the chat is hidden, scrollHeight is 0 and the box squeezed to its
+    // padding, cutting the placeholder in half until the next keystroke
+    ta.style.height = "auto"; if (ta.offsetParent && ta.scrollHeight) ta.style.height = Math.min(140, ta.scrollHeight) + "px";
     const has = !!ta.value.trim() || queue.length > 0;
     if (has && !form.classList.contains("has-text")) { const d = $("c-send").querySelector(".disc"); d.classList.remove("in"); void d.offsetWidth; d.classList.add("in"); }
     form.classList.toggle("has-text", has);
@@ -1204,7 +1224,7 @@
   function submit(effect) {
     const text = ta.value.trim();
     if (!text && !queue.length && !fileQueue.length && suggestion && !S.streaming && S.editing == null) {  // send the suggestion as is
-      const t = suggestion; setSuggest(""); send(t); return;
+      const t = suggestion; Theta.emit("suggest-sent", {text: t}); setSuggest(""); send(t); return;
     }
     if (!text && !queue.length && !fileQueue.length) { if (S.streaming && !S.demo) stopTurn(); else voiceMode(); return; }
     if (S.streaming && S.editing != null) { toast("One sec, Theta's still answering."); return; }
@@ -1373,6 +1393,13 @@
   }
   function refreshRow(m) {
     const old = thread.querySelector(`[data-key="m${m.id}"]`); if (old) old.replaceWith(item(m));
+  }
+  // Theta reacted with the react tool during the reply: show its tapback on their message (it was called but missing)
+  async function refreshReactions(m) {
+    try {
+      const d = await api(`/api/messages?bot=${BOT}&limit=${PAGE}`), x = (d.messages || []).find(y => y.id === m.id);
+      if (x) { remember(x); refreshRow(x); regroup(); }
+    } catch (e) {}
   }
   async function vote(m, v, reason) {
     const prev = (m.meta || {}).vote;
@@ -2010,6 +2037,9 @@
     agents: {list: () => S.agents, current: () => BOT, name: agentName, switch: switchAgent, reload: loadAgents, apply: () => applyAgent(),
              open: async id => { if (await switchAgent(id)) openChat(); }},
     open(id, tab) { go(Object.assign({}, cur(), {sheet: id}, tab ? {tab} : {})); },
+    // draw a message again (after its card changed), and open the chat at one message
+    refresh(id) { const m = S.msgs.get(Number(id)); if (m) { refreshRow(m); regroup(); } },
+    focus(id) { openChat(Number(id)); },
     logo: c => appIcon(c), // the app tile used in Connections: a brand logo when web/logos.js has one
     // fn(message, rowEl, bubbleEl) runs for every message shown; add to rowEl, build DOM nodes only (no innerHTML)
     decorate(fn) { decorators.push(fn); },

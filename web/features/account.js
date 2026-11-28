@@ -274,7 +274,9 @@
       catch (e) { hi.checked = !hi.checked; T.toast("Couldn't save that."); }
     });
     const used = el("p", "acc-note", ""); used.style.marginBottom = "18px";
-    (async () => { try { const w = await T.api("/api/workers"); used.textContent = w.cap_usd ? `Today: ${(w.spent_usd * 100).toFixed(1)}¢ used of ${cents(w.cap_usd)}.` : "Workers are off."; } catch (e) {} })();
+    (async () => { try { const w = await T.api("/api/workers"); used.textContent = w.cap_usd ? `Today: ${(w.spent_usd * 100).toFixed(1)}¢ used of ${cents(w.cap_usd)}.` : "Workers are off.";
+      // today's pool as dots, from the same numbers (web/features/dothome.js)
+      const pool = window.ThetaDots && window.ThetaDots.budget ? window.ThetaDots.budget(w) : null; if (pool && used.parentNode) used.before(pool); } catch (e) {} })();
     sel.addEventListener("change", async () => {
       const v = Number(sel.value);
       try { await T.post("/api/settings", {subagent_daily_usd: v}); T.state.settings = Object.assign(T.state.settings || {}, {subagent_daily_usd: v});

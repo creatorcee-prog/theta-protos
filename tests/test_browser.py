@@ -443,6 +443,9 @@ ok, res = tools.run_approved({"tool": "browse_submit", "args": args2, "bot": "th
 check("if the page changed, nothing is submitted", not ok and "page changed" in res and len(LOG["submits"]) == 1)
 
 # ---------------------------------------------------------------- screenshot
+check("a full-page screenshot of a long page is cut at 2.2 widths from the top",
+      browser.shot_clip(1280, 20000) == {"x": 0, "y": 0, "width": 1280, "height": 2816})
+check("a short page is shown whole", browser.shot_clip(1280, 2000) is None and browser.shot_clip(None, 5) is None)
 tools.execute("browse_open", {"url": "https://example.com/"}, CTX)
 ok, out = tools.execute("browse_screenshot", {}, CTX)
 import re

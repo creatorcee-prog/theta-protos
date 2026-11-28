@@ -224,8 +224,11 @@ def serve(req, start):
     with open(full, "rb") as f:
         data = f.read()
     ctype = _sniff(data) or "application/octet-stream"
-    start("200 OK", app._headers(ctype, [("Content-Length", str(len(data))),
-                                         ("Cache-Control", "private, max-age=31536000, immutable")]))
+    extra = [("Content-Length", str(len(data))), ("Cache-Control", "private, max-age=31536000, immutable")]
+    if (req.query or {}).get("dl") == "1":  # ?dl=1: a download with a real file name, for Save where sharing isn't there
+        ext = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif"}.get(ctype, "bin")
+        extra.append(("Content-Disposition", f'attachment; filename="theta-{m.group(1)[:8]}.{ext}"'))
+    start("200 OK", app._headers(ctype, extra))
     return [data] if req.method == "GET" else [b""]
 
 

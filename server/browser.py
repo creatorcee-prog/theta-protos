@@ -1297,6 +1297,23 @@ def _browse_act(args, ctx):
     return _engine.call(work)
 
 
+SHOT_MAX_RATIO = 2.2  # a full-page screenshot is cut off at 2.2 times its width: a phone shows that in about two screens
+
+
+def shot_clip(width, height):
+    """The clip for a full-page screenshot of a page `width` x `height` CSS pixels: the top of the page, at most
+    SHOT_MAX_RATIO times as tall as it is wide, or None when the page is short enough to show whole. A whole long
+    page came out as a strip dozens of screens tall that nobody could read on a phone."""
+    try:
+        width, height = int(width), int(height)
+    except (TypeError, ValueError):
+        return None
+    if width <= 0 or height <= 0:
+        return None
+    cap = int(width * SHOT_MAX_RATIO)
+    return {"x": 0, "y": 0, "width": width, "height": cap} if height > cap else None
+
+
 def _browse_screenshot(args, ctx):
     _need()
     sid = secrets.token_hex(16)  # 32 hex chars: the id format media.py serves
@@ -1310,7 +1327,17 @@ def _browse_screenshot(args, ctx):
         os.makedirs(folder, exist_ok=True)
         os.makedirs(media, exist_ok=True)
         path = os.path.join(folder, sid + ".png")
-        s.page.screenshot(path=path, full_page=bool(args.get("full_page")), timeout=15000)
+        kw = {}
+        if args.get("full_page"):  # the whole page, but never a strip taller than SHOT_MAX_RATIO screens of width
+            try:
+                w, h = s.page.evaluate("() => [document.documentElement.clientWidth || innerWidth,"
+                                       " Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)]")
+                clip = shot_clip(w, h)
+                if clip:
+                    kw["clip"] = clip
+            except Exception:  # noqa: BLE001  a page that won't say its size: the plain full page
+                pass
+        s.page.screenshot(path=path, full_page=bool(args.get("full_page")), timeout=15000, **kw)
         with open(path, "rb") as f, open(os.path.join(media, sid + ".png"), "wb") as g:
             g.write(f.read())
         return s.page.url
@@ -1694,9 +1721,9 @@ TOOLS = [
      "description": ("Take a screenshot of the open page and save it. Returns a marker like [image:ab12]; put that "
                      "marker on its own line in your reply and the user sees the picture. Use it when they want to "
                      "see the page, or when the layout matters (a seat map, a chart). Example: {}. "
-                     "full_page=true captures the whole page."),
+                     "full_page=true captures more of the page (from the top, up to about two phone screens); prefer the visible part."),
      "params": {"type": "object", "properties": {
-         "full_page": {"type": "boolean", "description": "Whole page instead of the visible part."}}}},
+         "full_page": {"type": "boolean", "description": "More of the page from the top (capped), instead of the visible part."}}}},
 ]
 
 RELEVANT = (r"\bgo to\b|\bopen (the |this |that )?(site|website|page|link|url)\b|\bon (the|their|this) "

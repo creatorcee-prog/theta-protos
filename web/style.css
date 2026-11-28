@@ -27,6 +27,8 @@
   --sar: env(safe-area-inset-right, 0px);
   --vh: 100dvh;
   --ease: cubic-bezier(.2, .8, .2, 1);
+  /* the chat is iMessage, dark: black, blue for you, gray for Theta */
+  --im-bg: #000; --im-blue: #0a84ff; --im-gray: #262629; --im-meta: #8e8e93;
   color-scheme: dark;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -152,7 +154,6 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 .chat-head {
   position: absolute; left: 0; right: 0; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: calc(var(--sat) + 8px) calc(var(--sar) + 14px) 30px calc(var(--sal) + 14px);
-  background: linear-gradient(var(--bg) 0, var(--bg) 52%, rgba(20, 20, 20, .7) 78%, rgba(20, 20, 20, 0));
   pointer-events: none;
 }
 .chat-head > * { pointer-events: auto; }
@@ -169,9 +170,9 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 .msg pre { margin: 8px 0 0; padding: 10px 12px; background: #1a1a1a; border-radius: var(--r-m); overflow-x: auto; max-width: 100%; }
 .msg pre code { background: none; padding: 0; font-size: var(--fs-s); white-space: pre; }
 @media (hover: none) { .msg.a { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } }
-.msg { max-width: 86%; padding: 12px 16px; border-radius: var(--r-xl); font-size: var(--fs-body); line-height: 1.42; overflow-wrap: anywhere; position: relative; }
-.msg.a { align-self: flex-start; background: var(--card); border-top-left-radius: 22px; }
-.msg.u { align-self: flex-end; background: var(--user); max-width: 80%; white-space: pre-wrap; }
+.msg { max-width: 82%; padding: 8px 14px 9px; border-radius: 19px; font-size: var(--fs-body); line-height: 1.32; overflow-wrap: anywhere; position: relative; }
+.msg.a { align-self: flex-start; background: var(--im-gray); }
+.msg.u { align-self: flex-end; background: var(--im-blue); color: #fff; max-width: 78%; white-space: pre-wrap; }
 .msg.u.pending { opacity: .72; }
 .msg.u.failed { box-shadow: inset 0 0 0 1px rgba(255, 106, 92, .6); }
 .msg.new { animation: fadeUp .35s var(--ease); }
@@ -515,14 +516,17 @@ html.kb #home .banner { display: none; }
 
 /* ---------------------------------------------------------------- texting (0.4): the styles for app.js's
    iMessage-style thread: grouping, tails, time separators, swipe for times, receipts, tapbacks, effects, photos */
-.thread .item.g-cont { margin-top: -8px; }                /* a group: consecutive bubbles sit 2 px apart */
+.thread .item.g-cont { margin-top: -7px; }                /* a group: consecutive bubbles sit 3 px apart (10 between senders) */
+.item > .msg + .msg { margin-top: -3px; }                  /* the bubbles of one message, too */
 .tsep { align-self: center; font-size: var(--fs-xs); color: var(--muted); margin: 14px 0 4px; font-variant-numeric: tabular-nums; }
 .tsep b { color: #b5b5ba; font-weight: 600; }
-/* tails on the last bubble of a group */
-.msg.tail.u { border-bottom-right-radius: 6px; }
-.msg.tail.a { border-bottom-left-radius: 6px; }
-.item.g-cont .msg.u { border-top-right-radius: 8px; }
-.item.g-cont .msg.a { border-top-left-radius: 8px; }
+/* tails on the last bubble of a group, iMessage's: the bubble's color curls out at the bottom corner, and a
+   chat-colored cut-out shapes its inside edge */
+.msg.text.tail::before, .msg.text.tail::after { content: ""; position: absolute; bottom: 0; height: 20px; pointer-events: none; }
+.msg.text.tail.u::before { right: -7px; width: 20px; background: var(--im-blue); border-bottom-left-radius: 16px 14px; }
+.msg.text.tail.u::after { right: -26px; width: 26px; background: var(--im-bg); border-bottom-left-radius: 10px; }
+.msg.text.tail.a::before { left: -7px; width: 20px; background: var(--im-gray); border-bottom-right-radius: 16px 14px; }
+.msg.text.tail.a::after { left: -26px; width: 26px; background: var(--im-bg); border-bottom-right-radius: 10px; }
 /* swipe the thread left: every message's time slides in on the right */
 .thread .item { position: relative; transition: transform .28s cubic-bezier(.2, .9, .3, 1.2); }
 .stamp { position: absolute; right: -64px; bottom: 6px; width: 58px; font-size: var(--fs-2xs); color: var(--muted);
@@ -531,7 +535,7 @@ html.kb #home .banner { display: none; }
 .thread.peek .stamp { display: block; }
 .thread.peek-back .item { transform: none; }
 /* Delivered / Read under your newest message */
-.receipt { align-self: flex-end; font-size: var(--fs-2xs); color: var(--muted); margin: 2px 4px 0 0; }
+.receipt { align-self: flex-end; font-size: var(--fs-2xs); color: var(--im-meta); margin: 3px 4px 0 0; }  /* 9 px under the bubble */
 .receipt b { font-weight: 600; color: #a7a7ad; }
 /* tapbacks in the bubble's corner */
 .item.has-tb { margin-top: 10px; }
@@ -632,16 +636,13 @@ details > summary { min-height: 44px; display: flex; align-items: center; }
 /* streaming: the two halves of a reply being written (finished paragraphs, the one in progress) lay out as one */
 .md-done, .md-tail { display: contents; }
 
-/* content fades as it scrolls under the header and the message box (an opaque band cut lines in half). The mask
-   fades the content itself; the header's own background stays for its buttons */
+/* content fades as it scrolls under the message box (an opaque band cut lines in half). At the top, messages scroll on
+   under the header's small see-through fade (.chat-head) */
 .scroller {
   --fade-top: calc(var(--sat) + 58px); --fade-bot: var(--composer-h, calc(var(--sab) + 84px));
-  -webkit-mask-image: linear-gradient(to bottom, transparent var(--fade-top), #000 calc(var(--fade-top) + 44px),
-    #000 calc(100% - var(--fade-bot) - 6px), transparent calc(100% - var(--fade-bot) + 30px));
-  mask-image: linear-gradient(to bottom, transparent var(--fade-top), #000 calc(var(--fade-top) + 44px),
-    #000 calc(100% - var(--fade-bot) - 6px), transparent calc(100% - var(--fade-bot) + 30px));
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - var(--fade-bot) - 6px), transparent calc(100% - var(--fade-bot) + 30px));
+  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - var(--fade-bot) - 6px), transparent calc(100% - var(--fade-bot) + 30px));
 }
-.chat-head { background: linear-gradient(var(--bg) 0, rgba(20, 20, 20, .85) 40%, rgba(20, 20, 20, 0)); }
 /* Home's vignettes are light: content shows through, softened, under the header and behind the frosted search bar
    and banner (it used to fade to nothing, which read as two dark bands) */
 #home .home-mid {
@@ -697,3 +698,37 @@ html.hdr-off img, html.hdr-off video { dynamic-range-limit: standard; }
 
 /* Settings > Usage: under each model, what sent replies there */
 .use-why { display: flex; justify-content: space-between; gap: 10px; padding: 2px 14px 6px 28px; font-size: var(--fs-xs); color: var(--muted); }
+
+/* ---------------------------------------------------------------- the chat as iMessage, dark (Living Dots)
+   Black, blue bubbles for you on the right, gray for Theta on the left. No header bar: a round see-through back
+   button, Theta's pill (its small globe and the name) and a round "..." whose dots are Theta's (web/features/dotchat.js),
+   over a small fade so the messages scroll on under them. */
+html.p3 { --im-blue: color(display-p3 0.0392 0.5176 1); }
+#chat { background: var(--im-bg); }
+.chat-head { align-items: flex-start; padding: calc(var(--sat) + 8px) calc(var(--sar) + 12px) 0 calc(var(--sal) + 12px); height: calc(var(--sat) + 84px);
+  background: linear-gradient(rgba(0, 0, 0, .9), rgba(0, 0, 0, .55) 60%, rgba(0, 0, 0, 0)); }
+.chat-head .round, .chat-head .name-pill { background: rgba(44, 44, 48, .5); border: 1px solid rgba(255, 255, 255, .1);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); }
+.chat-head .round { width: 44px; height: 44px; }
+.chat-head .round:active { background: rgba(70, 70, 76, .6); }
+.chat-head .name-pill { position: relative; height: 44px; gap: 8px; padding: 0 18px 0 8px; font-weight: 600; }
+.chat-head .name-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-head #head-orb { width: 30px; height: 30px; background: none; }
+.thread .tsep { color: var(--im-meta); margin: 12px 0 4px; }
+.thread .tsep b { color: var(--im-meta); }
+#chat .composer-wrap { background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, .9) 40%, #000); }
+#chat .composer { background: rgba(0, 0, 0, .92); border-color: #3a3a3c; }
+#chat .chp-row { background: linear-gradient(rgba(0, 0, 0, .6), #000 45%); }
+.chat-head .name-pill { gap: 10px; }
+/* Theta's tapback on your message: a round gray bubble at its corner, with the two small dots of its tail */
+.tb { background: #3a3a3c; border: 2px solid var(--im-bg); border-radius: 50%; min-width: 30px; height: 30px; padding: 0 4px; position: relative; }
+.tb.theirs::after { content: ""; position: absolute; width: 7px; height: 7px; border-radius: 50%; background: #3a3a3c; bottom: -5px; right: 0; box-shadow: 4px 5px 0 -1.5px #3a3a3c; }
+.tb.mine { background: var(--im-blue); }
+.tb.mine::after { content: ""; position: absolute; width: 7px; height: 7px; border-radius: 50%; background: var(--im-blue); bottom: -5px; left: 0; box-shadow: -4px 5px 0 -1.5px var(--im-blue); }
+.tb.waiting { opacity: 0; }
+.msg.u .tbs { left: -20px; top: -18px; }
+.msg.a .tbs { right: -20px; top: -18px; }
+/* the words of a reply fade in as Theta's dots land on them (never later than half a second) */
+.msg.dots-in > * { animation: dotsText .4s ease both; }
+@keyframes dotsText { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .msg.dots-in > * { animation: none; } }
