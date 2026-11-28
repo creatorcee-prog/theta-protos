@@ -149,6 +149,11 @@
     if (p === "/api/health") return json({ok: true, version: "demo"});
     if (p === "/api/login") return json({ok: true});
     if (p === "/api/bots" && method === "GET") return json([{id: "theta", name: "Theta", builtin: true, address: "theta@home", avatar: {kind: "globe"}}].concat(agents));
+    if (p === "/api/suggest") {  // server/suggest.py: the first choice chip, else a likely next message
+      const m = msgs.find(x => x.id === Number(u.searchParams.get("id"))); if (!m || m.meta.silent) return json({text: ""});
+      const a = (m.meta.actions || [])[0];
+      return json({id: m.id, text: a ? a.label : /\?\s*$/.test(m.text) ? "Yes please" : /snow|weather|cold/i.test(m.text) ? "What about tomorrow?" : "Thanks!"});
+    }
     if (p === "/api/workers" && method === "GET") {  // two sample jobs: one finished, one working for its first 25 s
       const t0 = Math.round(started / 1000), run = Date.now() - started < 25000;
       return json({spent_usd: 0.0123, cap_usd: 0.05, left_usd: 0.0377, rig: "home", jobs: [

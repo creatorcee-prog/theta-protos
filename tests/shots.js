@@ -468,6 +468,18 @@ async function waitUp(url) {
     check(await p3.evaluate(() => !document.getElementById("msgbar").hidden && document.activeElement.closest("#msgbar") !== null), "... opens the bar with focus in it");
     await p3.keyboard.press("Escape");
     check(await p3.evaluate(() => document.getElementById("msgbar").hidden && document.activeElement.classList.contains("more-btn")), "Escape closes it and returns focus");
+    { // the suggested next message (server/suggest.py): greyed in the empty box; the send button sends it as is
+      await p3.waitForFunction(() => !window.ThetaApp.state.streaming, null, {timeout: 15000}).catch(() => {});
+      await p3.waitForFunction(() => document.getElementById("composer").classList.contains("has-suggest"), null, {timeout: 6000}).catch(() => {});
+      const sg = await p3.evaluate(() => ({on: document.getElementById("composer").classList.contains("has-suggest"), ph: document.getElementById("c-text").placeholder,
+        label: document.getElementById("c-send").getAttribute("aria-label")}));
+      check(sg.on && sg.ph && !/^Ask /.test(sg.ph) && sg.label === "Send: " + sg.ph, "after a reply the box suggests the next message: " + JSON.stringify(sg));
+      { const f = path.join(OUT, "17-suggested.png"); await p3.screenshot({path: f}); console.log("shot " + f); }
+      await p3.click("#c-send");
+      await p3.waitForFunction(t => [...document.querySelectorAll("#thread .msg.u")].some(e => e.textContent.trim() === t), sg.ph, {timeout: 6000}).catch(() => {});
+      const sent = await p3.evaluate(t => [...document.querySelectorAll("#thread .msg.u")].some(e => e.textContent.trim() === t), sg.ph);
+      check(sent, "and one tap sends it");
+    }
     { // "thanks" needs no words: no reply bubble, a heart on their message and "Read" under it (server/quiet.py)
       await p3.waitForFunction(() => !window.ThetaApp.state.streaming, null, {timeout: 15000}).catch(() => {});
       await p3.fill("#c-text", "thanks!"); await p3.click("#c-send");

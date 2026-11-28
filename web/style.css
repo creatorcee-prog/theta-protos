@@ -263,6 +263,10 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 .c-btn.send .ic-up { display: none; }
 .composer.has-text .c-btn.send .ic-wave { display: none; }
 .composer.has-text .c-btn.send .ic-up { display: block; }
+/* a suggested next message is waiting (greyed in the box): the button sends it */
+.composer.has-suggest:not(.has-text):not(.is-busy) .c-btn.send .ic-wave { display: none; }
+.composer.has-suggest:not(.has-text):not(.is-busy) .c-btn.send .ic-up { display: block; }
+.composer.has-suggest #c-text::placeholder { color: color-mix(in srgb, var(--text) 42%, transparent); }
 .c-btn.send .ic-stop { display: none; }
 .composer.is-busy:not(.has-text) .c-btn.send .ic-wave { display: none; }
 .composer.is-busy:not(.has-text) .c-btn.send .ic-stop { display: block; }

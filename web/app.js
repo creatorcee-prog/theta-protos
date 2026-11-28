@@ -734,7 +734,7 @@
     const a = agentOf(BOT), name = agentName();
     const cn = document.querySelector("#chat-name span"); if (cn) cn.textContent = name;
     $("chat-name").setAttribute("aria-label", name);
-    if (ta) { ta.placeholder = "Ask " + name; ta.setAttribute("aria-label", "Message " + name); }
+    if (ta) { if (!form.classList.contains("has-suggest")) ta.placeholder = "Ask " + name; ta.setAttribute("aria-label", "Message " + name); }
     orbs.head.opt.color = a && a.color ? a.color : undefined; orbs.head._lk = null;
     document.documentElement.dataset.agent = BOT;
     Theta.emit("agents", {open: BOT});
@@ -772,6 +772,7 @@
     S.noMore = list.length < PAGE;
     $("earlier").textContent = S.noMore && list.length ? `This is the start of your chat with ${agentName()}.` : "";
     emptyState();
+    suggestFor = null; setTimeout(refreshSuggest, 300);
   }
   async function loadEarlier() {
     if (S.noMore || S.loadingEarlier || S.oldestId == null || view !== "chat") return;
@@ -819,6 +820,7 @@
       if (view === "chat" && document.visibilityState === "visible") { haptic("light"); playFx(fxFor(m.text), m.id); }
       if (view !== "chat") { S.unread++; renderHome(); }
       if (Array.isArray((m.meta || {}).actions) || /\?\s*$/.test(m.text || "")) setStatus("waiting");
+      setTimeout(refreshSuggest, 200);
     }
     follow(true);
   }
@@ -839,6 +841,7 @@
     const imgs = Array.isArray(opts.images) ? opts.images.filter(Boolean).slice(0, 4) : [];
     const sendFiles = Array.isArray(opts.files) ? opts.files : [];
     if (!text && !imgs.length && !sendFiles.length) return null;
+    setSuggest(""); suggestFor = null;
     if (S.streaming) { // Theta is still working: the message queues above the box and sends when the reply ends;
       // "Send now" on it steers the turn in progress instead (server/runtime.py)
       if (opts.edit != null) { toast("One sec, Theta's still answering."); return null; }
@@ -988,6 +991,7 @@
       } else await land(reply, prow, porb, {measuredMs, readAt: readAt || t0});
       // read, no words: "Read 9:41 AM" stays under their message, like any texting app (server/quiet.py)
       if (reply.meta.silent && row.isConnected) receipt(row, "read", reply.t); else receipt(null);
+      setTimeout(refreshSuggest, 200);
       playFx(fxFor(reply.text), reply.id);
       if (sawReact && userMsg) refreshReactions(userMsg);
       orbs.head.done(); orbs.home.done();
@@ -1108,16 +1112,40 @@
     const has = !!ta.value.trim() || queue.length > 0;
     if (has && !form.classList.contains("has-text")) { const d = $("c-send").querySelector(".disc"); d.classList.remove("in"); void d.offsetWidth; d.classList.add("in"); }
     form.classList.toggle("has-text", has);
-    $("c-send").setAttribute("aria-label", has ? "Send" : S.streaming ? "Stop" : "Voice mode");
+    $("c-send").setAttribute("aria-label", has ? "Send" : S.streaming ? "Stop" : suggestion ? "Send: " + suggestion : "Voice mode");
   }
   // while Theta answers, the empty composer's button is Stop (typing turns it back into Send, which steers the turn)
   function busy(on) { form.classList.toggle("is-busy", !!on); sizeTa(); }
+
+  // ---- the suggested next message (server/suggest.py), like Claude Code's: greyed in the empty box after a reply;
+  // the send button (or Enter) sends it as is, Tab or the right arrow puts it in the box to change, typing replaces it
+  let suggestion = "", suggestFor = null;
+  function setSuggest(t) {
+    suggestion = String(t || "").trim();
+    ta.placeholder = suggestion || "Ask " + agentName();
+    form.classList.toggle("has-suggest", !!suggestion);
+    sizeTa();
+  }
+  async function refreshSuggest() {
+    const last = [...S.msgs.values()].filter(m => m.id != null && !(m.meta || {}).ack).sort((a, b) => b.id - a.id)[0];
+    if (!last || last.role !== "assistant" || (last.meta || {}).silent) { setSuggest(""); return; }
+    if (suggestFor === last.id) return;
+    suggestFor = last.id; setSuggest("");
+    let t = (last.meta || {}).suggest;
+    if (t == null) { try { t = (await api(`/api/suggest?id=${last.id}`)).text; } catch (e) { t = ""; } }
+    if (suggestFor === last.id && !S.streaming && !later.length) setSuggest(t);
+  }
   async function stopTurn() {
     haptic("light");
     try { await post("/api/chat/stop", {bot: BOT}); } catch (e) { if (!(e instanceof AuthError)) toast("Couldn't stop it. Try again."); }
   }
   ta.addEventListener("input", () => { sizeTa(); if (orbs.head.state === "waiting") setStatus("idle"); });
-  ta.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && HOVER.matches) { e.preventDefault(); form.requestSubmit(); } });
+  ta.addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && HOVER.matches) { e.preventDefault(); form.requestSubmit(); return; }
+    if ((e.key === "Tab" || e.key === "ArrowRight") && !ta.value && suggestion && !e.shiftKey) {  // take the suggestion to change it
+      e.preventDefault(); ta.value = suggestion; sizeTa();
+    }
+  });
   // the thread's bottom space follows the message box's real height (it grows with text, photos and chips), so
   // the newest message always scrolls clear of it
   // Home's bottom bar (search, plus the banner when there is one) floats over the feed: the feed keeps exactly its
@@ -1175,6 +1203,9 @@
   window.__thetaQueue = (f) => { if (queue.length >= 4) { toast("Up to 4 photos at a time."); return; } queue.push({blob: f, view: URL.createObjectURL(f), type: f.type}); renderQueue(); sizeTa(); };
   function submit(effect) {
     const text = ta.value.trim();
+    if (!text && !queue.length && !fileQueue.length && suggestion && !S.streaming && S.editing == null) {  // send the suggestion as is
+      const t = suggestion; setSuggest(""); send(t); return;
+    }
     if (!text && !queue.length && !fileQueue.length) { if (S.streaming && !S.demo) stopTurn(); else voiceMode(); return; }
     if (S.streaming && S.editing != null) { toast("One sec, Theta's still answering."); return; }
     if (fileQueue.some(q => q.state === "up")) { toast("One sec, the file is still uploading."); return; }

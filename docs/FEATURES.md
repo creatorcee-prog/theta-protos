@@ -291,3 +291,8 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   Any reply may be exactly `[read]` (persona.STYLE says when); it's held back from the stream, stored silent
   (meta.silent, no text) and shown as no bubble, just the receipt, a reaction and the line saying what was done. In
   history the model sees it as `[read]`.
+- Suggested next message (`server/suggest.py`, GET /api/suggest?id=), like Claude Code's: after Theta's reply the
+  empty box shows, greyed, what the user would most likely send next: the reply's first choice chip, or one small
+  quick-tier call in the user's voice (NONE for nothing). Worked out once per reply and kept in meta.suggest; none for
+  an older reply or a silent read. The send button (or Enter) sends it as is, Tab or the right arrow puts it in the box
+  to change, and typing replaces it. Nothing is sent without the tap.

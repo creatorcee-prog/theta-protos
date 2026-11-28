@@ -93,7 +93,8 @@
     const hn = document.querySelector("#home-bot .home-name"); if (hn) hn.textContent = name;
     const mine = !T.agents || T.agents.current() === "theta";  // another agent's chat keeps its own name (agents.js)
     const cn = document.querySelector("#chat-name span"); if (cn && mine) cn.textContent = name;
-    const ta = $("c-text"); if (ta && mine) { ta.placeholder = "Ask " + name; ta.setAttribute("aria-label", "Message " + name); }
+    const ta = $("c-text"), sug = $("composer") && $("composer").classList.contains("has-suggest");  // a suggested message stays
+    if (ta && mine && !sug) { ta.placeholder = "Ask " + name; ta.setAttribute("aria-label", "Message " + name); }
     $("home-bot") && $("home-bot").setAttribute("aria-label", "Open chat with " + name);
     if (mine && $("chat-name")) $("chat-name").setAttribute("aria-label", name);
     document.title = name;
