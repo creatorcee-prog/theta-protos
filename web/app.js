@@ -1758,6 +1758,7 @@
     const st = S.settings || {};
     $("set-push").checked = pushOn();
     $("set-proactive").checked = st.proactive !== false;
+    $("set-lookahead").checked = st.lookahead !== false;
     const q = Array.isArray(st.quiet) ? st.quiet : [22, 7];
     $("set-quiet-from").value = q[0]; $("set-quiet-to").value = q[1];
     $("set-loc").checked = !!st.loc;
@@ -1854,6 +1855,7 @@
     finally { btn.disabled = false; }
   });
   $("set-proactive").addEventListener("change", e => saveSetting({proactive: e.target.checked}));
+  $("set-lookahead").addEventListener("change", e => saveSetting({lookahead: e.target.checked}));
   for (const id of ["set-quiet-from", "set-quiet-to"]) $(id).addEventListener("change", () => saveSetting({quiet: [Number($("set-quiet-from").value), Number($("set-quiet-to").value)]}));
   $("set-loc").addEventListener("change", e => {
     if (!e.target.checked) { saveSetting({loc: null}); return; }

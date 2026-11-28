@@ -346,3 +346,12 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
 - Agent-to-agent messages (agent_send, a worker's answer to the agent that asked, a worker's escalation to its agent,
   a job one agent handed another) carry meta.a2a and are pushed only when they reference the user (you@home, "the
   user", their name or nickname: `push.about_user`).
+- Look-ahead and follow-through (`server/lookahead.py`; Settings > General > Look ahead, setting "lookahead", and
+  "proactive" turns both off): at 8:10, 12:10, 16:10 and 20:10 local (each once, never in quiet hours, not caught up
+  hours late) DeepSeek's reasoner reads the recent chat and, with its tools, the next 24 hours: calendar, reminders,
+  important unread email, weather against plans, and what Theta promised. It acts on at most two things (undoable
+  ones itself, with how to undo; the user's calls as a question card; sends as approval cards) or posts nothing
+  ([read]). A Theta reply that promises something later ("I'll keep an eye on it", "I'll let you know tonight")
+  with nothing scheduled that turn becomes a "followup" job at the time its words imply (tonight 7 PM, tomorrow
+  9 AM, in N hours, keep an eye: 4 h, otherwise 3 h); when due it checks and reports, or stays quiet. At most 6
+  follow-ups a day; both paid from the workers' budget.

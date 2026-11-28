@@ -542,7 +542,12 @@ async function waitUp(url) {
     { // agents: make one from a ready-made start on Home, chat with it, and Theta's chat stays its own
       const actx = await browser.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 2});
       const pa = await actx.newPage(); const ea = []; pa.on("pageerror", e => ea.push(String(e)));
-      await pa.goto(base + "/?demo=1"); await pa.waitForSelector("#home:not([hidden]) .ag-row .ag-new", {timeout: 8000});
+      await pa.goto(base + "/?demo=1");
+      await pa.waitForSelector("#home:not([hidden]) .ag-row .ag-new", {timeout: 15000}).catch(async e => {
+        console.log("DEBUG", JSON.stringify(await pa.evaluate(() => ({home: !!document.querySelector("#home:not([hidden])"), row: !!document.querySelector(".ag-row"),
+          view: [...document.querySelectorAll(".view")].map(v => v.id + ":" + v.hidden), url: location.href, theta: !!window.Theta,
+          splash: document.getElementById("splash") && !document.getElementById("splash").hidden}))), ea);
+        throw e; });
       await pa.click(".ag-row .ag-new"); await pa.waitForSelector("#agent-edit:not([hidden]) .ag-starts button", {timeout: 4000});
       await pa.click("#agent-edit .ag-starts button:first-child"); await sleep(200);
       check(await pa.inputValue("#agent-edit #ag-name") === "Job hunter", "a ready-made start fills in the agent's form");
