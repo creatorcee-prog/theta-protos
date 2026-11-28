@@ -69,7 +69,7 @@
 
   function applyLook(l, save) {
     if (!l) return;
-    if (l.accent) { document.documentElement.style.setProperty("--accent", l.accent); T.store("theta:accent", l.accent); if (window.ThetaOrb && ThetaOrb.setColor) ThetaOrb.setColor(l.accent); }
+    if (l.accent) { document.documentElement.style.setProperty("--accent", window.ThetaHDR ? ThetaHDR.css(l.accent) : l.accent); document.documentElement.classList.add("accent-set"); T.store("theta:accent", l.accent); if (window.ThetaOrb && ThetaOrb.setColor) ThetaOrb.setColor(l.accent); }
     if (l.style && window.ThetaOrb && ThetaOrb.setStyle) ThetaOrb.setStyle(l.style);
     if (l.dot && window.ThetaOrb && ThetaOrb.shape !== l.dot) ThetaOrb.setShape(l.dot);
     if (l.opening) T.store("theta:opening", l.opening);
@@ -77,7 +77,7 @@
     document.dispatchEvent(new CustomEvent("theta:look"));
   }
   T.applyLook = applyLook;
-  const local = T.store("theta:accent"); if (local) document.documentElement.style.setProperty("--accent", local);
+  const local = T.store("theta:accent"); if (local) { document.documentElement.style.setProperty("--accent", window.ThetaHDR ? ThetaHDR.css(local) : local); document.documentElement.classList.add("accent-set"); }
 
   // Settings > General > Theta's look: the same live rows (the old dot and opening menus stay for app.js, hidden)
   const dotSel = document.getElementById("set-dot"), grp = dotSel && dotSel.closest(".group");

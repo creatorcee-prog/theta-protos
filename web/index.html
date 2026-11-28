@@ -189,6 +189,12 @@
         <h3 class="sec">Chat</h3>
         <div class="group">
           <div class="row-set">
+            <div class="txt"><b>HDR</b><span id="set-hdr-sub">Richer color everywhere, and Theta's glow brighter than white on screens that can show it. On this device.</span></div>
+            <label class="switch"><input type="checkbox" switch id="set-hdr" aria-label="HDR" checked><i></i></label>
+          </div>
+        </div>
+        <div class="group">
+          <div class="row-set">
             <div class="txt"><b>Developer details</b><span>Setup steps with server variables, model names, token use and the self-improvement log. On for the account that runs Theta; off shows what everyone else sees.</span></div>
             <label class="switch"><input type="checkbox" switch id="set-dev" aria-label="Developer details" checked><i></i></label>
           </div>
@@ -319,6 +325,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 </div>
 
+<script src="/static/hdr.js"></script>
 <script src="/static/orb.js"></script>
 <script src="/static/orb8.js"></script>
 <script src="/static/haptics.js"></script>

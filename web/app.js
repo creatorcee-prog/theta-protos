@@ -302,8 +302,8 @@
 
   // ---------------------------------------------------------------- orbs
   const orbs = {};
-  orbs.home = ThetaOrb.mount($("home-orb"), {dots: 520, scale: 1});
-  orbs.head = ThetaOrb.mount($("head-orb"), {dots: 170, scale: 1.75, dotK: 1.6, glow: 0.7, maxDpr: 3});
+  orbs.home = ThetaOrb.mount($("home-orb"), {dots: 520, scale: 1, hdr: true});  // hdr: the brighter-than-white light (web/hdr.js)
+  orbs.head = ThetaOrb.mount($("head-orb"), {dots: 170, scale: 1.75, dotK: 1.6, glow: 0.7, maxDpr: 3, hdr: true});
   const both = (fn, ...a) => { orbs.head[fn](...a); orbs.home[fn](...a); };
   const setStatus = s => { orbs.head.setState(s); orbs.home.setState(s === "speaking" ? "speaking" : s); };
 
@@ -1259,7 +1259,7 @@
   function voiceMode() {
     if (!SR) { toast("Voice mode needs speech recognition, which this browser doesn't have."); return; }
     $("voice").hidden = false; voiceOn = true;
-    if (!vorb) vorb = ThetaOrb.mount($("voice-orb"), {dots: 520, scale: 1.2});
+    if (!vorb) vorb = ThetaOrb.mount($("voice-orb"), {dots: 520, scale: 1.2, hdr: true});
     listen();
   }
   function listen() {
@@ -1739,6 +1739,14 @@
   const showUsage = () => store("protos:show-usage") !== "0";
   const applyUsage = () => document.documentElement.classList.toggle("no-usage", !showUsage());
   applyUsage();
+  // HDR (web/hdr.js) is per device and set before anything draws, so a change reloads the app
+  { const h = $("set-hdr"), H = window.ThetaHDR || {};
+    if (h) {
+      h.checked = !H.off;
+      const sub = $("set-hdr-sub");
+      if (sub && !H.off) sub.textContent += H.hdr ? " This screen shows HDR." : H.canP3 ? " This screen has wide color but no HDR, so the glow stays as it is." : " This screen shows neither, so nothing changes here.";
+      h.addEventListener("change", () => { store("theta:hdr", h.checked ? null : "off"); toast(h.checked ? "HDR on. Reloading…" : "HDR off. Reloading…", 1500); setTimeout(() => location.reload(), 700); });
+    } }
   $("set-dev").addEventListener("change", async e => {
     const on = e.target.checked;
     try { await post("/api/settings", {developer: on}); S.settings = Object.assign(S.settings || {}, {developer: on}); applyDev(); }
@@ -1928,7 +1936,7 @@
   }
   async function boot() {
     history.replaceState({v: "home"}, "", location.href);
-    const splash = $("splash"), sorb = ThetaOrb.mount($("splash-orb"), {dots: 520, radiusPx: 53});
+    const splash = $("splash"), sorb = ThetaOrb.mount($("splash-orb"), {dots: 520, radiusPx: 53, hdr: true});
     let skip;
     // the full opening (about 2 s, at 1.4x) once a day; every other open plays it 3x faster (about 1 s)
     const today = new Date().toDateString(), full = store("theta:opened") !== today;

@@ -277,3 +277,10 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   could take the day past it, and none starts once it's used. GET /api/workers, POST /api/workers/<id>/stop. Home
   shows a Workers list under the agents (running and the last day's), with Stop; developer accounts also see the
   day's spend.
+- HDR (`web/hdr.js`, loaded before orb.js; Settings > General > HDR, per device, "theta:hdr"): on a Display P3
+  screen the theme's colors and every globe's colors are in P3 (html.p3, P3 2D canvases), so the same hues are more
+  vivid. The main globes (Home, chat header, voice, splash; `ThetaOrb.mount(..., {hdr: true})`) get a WebGPU layer in
+  rgba16float with extended tone mapping whose core goes past SDR white (about 1.3x at rest, 2.4x speaking) when the
+  screen reports high dynamic range; otherwise nothing is added. Photos and video show their own HDR
+  (dynamic-range-limit: no-limit), or SDR with HDR off. CSS can't make text or backgrounds brighter than white in any
+  browser yet; Safari 26 added HDR images and dynamic-range-limit (webkit.org/blog/17333).

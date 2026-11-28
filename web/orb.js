@@ -72,7 +72,10 @@
     g.closePath();
   }
 
-  const col = (h, s, l, a) => `hsla(${((h % 360) + 360) % 360},${Math.max(0, Math.min(100, s))}%,${Math.max(0, Math.min(97, l))}%,${Math.max(0, Math.min(1, a))})`;
+  // colors in Display P3 where the screen has it (web/hdr.js): the same hues, more vivid
+  const HDR = window.ThetaHDR || null;
+  const col = HDR && HDR.p3 ? (h, s, l, a) => HDR.hsla(h, s, Math.min(97, l), a)
+    : (h, s, l, a) => `hsla(${((h % 360) + 360) % 360},${Math.max(0, Math.min(100, s))}%,${Math.max(0, Math.min(97, l))}%,${Math.max(0, Math.min(1, a))})`;
   const inOut = k => { k = Math.max(0, Math.min(1, k)); return k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; };
   const easeOut = k => 1 - Math.pow(1 - Math.max(0, Math.min(1, k)), 3);
 
@@ -97,7 +100,7 @@
 
   class Orb {
     constructor(canvas, opt) {
-      this.cv = canvas; this.g = canvas.getContext("2d"); this.opt = Object.assign({dots: 520, scale: 1, dotK: 1, glow: 1, maxDpr: 2, radiusPx: 0}, opt || {});
+      this.cv = canvas; this.g = HDR ? HDR.ctx(canvas) : canvas.getContext("2d"); this.opt = Object.assign({dots: 520, scale: 1, dotK: 1, glow: 1, maxDpr: 2, radiusPx: 0}, opt || {});
       this.dotsFor = null; this._dots();
       this.state = "idle"; this.level = 0; this.target = 0; this.burst = 0; this.sw = {thinking: 0, speaking: 0, waiting: 0}; this.rings = []; this.punch = 0;
       this.clock = Math.random() * 20; this.last = 0; this.open = null; this.fade = 1; this.W = 0; this.H = 0; this.dpr = 1;
@@ -113,7 +116,7 @@
     ring(hue) { this.rings.push({t0: this.clock, hue: hue == null ? this._L().hue : hue}); kick(); }
     ack() { this.punch = 1; this.ring(); }
     done() { this.ring(this._L().hue); this.setState("idle"); }
-    destroy() { orbs.delete(this); if (this.io) this.io.disconnect(); }
+    destroy() { orbs.delete(this); if (this.io) this.io.disconnect(); if (this.hdr) { this.hdr.destroy(); this.hdr = null; } }
     _size() {
       const r = this.cv.getBoundingClientRect(), dpr = Math.min(this.opt.maxDpr, window.devicePixelRatio || 1);
       const W = Math.max(1, Math.round(r.width * dpr)), H = Math.max(1, Math.round(r.height * dpr));
@@ -201,6 +204,14 @@
       this.level += (Math.min(1, target) - this.level) * Math.min(1, dt * 10);
       this._dots();
       this.draw(t, still ? this.level * 0.4 : this.level);
+      // the HDR light over a main globe (opt.hdr; web/hdr.js): a core brighter than white, brighter as it talks
+      if (this.opt.hdr && HDR && HDR.hdr && !this.hdr) this.hdr = HDR.glow(this.cv);
+      if (this.hdr) {
+        const S = Math.min(this.W, this.H), R = this.opt.radiusPx ? this.opt.radiusPx * this.dpr : S * 0.24 * this.opt.scale;
+        const op = this.open, ot = op ? (performance.now() - op.t0) / 1000 * (op.speed || 1) : 0;
+        const a = (op ? Math.min(1, Math.max(0, (ot - 0.4) / 1.2)) : 1) * (this.fade == null ? 1 : this.fade) * Math.min(1.2, this.opt.glow || 1);
+        this.hdr.draw({cx: this.W / 2, cy: this.H / 2, R, hue: this._L().hue, level: Math.min(1, this.level + this.burst * 0.5 + this.sw.speaking * 0.2), a});
+      }
     }
     // the glass styles' opening, "ignite": a pinpoint of light sparks in the middle, the glass sphere blooms out of it
     // on a spring (a touch past full size, then back) while it unwinds a quarter turn and the light inside spins up and
@@ -213,7 +224,7 @@
       if (p > 0) {
         const oc = this._oc || (this._oc = document.createElement("canvas"));
         if (oc.width !== W || oc.height !== H) { oc.width = W; oc.height = H; }
-        const og = oc.getContext("2d"); og.setTransform(1, 0, 0, 1, 0, 0); og.clearRect(0, 0, W, H);
+        const og = HDR ? HDR.ctx(oc) : oc.getContext("2d"); og.setTransform(1, 0, 0, 1, 0, 0); og.clearRect(0, 0, W, H);
         ThetaOrb8.draw(this, og, sty, t + 2.4 * e, Math.max(lv, 0.9 * (1 - p)));
         g.save(); g.globalAlpha = Math.min(1, p * 2.4); g.translate(cx, cy); g.rotate(-(1 - e) * 1.2); g.scale(sc, sc);
         g.drawImage(oc, -cx, -cy); g.restore();

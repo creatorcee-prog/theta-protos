@@ -677,3 +677,12 @@ details > summary { min-height: 44px; display: flex; align-items: center; }
 .q-now { flex: none; min-height: 36px; padding: 0 12px; border-radius: var(--r-pill); background: var(--fill-2); font-size: var(--fs-s); font-weight: 600; }
 .q-x { flex: none; width: 44px; height: 44px; display: grid; place-items: center; color: var(--muted); }
 .q-x svg { width: 16px; height: 16px; }
+
+/* HDR and wide color (web/hdr.js sets html.p3 on a Display P3 screen unless HDR is off in Settings > General):
+   the theme's colors stretched into P3, so the same hues are more vivid; photos and video keep their own HDR */
+html.p3 { --accent-2: color(display-p3 0.3569 0.4863 1); --danger: color(display-p3 1 0.4157 0.3608);
+  --good: color(display-p3 0.298 0.8157 0.4902); --warn: color(display-p3 1 0.8353 0.2902); --bad-text: color(display-p3 1 0.5412 0.502); }
+html.p3:not(.accent-set) { --accent: color(display-p3 0.3098 0.8275 1); }
+img, video { dynamic-range-limit: no-limit; }
+html.hdr-off img, html.hdr-off video { dynamic-range-limit: standard; }
+.hdr-glow { z-index: 1; }

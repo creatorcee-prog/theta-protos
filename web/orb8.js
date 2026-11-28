@@ -13,14 +13,17 @@
   const SIT = {success: 0, alert: 0, working: 0}; let sitT = 0;
   let OX = 0, OY = 0;
   const spec = (a, t, lv) => lv * (0.55 * Math.abs(Math.sin(a * 5 + t * 9)) + 0.45 * Math.abs(Math.sin(a * 11 - t * 5)));
-  const tint = (l, a, satK = 0.5) => `hsla(${cur.hue},${Math.round(cur.sat * satK)}%,${Math.min(98, l)}%,${a})`;
+  const HDR = window.ThetaHDR && window.ThetaHDR.p3 ? window.ThetaHDR : null;  // Display P3 colors (web/hdr.js)
+  const tint = (l, a, satK = 0.5) => hsla(cur.hue, Math.round(cur.sat * satK), Math.min(98, l), a);
   function lightAt(g, x, y, r, a, k = 0.09) { // a real light: hot white core, steep 1/(1+(d/k)^2) falloff, a faint tail to nothing
     const gr = g.createRadialGradient(x, y, 0, x, y, r);
     for (const d of [0, .03, .07, .12, .2, .3, .45, .65, .85, 1]) { const f = (1 / (1 + (d / k) ** 2)) * (1 - d) ** 2;
-      gr.addColorStop(d, f > 0.5 ? `hsla(${cur.hue},${Math.round(cur.sat * (1 - f) )}%,${Math.round(70 + 28 * f)}%,${a * f})` : tint(66, a * f, 1)); }
+      gr.addColorStop(d, f > 0.5 ? hsla(cur.hue, Math.round(cur.sat * (1 - f)), Math.round(70 + 28 * f), a * f) : tint(66, a * f, 1)); }
     g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
   }
-  const hsla = (h, s, l, a) => `hsla(${(h % 360 + 360) % 360},${Math.max(0, Math.min(100, s))}%,${Math.max(0, Math.min(98, l))}%,${Math.max(0, Math.min(1, a))})`;
+  function hsla(h, s, l, a) {
+    return HDR ? HDR.hsla(h, s, l, a) : `hsla(${(h % 360 + 360) % 360},${Math.max(0, Math.min(100, s))}%,${Math.max(0, Math.min(98, l))}%,${Math.max(0, Math.min(1, a))})`;
+  }
   // ---- Generation 8: Glass, rebuilt on Generation 7's engine. Light living inside a dark glass sphere (after the
   // voice-assistant orbs the user sent), in real 3D: the same drifting camera, depth sorting and fog, every moving
   // part on a spring, the state weights (W) blending one state's shape into the next, the mood color plus companions
@@ -117,7 +120,7 @@
   const sprites8 = {};
   function sprite8(hue) {
     const key = Math.round(((hue % 360) + 360) % 360 / 6) * 6; if (sprites8[key]) return sprites8[key];
-    const cv = document.createElement("canvas"); cv.width = cv.height = 64; const x = cv.getContext("2d"), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    const cv = document.createElement("canvas"); cv.width = cv.height = 64; const x = HDR ? HDR.ctx(cv) : cv.getContext("2d"), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
     gr.addColorStop(0, hsla(key, 90, 70, 1)); gr.addColorStop(0.35, hsla(key, 90, 58, 0.45)); gr.addColorStop(1, hsla(key, 90, 50, 0));
     x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return (sprites8[key] = cv);
   }
@@ -141,7 +144,7 @@
     if (!bloomCv) { bloomCv = document.createElement("canvas"); bloomCv.width = bloomCv.height = 60; }
     // the frame is shrunk into the bloom only every third frame (copying the whole canvas each frame was most of the
     // glass styles' cost); a soft blur over slow light looks the same, and it's laid back every frame
-    const b = bloomCv.getContext("2d"), cw = g.canvas.width, ch = g.canvas.height;
+    const b = HDR ? HDR.ctx(bloomCv) : bloomCv.getContext("2d"), cw = g.canvas.width, ch = g.canvas.height;
     bloomN = (bloomN + 1) % 3;
     if (bloomN === 0 || bloomFor !== g.canvas) { b.globalCompositeOperation = "copy"; b.drawImage(g.canvas, 0, 0, 60, 60); bloomFor = g.canvas; }
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "lighter"; g.globalAlpha *= a; g.imageSmoothingQuality = "high";

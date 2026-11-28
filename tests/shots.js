@@ -519,6 +519,45 @@ async function waitUp(url) {
       check(ea.length === 0, "agents: no page errors" + (ea.length ? ": " + ea.join(" | ") : ""));
       await actx.close();
     }
+    { // HDR (web/hdr.js): on a P3 screen the colors are in P3; the glow layer's light goes past SDR white, more as it
+      // talks, and fades to nothing (read from a GPU texture: headless Chromium can't read a WebGPU canvas back)
+      const hb = await chromium.launch({args: ["--enable-unsafe-webgpu", "--enable-features=Vulkan", "--use-angle=swiftshader", "--use-vulkan=swiftshader", "--disable-vulkan-surface"]});
+      const hctx = await hb.newContext({viewport: {width: 390, height: 844}}), ph = await hctx.newPage();
+      const cdp = await hctx.newCDPSession(ph);
+      await cdp.send("Emulation.setEmulatedMedia", {features: [{name: "color-gamut", value: "p3"}]});
+      await ph.goto(base + "/?demo=1"); await ph.waitForSelector("#home:not([hidden])", {timeout: 8000});
+      const c = await ph.evaluate(() => ({p3: document.documentElement.classList.contains("p3"), accent: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(),
+        sw: !!document.getElementById("set-hdr")}));
+      check(c.p3 && /^color\(display-p3 /.test(c.accent) && c.sw, "on a P3 screen the theme's colors are in Display P3, and Settings has an HDR switch: " + JSON.stringify(c));
+      const peak = await ph.evaluate(async () => {
+        if (!navigator.gpu) return null;
+        const ad = await navigator.gpu.requestAdapter(); if (!ad) return null;
+        const dev = await ad.requestDevice(), N = 64, lin = v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+        const mod = dev.createShaderModule({code: ThetaHDR._shader});
+        const pipe = dev.createRenderPipeline({layout: "auto", vertex: {module: mod, entryPoint: "vs"}, fragment: {module: mod, entryPoint: "fs", targets: [{format: "rgba16float"}]}});
+        const f16 = x => { const e = (x >> 10) & 31, m = x & 1023; return e === 0 ? m / 1024 * 2 ** -14 : (1 + m / 1024) * 2 ** (e - 15); };
+        const one = async level => {
+          const tex = dev.createTexture({size: [N, N], format: "rgba16float", usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC});
+          const buf = dev.createBuffer({size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
+          const c1 = ThetaHDR.hslRgb(195, 90, 72).map(lin), c2 = ThetaHDR.hslRgb(215, 95, 58).map(lin);
+          dev.queue.writeBuffer(buf, 0, new Float32Array([N, N, 32, 32, 16, level, 1, 0, c1[0], c1[1], c1[2], 1, c2[0], c2[1], c2[2], 1]));
+          const bind = dev.createBindGroup({layout: pipe.getBindGroupLayout(0), entries: [{binding: 0, resource: {buffer: buf}}]});
+          const out = dev.createBuffer({size: N * N * 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ}), enc = dev.createCommandEncoder();
+          const pass = enc.beginRenderPass({colorAttachments: [{view: tex.createView(), loadOp: "clear", clearValue: {r: 0, g: 0, b: 0, a: 0}, storeOp: "store"}]});
+          pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.draw(3); pass.end();
+          enc.copyTextureToBuffer({texture: tex}, {buffer: out, bytesPerRow: N * 8}, [N, N]); dev.queue.submit([enc.finish()]);
+          await out.mapAsync(GPUMapMode.READ); const h = new Uint16Array(out.getMappedRange());
+          const px = (x, y) => Math.max(...Array.from(h.slice((y * N + x) * 4, (y * N + x) * 4 + 3)).map(f16));
+          return {center: px(32, 32), corner: px(1, 1)};
+        };
+        return {idle: await one(0), speaking: await one(1)};
+      }).catch(e => ({err: String(e)}));
+      if (peak && !peak.err) {
+        check(peak.idle.center > 1.05 && peak.idle.center < 1.7 && peak.speaking.center > peak.idle.center && peak.speaking.center < 2.8 && peak.idle.corner === 0,
+              "the HDR glow is brighter than SDR white (more while speaking, capped under about 2.5x) and fades to nothing: " + JSON.stringify(peak));
+      } else console.log("skip HDR glow check (no WebGPU here): " + JSON.stringify(peak));
+      await hb.close();
+    }
   } catch (e) {
     problems.push(String(e && e.stack || e));
     console.error(e);
