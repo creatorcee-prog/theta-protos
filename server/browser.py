@@ -37,6 +37,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -262,6 +263,10 @@ def _persistent_context(pw, **kw):
         _profile_dir(), channel="chrome", headless=False, no_viewport=True, accept_downloads=False,
         env=env,
         args=["--window-position=0,0", "--window-size=1366,900", "--no-sandbox", "--disable-dev-shm-usage",
+              # the cache stays off the data volume (the profile lives there, and the database shares that disk):
+              # in the container's own temporary disk, capped at 200 MB
+              "--disk-cache-dir=" + os.path.join(tempfile.gettempdir(), "theta-chrome-cache"),
+              "--disk-cache-size=209715200", "--media-cache-size=52428800",
               "--disable-gpu", "--disable-extensions", "--no-first-run",
               # Patchright leaves the back-forward cache on: a back navigation then restores the page without
               # a load event, and go_back (which waits for load) times out. Playwright disables it by default.
@@ -287,6 +292,17 @@ def _driver():
         raise ToolError("Patchright isn't installed in the Python that runs this server, so Theta's browser can't "
                         "start. " + HOW) from None
     return sync_playwright().start()
+
+
+def _route_check(url):
+    """Why a request must not go out (check_url's reason, or "scheme"), or None when it may."""
+    if url.startswith(("http:", "https:")):
+        return check_url(url)
+    if url.startswith(("ws:", "wss:")):  # a websocket upgrade: the same host check, as http(s)
+        return check_url(("https:" if url.startswith("wss:") else "http:") + url.split(":", 1)[1])
+    if url.startswith(("data:", "blob:", "about:", "chrome:", "chrome-extension:")):
+        return None  # the page's own data, or Chrome itself: not network, so nothing to check
+    return "scheme"
 
 
 def _browser_proxy():
@@ -447,6 +463,15 @@ class _Engine:
                 _LAUNCH_INFO.clear()  # no browser: live.py must not offer OS clicks for a dead display
             _stop_xvfb()  # also when a launch failed before the driver existed: nothing is using the display
 
+    def owner(self, page):
+        """The session a page belongs to (its working tab, or a tab or popup one of its pages opened), or None."""
+        if page is None:
+            return None
+        for s in self.sessions.values():
+            if page is s.page or any(page is p for p in getattr(s, "owned", ())):
+                return s
+        return None
+
     def close(self, key):
         s = self.sessions.get(key)
         if s:
@@ -455,7 +480,9 @@ class _Engine:
         if s:
             try:
                 if s.context is self.browser:  # the persistent profile is shared: close this tab, not Chrome
-                    s.page.close()
+                    for p in {id(x): x for x in [s.page] + list(getattr(s, "owned", []))}.values():
+                        if not p.is_closed():
+                            p.close()
                 else:
                     s.context.close()
             except Exception:  # noqa: BLE001
@@ -491,7 +518,39 @@ class _Engine:
             else:
                 ctx, wire = _new_context(self.browser), True
             s = _Session(ctx, None)
-            if wire:
+            shared = _is_persistent(self.browser) and ctx is self.browser
+            if wire and shared:
+                # One profile, every conversation: the guard and the new-tab watcher are registered once on the
+                # shared context, so they must find which conversation a page belongs to (each session owns its
+                # pages: its own tab and the popups those opened). Registered with the first session's closure,
+                # every other agent's tabs and popups were handed to that first conversation.
+                def guard_shared(route, *_ignored, _eng=self):
+                    why = _route_check(route.request.url)
+                    if why:
+                        try:
+                            owner = _eng.owner(route.request.frame.page)
+                        except Exception:  # noqa: BLE001  a worker's request has no frame
+                            owner = None
+                        if owner is not None:
+                            owner.blocked.append(route.request.url[:120])
+                        route.abort("blockedbyclient")
+                    else:
+                        route.continue_()  # unchanged, as below
+
+                def on_page(p, _eng=self):
+                    try:
+                        opener = p.opener()
+                    except Exception:  # noqa: BLE001
+                        opener = None
+                    owner = _eng.owner(opener) if opener is not None else None
+                    if owner is not None:  # a tab or popup a conversation's page opened: that conversation's
+                        _watch(owner, p)
+                        owner.new_pages.append(p)
+                        owner.owned.append(p)
+                    # no opener: a session's own new tab (ctx.new_page below), claimed by that session
+                ctx.route("**/*", guard_shared)
+                ctx.on("page", on_page)
+            elif wire:
                 def guard(route, *_ignored, _s=s):  # Playwright passes (route, request): keep _s keyword-only
                     url = route.request.url
                     if url.startswith(("http:", "https:")):
@@ -514,6 +573,9 @@ class _Engine:
                 ctx.route("**/*", guard)
                 ctx.on("page", lambda p, _s=s: (_watch(_s, p), _s.new_pages.append(p)))
             s.page = ctx.new_page()
+            s.owned = [s.page]
+            if shared:
+                _watch(s, s.page)
             self.sessions[key] = s
         if s is not None:
             s.used = time.time()
@@ -599,9 +661,12 @@ def _adopt_popup(s):
             except Exception:  # noqa: BLE001
                 pass
         if page is None or page.is_closed():
-            alive = [p for p in s.context.pages if not p.is_closed()]
+            mine = getattr(s, "owned", None) or s.context.pages  # never another conversation's tab
+            alive = [p for p in mine if not p.is_closed()]
             page = alive[-1] if alive else s.context.new_page()
         if page is not s.page:
+            if hasattr(s, "owned") and not any(page is x for x in s.owned):
+                s.owned.append(page)  # a fresh tab made here belongs to this conversation
             s.page, s.cdp = page, None
             try:
                 page.bring_to_front()
