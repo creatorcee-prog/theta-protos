@@ -522,6 +522,23 @@ async function waitUp(url) {
     check(e3.length === 0, "desktop page has no errors" + (e3.length ? ": " + e3.join(" | ") : ""));
     await dctx.close();
 
+    { // a question card (type "ask"): pick per question, several where allowed, then Send; the answer is the next message
+      const actx = await browser.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 2});
+      const pq = await actx.newPage(); const eq = []; pq.on("pageerror", e => eq.push(String(e)));
+      await pq.goto(base + "/?demo=1&cards=1"); await pq.waitForSelector("#home:not([hidden])", {timeout: 8000}); await pq.click("#home-bot");
+      await pq.waitForSelector("#thread .cards-ask", {timeout: 8000}).catch(() => {});
+      await pq.evaluate(() => document.querySelector("#thread .cards-ask").scrollIntoView({block: "center"})); await sleep(300);
+      const opts = await pq.$$("#thread .cards-ask .cards-opt");
+      await opts[0].click(); await opts[2].click(); await opts[3].click(); await sleep(200);
+      { const f = path.join(OUT, "18-ask-card.png"); await (await pq.$("#thread .cards-ask")).screenshot({path: f}); console.log("shot " + f); }
+      await pq.$eval("#thread .cards-ask .cards-ask-send", b => b.click()); await sleep(1200);
+      const r = await pq.evaluate(() => ({sent: [...document.querySelectorAll("#thread .msg.u")].map(e => e.textContent).pop() || "",
+        used: document.querySelector("#thread .cards-ask").classList.contains("used")}));
+      check(/Day: Friday/.test(r.sent) && /Extras: Remind me the night before, Block travel time/.test(r.sent) && r.used,
+            "a question card sends each answer (several where allowed) and closes: " + JSON.stringify(r));
+      check(eq.length === 0, "question card: no page errors" + (eq.length ? ": " + eq.join(" | ") : ""));
+      await actx.close();
+    }
     { // agents: make one from a ready-made start on Home, chat with it, and Theta's chat stays its own
       const actx = await browser.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 2});
       const pa = await actx.newPage(); const ea = []; pa.on("pageerror", e => ea.push(String(e)));

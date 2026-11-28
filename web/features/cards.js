@@ -64,6 +64,22 @@
 .cards-chg.flat { background: var(--fill); color: var(--muted); }
 .cards-spark { width: 100%; height: 56px; display: block; }
 
+/* ask: questions with options (like Claude's) */
+.cards-ask { gap: 14px; }
+.cards-ask-q { display: grid; gap: 8px; }
+.cards-ask-h { justify-self: start; font-size: var(--fs-2xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent);
+  padding: 3px 8px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.cards-ask-mark { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--fill-2); flex: none; }
+.cards-opt .cards-ask-mark { flex: none; }  /* .cards-opt span stretches spans; not this one */
+.cards-ask .cards-opts { margin-bottom: 0; }
+.cards-opt[role="checkbox"] .cards-ask-mark { border-radius: 6px; }
+.cards-opt.picked .cards-ask-mark { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 45%, transparent 50%); }
+.cards-opt[role="checkbox"].picked .cards-ask-mark { background: var(--accent); }
+.cards-ask-other { width: 100%; min-height: 44px; border-radius: var(--r-m); border: 1px solid var(--fill-2); background: var(--sunk); padding: 0 12px; color: var(--text); font-size: var(--fs-sm); }
+.cards-ask-send { justify-self: end; min-height: 44px; padding: 0 22px; border-radius: var(--r-pill); background: var(--text); color: var(--bg); font-weight: 600; }
+.cards-ask-send:disabled { opacity: .35; }
+.cards-ask-send-row { display: flex; justify-content: flex-end; }
+.cards-ask.used .cards-opt:not(.picked) { opacity: .45; }
 /* link and file: a compact row under the message (they were full-width previews) */
 .card:has(> .cards-mini), .card.cards-mini { width: auto; max-width: min(100%, 280px); border-radius: var(--r-m); background: var(--fill); }
 .cards-mini { flex-direction: row; align-items: center; gap: 10px; padding: 7px 12px 7px 7px; }
@@ -500,6 +516,64 @@
     return wrap("cards-choice", [el("div", "cards-title", c.question), list]);
   };
 
+  // ask: questions with options, like Claude's (server/cards.py _ask). One question with one pick sends on the tap;
+  // otherwise pick for each, then Send. "Other" takes their own words. Answered once (this device remembers, and a
+  // later message from them closes it).
+  R.ask = (c, m) => {
+    const qs = c.questions || [], key = "cards:ask:" + (m && m.id), saved = T.store(key);
+    const later = m && m.id != null && [...T.state.msgs.values()].some(x => x.role === "user" && x.id > m.id);
+    const done = !!saved || later;
+    const picks = qs.map(() => new Set()), other = qs.map(() => "");
+    const box = wrap("cards-ask" + (done ? " used" : ""));
+    const send = el("button", "cards-ask-send", "Send"); send.type = "button"; send.disabled = true;
+    const answer = i => [...picks[i]].concat(other[i].trim() ? [other[i].trim()] : []);
+    const ready = () => qs.every((_, i) => answer(i).length);
+    const submit = () => {
+      if (box.classList.contains("used") || T.state.streaming || !ready()) return;
+      const text = qs.length === 1 ? answer(0).join(", ") : qs.map((q, i) => `${q.header || q.question}: ${answer(i).join(", ")}`).join("\n");
+      box.classList.add("used"); T.store(key, text); send.textContent = "Sent";
+      sendText(text, text);
+    };
+    qs.forEach((q, i) => {
+      const sec = el("div", "cards-ask-q");
+      if (q.header) sec.append(el("span", "cards-ask-h", q.header));
+      sec.append(el("div", "cards-title", q.question));
+      const list = el("div", "cards-opts"); list.setAttribute("role", q.multi ? "group" : "radiogroup"); list.setAttribute("aria-label", q.question);
+      const btns = [];
+      for (const o of q.options || []) {
+        const b = el("button", "cards-opt"); b.type = "button"; b.setAttribute("role", q.multi ? "checkbox" : "radio"); b.setAttribute("aria-checked", "false");
+        const tx = el("span", null, o.label); if (o.description) tx.append(el("small", null, o.description));
+        b.append(tx, el("span", "cards-ask-mark")); btns.push(b);
+        if (done && saved && saved.split(/[\n,]\s*|:\s*/).includes(o.label)) b.classList.add("picked");
+        b.addEventListener("click", () => {
+          if (box.classList.contains("used") || T.state.streaming) return;
+          if (q.multi) { picks[i].has(o.label) ? picks[i].delete(o.label) : picks[i].add(o.label); }
+          else { picks[i].clear(); picks[i].add(o.label); other[i] = ""; oin.value = ""; }
+          btns.forEach(x => { const on = picks[i].has(x.firstChild.firstChild.textContent); x.classList.toggle("picked", on); x.setAttribute("aria-checked", String(on)); });
+          send.disabled = !ready();
+          if (qs.length === 1 && !q.multi) submit();  // one question, one pick: the tap is the answer
+        });
+        list.append(b);
+      }
+      const oin = el("input", "cards-ask-other"); oin.type = "text"; oin.placeholder = "Other: type your own"; oin.maxLength = 300;
+      oin.setAttribute("aria-label", "Your own answer to: " + q.question); oin.disabled = done;
+      oin.addEventListener("input", () => {
+        other[i] = oin.value;
+        if (!q.multi && oin.value.trim()) { picks[i].clear(); btns.forEach(x => { x.classList.remove("picked"); x.setAttribute("aria-checked", "false"); }); }
+        send.disabled = !ready();
+      });
+      oin.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); submit(); } });
+      sec.append(list, oin); box.append(sec);
+    });
+    if (!(qs.length === 1 && !(qs[0] || {}).multi)) box.append(send);
+    else { const hint = el("div", "cards-ask-send-row"); const s2 = el("button", "cards-ask-send", "Send"); s2.type = "button"; s2.disabled = true;
+      // one question: tapping an option sends; Send is for a typed answer
+      const oin = box.querySelector(".cards-ask-other"); oin.addEventListener("input", () => { s2.disabled = !oin.value.trim(); }); s2.addEventListener("click", submit); hint.append(s2); box.append(hint); }
+    if (done) { box.querySelectorAll("button, input").forEach(x => { x.disabled = true; }); const n = box.querySelector(".cards-ask-send"); if (n) n.textContent = "Answered"; }
+    send.addEventListener("click", submit);
+    return box;
+  };
+
   R.quote = c => {
     const src = el("div", "cards-qsrc");
     if (c.source) { const h = href(c.url); if (h) src.append("— ", link(c.url, null, [document.createTextNode(c.source)])); else src.textContent = "— " + c.source; }
@@ -621,6 +695,9 @@
     ["Side by side:", {type: "table", title: "Mirrorless cameras", columns: ["Model", "Price", "Weight", "Battery"], rows: [["Fujifilm X-T5", "$1,699", "557 g", "580 shots"], ["Sony A7C II", "$2,198", "514 g", "540 shots"], ["Canon R8", "$1,499", "461 g", "290 shots"]], caption: "Prices from the makers' stores today."}],
     ["Here's where the move stands.", {type: "steps", title: "Moving the router", steps: [{text: "Found a new spot", state: "done"}, {text: "Ordered a 10 m cable", state: "done", detail: "Arrives Friday"}, {text: "Set up the mesh point", state: "active"}, {text: "Test speeds upstairs", state: "pending"}]}],
     ["Which works better?", {type: "choice", question: "When should I remind you about the dentist?", options: [{label: "Tonight at 8", value: "Remind me tonight at 8 about the dentist"}, {label: "Tomorrow at 9", value: "Remind me tomorrow at 9 about the dentist"}, {label: "An hour before", value: "Remind me an hour before the dentist"}]}],
+    ["A couple of things before I book it.", {type: "ask", questions: [
+      {question: "Which day works for the dentist?", header: "Day", options: [{label: "Friday 10:30 (recommended)", description: "Clear calendar, no roadwork on Colfax"}, {label: "Monday 8:00", description: "Earliest slot, before work"}]},
+      {question: "Anything to do around it?", header: "Extras", multi: true, options: [{label: "Remind me the night before", description: "A text at 8 PM"}, {label: "Block travel time", description: "20 min each way on your calendar"}, {label: "Text Sam I'm out", description: "Approval first"}]}]}],
     ["The line you were thinking of:", {type: "quote", text: "The best way to get started is to quit talking and begin doing.", source: "Walt Disney"}],
     ["Here are the ones you sent.", {type: "gallery", title: "From your trip", images: [{src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAIAAAADnC86AAAA30lEQVR42sXCASoDAABA0X8cpZRSSimllFJqpZRSSilFRDRZExERERFRSimlVtpmjDHGGGOMMZRyEcf4r0dF/7eSysEvJVXDZSXVo59KasY+lNSGSkrqJt6V1E+9KWmYKSppnHtV0rTwoqR5qaCkZeVZSevak5LARl5J29ajkvadByUduzklnXv3Srr275R0H2SV9BzeKumN3CjpO8ooGYhdKxlKXCkZSaaVBFOXSsbTF0rCmZSSyey5kuncmZLZfFLJfOFUyWLxRMlyKaFktXysZP0nrmTzN6Zk+y+q/AcioGqGtB7RAQAAAABJRU5ErkJggg==", alt: "Sky"}, {src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAIAAAADnC86AAAA0UlEQVR42sXCaS8CAACA4ffXuc/IfV858p0kSZKkklSSmJmZmZmZmZlZM/Oz/Iz32cPfRouS381WJT+RNiXNrXYl39EOJV/bnUo+Y11KPna6lbzHe5S87fYqeU30KXnZ61fynAwoedofUPKYGlTycBBUcp8eUnJ3OKzkNjOi5OZoVMl1dkxJ43hcST03oaSWn1RSLUwpKZ9MKykVZ5QUT2eVFEpzSnJn80qy5QUlmcqiknR1SUnqPKQkWVtWkrhYURKvryqJXa4piTbCSiJX68p/Fk+GCNHE+L0AAAAASUVORK5CYII=", alt: "Trail"}, {src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAIAAAADnC86AAAA2klEQVR42sXCi0YDAABA0fsRPde7td7PtVWrP0mSJEmSJEmSmZmZmZmZmZmZmSRJkiRJkiR9Up9xj0PbelxJ+0ZCScdmUknnVkpJ13ZaSfdORklgN6ukZy+npHc/r6TvoKCk/7CoZOCopGTwuKxk6KSiZPi0qiR4VlMycl5XErpoKBm9bCoZu2opGY9fK5lI3CiZTN4qmUrdKZlO3yuZyTwomc0+KpnLPSmZzz8rWSi8KAkXX5Uslt6URMrvSqKVDyVL1U8ly7UvJSv1byWxxo+S1eavkrXWn/IfCpM92e76JOsAAAAASUVORK5CYII=", alt: "Lake"}]}],
     ["The lease is in your Drive.", {type: "file", name: "Lease agreement 2026.pdf", size: 482133, kind: "PDF", url: "https://drive.google.com/", note: "Edited yesterday"}],

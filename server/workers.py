@@ -171,13 +171,15 @@ def _run(job, route):
         return False
 
     out, state = "", "done"
+    wctx = {"bot": bot, "worker": jid, "address": job["address"]}  # tools add cards here (an ask card: a question for you)
     try:
         msgs = persona.build([], _NOTE.format(addr=job["address"], origin=origin, goal=job["goal"]), bot=bot,
                              context=tools.context_block(bot, time.time()))
         def keep(m, i):  # the worker's own chat, step by step, for Settings > Workers
             _log_chat(jid, m)
+        wctx.update(stopped=stopped, checkpoint=keep)
         out = agent.run(route, msgs, lambda ev, data: None, info=info,
-                        ctx={"bot": bot, "worker": jid, "address": job["address"], "stopped": stopped, "checkpoint": keep},
+                        ctx=wctx,
                         max_steps=MAX_STEPS) or ""
     except models.ModelError as e:
         state, out = "failed", ""
@@ -201,11 +203,14 @@ def _run(job, route):
     meta = {"proactive": True, "source": "worker", "job": jid, "worker": job["address"], "job_title": job["title"],
             "model": info.get("model") or route.model, "provider": "deepseek", "tier": "worker",
             "steps": info.get("steps") or 0}
+    made = [c for c in (wctx.get("cards") or []) if isinstance(c, dict) and c.get("type")][:4]
+    if made:  # cards it made (a question for you, a table...) go with its message
+        meta["cards"] = made
     approvals = info.get("approvals") or []
     if approvals:
         from .app import approval_cards
         meta["approvals"] = [a["id"] for a in approvals]
-        meta["cards"] = approval_cards(approvals)
+        meta["cards"] = approval_cards(approvals) + (meta.get("cards") or [])
     if info.get("sources"):
         meta["sources"] = info["sources"]
     u = info.get("usage") or {}

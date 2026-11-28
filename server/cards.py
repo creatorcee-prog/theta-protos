@@ -307,6 +307,24 @@ def _choice(d):
     return {"question": _req(d, "question", 200), "options": opts}
 
 
+def _ask(d):
+    """Questions with options, like Claude's: 1-4 questions, each 2-4 options with a short description, one or
+    several picks (multi), a short header; the user can always type their own answer instead."""
+    qs = []
+    for i, q in enumerate(_list(d, "questions", lo=1, hi=4)):
+        if not isinstance(q, dict):
+            raise _err(f"questions[{i}] must be {{\"question\": \"...\", \"options\": [...]}}")
+        opts = []
+        for j, o in enumerate(_list(q, "options", lo=2, hi=4)):
+            if isinstance(o, str):
+                o = {"label": o}
+            if not isinstance(o, dict):
+                raise _err(f"questions[{i}].options[{j}] must be {{\"label\": \"...\", \"description\": \"...\"}}")
+            opts.append({"label": _req(o, "label", 60), "description": _s(o.get("description") or o.get("detail"), 140)})
+        qs.append({"question": _req(q, "question", 200), "header": _s(q.get("header"), 14), "multi": bool(q.get("multi")), "options": opts})
+    return {"questions": qs}
+
+
 def _quote(d):
     return {"text": _p(d.get("text"), 800) or _req(d, "text"), "source": _s(d.get("source"), 120),
             "url": https_url(d.get("url"))}
@@ -385,6 +403,12 @@ TYPES = {
     "choice": {"check": _choice, "doc": (
         "choice: a question with 2-6 options the user taps; the tap sends that option's value (or label) to "
         "you as their message. Fields: question (required), options (required, {label, value, detail}).")},
+    "ask": {"check": _ask, "doc": (
+        "ask: questions for the user with options to tap, when you need their decision and the choices are clear "
+        "(which one, when, how much). Fields: questions (required, 1-4 of {question, header (a 1-2 word label), "
+        "options (2-4 of {label, description: what picking it means}), multi (true when several can apply)}). "
+        "Put the option you'd recommend first and add \" (recommended)\" to its label. They can always type their own "
+        "answer instead. Their answer comes back as their next message: ask, then stop and wait.")},
     "quote": {"check": _quote, "doc": "quote: a passage worth setting apart. Fields: text (required), source, url (https)."},
     "gallery": {"check": _gallery, "doc": (
         "gallery: pictures Theta made or the user sent. Fields: images (required, up to 12 of {src: "

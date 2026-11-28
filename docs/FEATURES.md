@@ -337,3 +337,9 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   (not acks or silent reads) stored while the app hasn't checked in for 45 s and no reply is streaming to it is
   pushed a few seconds later under that agent's name, unless its module already pushed it. Non-urgent ones during
   quiet hours are held (setting "push_held"; `notify` used to drop them) and go out as one when quiet hours end.
+- Question cards (`show_card` type "ask", `server/cards.py` _ask, `R.ask` in web/features/cards.js), like Claude's:
+  1-4 questions, each with a short header, 2-4 options with a line on what picking it means, one pick or several
+  (multi), and an "Other" box for their own words. One single-pick question sends on the tap; otherwise Send. The
+  answer is their next message; the card closes and shows what was picked. persona.STYLE: ask this way when the
+  choice is theirs and the options are clear, recommended option first, never for what Theta can find out or do.
+  Workers attach the cards they make to their result, so a background job can ask too.
