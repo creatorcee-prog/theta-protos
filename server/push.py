@@ -193,12 +193,123 @@ def quiet_now(now=None):
 
 
 # ---------------------------------------------------------------- sending
+# ---------------------------------------------------------------- every message, pushed when the app isn't open
+# Anything an agent says while the app is closed reaches the phone: a reply that finished after you left, a text
+# Theta sent first, a worker's result, one agent writing to another, an escalation. Modules that push their own
+# messages still do; a message pushed once is never pushed again. Non-urgent ones wait out quiet hours and go out
+# as one notification when they end (flush_held, from the tick). "Open" means the app checked in within
+# OPEN_SECONDS (its inbox poll, every 20 s while visible) or a reply is streaming to it right now.
+import threading  # noqa: E402
+from collections import OrderedDict  # noqa: E402
+
+OPEN_SECONDS = 45
+DELAY = 4.0          # a moment, so a module that pushes its own message does it first
+_seen = {"t": 0.0}
+_pushed = OrderedDict()
+_lock = threading.Lock()
+_held_lock = threading.Lock()   # two messages arriving together each read and wrote the held list: one was lost
+
+
+def _hold(mid):
+    with _held_lock:
+        held = _db().get_setting("push_held") or []
+        if mid not in held:
+            _db().set_setting("push_held", (held + [mid])[-100:])
+
+
+def seen_app(now=None):
+    _seen["t"] = time.time() if now is None else now
+
+
+def app_open(now=None):
+    return ((time.time() if now is None else now) - _seen["t"]) < OPEN_SECONDS
+
+
+def _mark(url):
+    m = re.search(r"[?&]m=(\d+)", url or "")
+    if m:
+        with _lock:
+            _pushed[int(m.group(1))] = True
+            while len(_pushed) > 1000:
+                _pushed.popitem(last=False)
+
+
+def was_pushed(mid):
+    with _lock:
+        return int(mid) in _pushed
+
+
+def _background():
+    """Like the tick loop: on in the server, off in tests (PROTOS_TICK=0) unless PROTOS_PUSH_ALL=1."""
+    return os.environ.get("PROTOS_PUSH_ALL") == "1" or os.environ.get("PROTOS_TICK", "1") != "0"
+
+
+def on_message(msg):
+    meta = msg.get("meta") or {}
+    if msg.get("role") != "assistant" or meta.get("ack") or meta.get("silent") or not (msg.get("text") or "").strip():
+        return
+    if not _background():
+        return
+    t = threading.Timer(DELAY, _later, args=(msg,))
+    t.daemon = True
+    t.start()
+
+
+def _sender(bot):
+    try:
+        from . import agents
+        return (agents.get(bot) or {}).get("name") or "Theta"
+    except Exception:  # noqa: BLE001
+        return "Theta"
+
+
+def push_message(msg, now=None):
+    """Push one stored message now, unless it was pushed already or the app is open. Returns devices reached."""
+    meta = msg.get("meta") or {}
+    if was_pushed(msg["id"]) or app_open(now):
+        return 0
+    urgent = meta.get("level") == 4
+    if not urgent and quiet_now(now):
+        _hold(msg["id"])
+        _mark(f"/?m={msg['id']}")
+        return 0
+    text = re.sub(r"[*_`#>]", "", msg.get("text") or "")
+    return notify(_sender(msg.get("bot") or "theta"), text[:240], f"/?m={msg['id']}", urgent=urgent, now=now)
+
+
+def _later(msg):
+    try:
+        push_message(msg)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def flush_held(now=None):
+    """When quiet hours end: what came in during them, as one notification."""
+    with _held_lock:
+        held = _db().get_setting("push_held") or []
+        if not held or quiet_now(now):
+            return 0
+        _db().set_setting("push_held", [])
+    first = _db().get_message(held[0]) or {}
+    if len(held) == 1:
+        body = re.sub(r"[*_`#>]", "", first.get("text") or "")[:240]
+        title = _sender(first.get("bot") or "theta")
+    else:
+        title, body = "Theta", f"{len(held)} messages came in during quiet hours."
+    return notify(title, body, f"/?m={held[0]}", urgent=False, now=now)
+
+
 def notify(title, body, url="/", urgent=False, now=None):
     """Push to every subscribed device; returns how many got it. Non-urgent pushes wait out quiet hours (0).
     Quietly does nothing (0) until keys, the library and a subscription exist; the reason is in settings
     "push_error". Dead subscriptions (404/410) are dropped."""
+    _mark(url)  # pushed (or held) once: the catch-all above won't send it again
     if not urgent and quiet_now(now):
         _db().set_setting("push_error", "quiet hours: held (not urgent)")
+        m = re.search(r"[?&]m=(\d+)", url or "")
+        if m:  # held, not dropped: it goes out when quiet hours end (flush_held)
+            _hold(int(m.group(1)))
         return 0
     why = problem()
     if why:

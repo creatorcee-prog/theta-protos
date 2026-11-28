@@ -474,6 +474,7 @@ def _push(msg, name, now):
     except Exception:  # noqa: BLE001
         return 0
     if push.quiet_now(now):  # held: stored now, one push when quiet hours end (tick flushes it)
+        push._mark(f"/?m={msg['id']}")  # this list holds it, so push.py's catch-all doesn't hold it again
         held = db.get_setting("routine_held") or []
         db.set_setting("routine_held", (held + [msg["id"]])[-50:])
         return 0

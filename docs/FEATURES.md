@@ -333,3 +333,7 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   fallback never becomes the sticky model. Anthropic stays as the fallback when DeepSeek fails, and for images when
   Gemini isn't set up. Every model call is counted (`models.ledger`, setting "model_ledger", 14 days) by model and
   the part of Theta that made it; Settings > Usage shows that, and what sent replies to each model.
+- Every message pushed when the app isn't open (`push.on_message`, hooked to `db.on_message`): any agent's message
+  (not acks or silent reads) stored while the app hasn't checked in for 45 s and no reply is streaming to it is
+  pushed a few seconds later under that agent's name, unless its module already pushed it. Non-urgent ones during
+  quiet hours are held (setting "push_held"; `notify` used to drop them) and go out as one when quiet hours end.

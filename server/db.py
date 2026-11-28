@@ -227,7 +227,16 @@ def add_message(bot, role, text, meta=None):
     m = json.dumps(meta or {}, ensure_ascii=False)
     cur = _conn().execute("INSERT INTO messages (bot, role, text, t, meta) VALUES (?, ?, ?, ?, ?)",
                           (bot, role, text or "", t, m))
-    return {"id": cur.lastrowid, "bot": bot, "role": role, "text": text or "", "t": t, "meta": dict(meta or {})}
+    msg = {"id": cur.lastrowid, "bot": bot, "role": role, "text": text or "", "t": t, "meta": dict(meta or {})}
+    for fn in list(on_message):  # e.g. push.on_message: anything an agent says while the app is closed is pushed
+        try:
+            fn(dict(msg))
+        except Exception:  # noqa: BLE001
+            pass
+    return msg
+
+
+on_message = []   # callables(msg) run after every message is stored
 
 
 def messages(bot, before=None, limit=50):

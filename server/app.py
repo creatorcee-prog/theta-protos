@@ -976,8 +976,21 @@ def _ext_job(kind):
         return None
 
 
+def _push_mod_seen():
+    try:
+        from . import push
+        push.seen_app()
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def run_features(now=None):
     """Each feature's tick (routines, mail watch, calendar sync...). Returns the messages they sent."""
+    try:
+        from . import push
+        push.flush_held(now)  # what came in during quiet hours, as one notification once they end
+    except Exception:  # noqa: BLE001
+        pass
     try:
         from . import ext
         return ext.tick(now or time.time())
@@ -1162,13 +1175,16 @@ def _run_chat_once(req, start, bot, text, images, client_id, edit=None, show=Non
     threading.Thread(target=work, name="chat", daemon=True).start()
 
     def gen():
+        _push_mod_seen()
         yield b": stream open\n\n"
         while True:
             try:
                 ev, data = q.get(timeout=PING_SECONDS)
             except queue.Empty:
+                _push_mod_seen()  # still connected: the reply will show in the app
                 yield b": ping\n\n"
                 continue
+            _push_mod_seen()
             yield _sse(ev, data)
             if ev in ("done", "error"):
                 return
@@ -1590,6 +1606,7 @@ def api(req, start):
     if p == "/api/feedback" or p.startswith("/api/feedback/"):
         return feedback_route(req, start)
     if p == "/api/inbox" and m == "GET":
+        _push_mod_seen()  # the app is open: what arrives now shows there, not as a push
         return respond_json(start, {"messages": db.since(req.int_arg("since", 0, 0), bot=req.query.get("bot") or None,
                                                          limit=200)})
     if p.startswith("/api/push/"):
@@ -1824,3 +1841,12 @@ def serve():
         httpd.server_close()
         if "server.browser" in sys.modules:  # stop the browser's driver before we go, so it doesn't crash on a dead pipe
             sys.modules["server.browser"].shutdown()
+
+
+def _on_message(msg):  # every stored message passes here: push.on_message pushes an agent's when the app is closed
+    from . import push
+    push.on_message(msg)
+
+
+if _on_message not in db.on_message:
+    db.on_message.append(_on_message)
