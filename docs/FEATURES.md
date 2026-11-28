@@ -296,3 +296,8 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   quick-tier call in the user's voice (NONE for nothing). Worked out once per reply and kept in meta.suggest; none for
   an older reply or a silent read. The send button (or Enter) sends it as is, Tab or the right arrow puts it in the box
   to change, and typing replaces it. Nothing is sent without the tap.
+- Names the app knows (`server/vocab.py` GET /api/vocab, `web/features/mentions.js`): agents (inserted as their
+  address), contacts (names only), chips, routines, workers and the apps. In the message box a known name is
+  highlighted as you type (a mirror of the text behind the textarea); "@" lists them all and the first letters of
+  one suggest it, Discord-style (arrows, Enter or Tab, Esc). In the chat, agents', contacts', chips' and workers'
+  names are highlighted too, and an agent's opens its chat.

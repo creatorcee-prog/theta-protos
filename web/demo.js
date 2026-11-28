@@ -149,6 +149,11 @@
     if (p === "/api/health") return json({ok: true, version: "demo"});
     if (p === "/api/login") return json({ok: true});
     if (p === "/api/bots" && method === "GET") return json([{id: "theta", name: "Theta", builtin: true, address: "theta@home", avatar: {kind: "globe"}}].concat(agents));
+    if (p === "/api/vocab") return json({items: [{text: "Theta", kind: "agent", sub: "theta@home", insert: "theta@home"}]
+      .concat(agents.map(a => ({text: a.name, kind: "agent", sub: a.address, insert: a.address})))
+      .concat([["Sam Rivera", "contact", "Contact"], ["Ana", "contact", "Contact"], ["Morning brief", "chip", "Chip"], ["Inbox sweep", "chip", "Chip"],
+        ["Plan my day", "chip", "Chip"], ["w2.theta@home", "worker", "Compare 5 standing desks"], ["Calendar", "app", "App"], ["Gmail", "app", "App"], ["Workers", "app", "App"]]
+        .map(([text, kind, sub]) => ({text, kind, sub, insert: text})))});
     if (p === "/api/suggest") {  // server/suggest.py: the first choice chip, else a likely next message
       const m = msgs.find(x => x.id === Number(u.searchParams.get("id"))); if (!m || m.meta.silent) return json({text: ""});
       const a = (m.meta.actions || [])[0];

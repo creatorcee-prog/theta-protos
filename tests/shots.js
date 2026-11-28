@@ -525,6 +525,17 @@ async function waitUp(url) {
       await pa.waitForFunction(() => !window.ThetaApp.state.streaming && document.querySelectorAll("#thread .msg.a").length > 0, null, {timeout: 15000}).catch(() => {});
       await sleep(400);
       { const f = path.join(OUT, "15-agent-chat.png"); await pa.screenshot({path: f}); console.log("shot " + f); }
+      { // names the app knows: "@" suggests them, Enter takes one (an agent as its address), and it's highlighted
+        await pa.click("#c-text"); await pa.keyboard.type("ask @job"); await sleep(300);
+        const opts = await pa.$$eval(".mn-pop:not([hidden]) .mn-t b", e => e.map(x => x.textContent));
+        await pa.keyboard.press("Enter"); await sleep(200);
+        const v = await pa.inputValue("#c-text"), marks = await pa.$$eval(".hl-mirror mark", e => e.map(x => x.textContent));
+        const pos = await pa.evaluate(() => ({box: Math.round(document.getElementById("composer").getBoundingClientRect().bottom), vh: innerHeight}));
+        check(opts.includes("Job hunter") && /^ask job-hunter[\w-]*@home $/.test(v) && marks.some(m => /@home$/.test(m)),
+              "'@' suggests the app's names; Enter puts in the agent's address, highlighted: " + JSON.stringify({opts, v, marks}));
+        check(pos.vh - pos.box < 40, "the message box stays at the bottom of the screen: " + JSON.stringify(pos));
+        await pa.fill("#c-text", "");
+      }
       await pa.click("#chat-back"); await pa.waitForSelector("#home:not([hidden])"); await sleep(400);
       await pa.waitForSelector(".wk .wk-row", {timeout: 6000}).catch(() => {});
       const wkr = await pa.evaluate(() => [...document.querySelectorAll(".wk .wk-row small")].map(e => e.textContent));
