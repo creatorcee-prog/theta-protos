@@ -315,3 +315,11 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   in meta.drafts and "draft_log"; the latest lessons, and a line to reach for cards when they keep winning, go in
   the system prompt; a card the grader asks for is made. From the workers' budget (about $0.001 a reply); without
   it, draft A goes out alone. Developer accounts see which draft was sent in the reply's details.
+- Trails (`server/trails.py`), like ant pheromone trails: findings are filed with a title, body, tags, HOW they were
+  found and where from, signed with the author's address; every tag is signed by whoever added it. `file_away`,
+  `trail_search` (strongest first), `trail_read {id, why}` (records the use: who and what for, and strengthens the
+  trail: +1, fading with a 14-day half-life), `trail_tag`, `ask_author {id, question, tag?}` (wakes the author or the
+  tag's author at its address; a finished worker's agent answers with its job; the answer comes back to the asker),
+  `escalate {issue, id?}` (one level up: worker -> its agent -> Theta -> the user, with a notification). Workers
+  check trails first, file what they find, file their result signed with their address, and keep their chat
+  (GET /api/workers/<id>: chat and files). GET /api/trails, GET /api/trails/<id>.

@@ -15,6 +15,7 @@ A worker is an unattended turn, like a routine: its agent's apps only, and anyth
 waits as an approval card, never runs on its own. Jobs live in the setting "worker_jobs" (last 40); a restart
 marks a running one as stopped.
 """
+import json
 import re
 import threading
 import time
@@ -118,7 +119,8 @@ def _next_n(agent_id):
 
 
 _NOTE = ("[Background job, worker {addr}. Nobody is watching this run and nobody can answer questions.] "
-         "{origin}The job: {goal}\n\nDo it with your tools, as fully as a few steps allow. Then write the result "
+         "{origin}The job: {goal}\n\nFirst check trail_search for what's already been filed. Do it with your tools, as fully "
+         "as a few steps allow, and file what you find worth keeping with file_away (with how you found it). Then write the result "
          "for the user: what you found or did, with links, and anything that needs their decision, plainly at the "
          "end. Don't ask questions. Anything that sends, buys or deletes waits for their tap, so set it up and say so.")
 
@@ -172,8 +174,11 @@ def _run(job, route):
     try:
         msgs = persona.build([], _NOTE.format(addr=job["address"], origin=origin, goal=job["goal"]), bot=bot,
                              context=tools.context_block(bot, time.time()))
+        def keep(m, i):  # the worker's own chat, step by step, for Settings > Workers
+            _log_chat(jid, m)
         out = agent.run(route, msgs, lambda ev, data: None, info=info,
-                        ctx={"bot": bot, "worker": jid, "stopped": stopped}, max_steps=MAX_STEPS) or ""
+                        ctx={"bot": bot, "worker": jid, "address": job["address"], "stopped": stopped, "checkpoint": keep},
+                        max_steps=MAX_STEPS) or ""
     except models.ModelError as e:
         state, out = "failed", ""
         info["error"] = str(e)[:200]
@@ -213,12 +218,38 @@ def _run(job, route):
         db.add_message(job["reply_to"], "assistant", f"**{name}** ({address(bot)}) answered:\n\n{text}",
                        {"proactive": True, "source": "worker", "job": jid, "worker": job["address"]})
     job.update(state=state, ended=int(time.time()), cost=round(cost, 6), steps=info.get("steps") or 0, message=msg["id"])
+    if state == "done" and len(out) > 40:  # its result, filed and signed (server/trails.py)
+        try:
+            from . import trails
+            e = trails.file(job["address"], job["title"], out, tags=[bot, "worker"] + [t for t in (info.get("tools") or [])[:3]],
+                            how=f"worker job: {job['goal'][:300]}", source=f"message {msg['id']}", bot=bot, job=jid)
+            job["filed"] = e["id"]
+        except Exception:  # noqa: BLE001
+            pass
     _save(job)
     try:
         from . import push
         push.notify((agents.get(bot) or {}).get("name", "Theta"), f"{job['title']}: {text}"[:240], f"/?m={msg['id']}")
     except Exception:  # noqa: BLE001
         pass
+
+
+def _log_chat(jid, msgs):
+    """The worker's chat so far (tool calls and results included), compact, kept for the last KEEP jobs."""
+    rows = []
+    for m in msgs[1:]:  # past the system prompt
+        r = {"role": m.get("role"), "text": str(m.get("content") or "")[:1500]}
+        if m.get("tool_calls"):
+            r["calls"] = [{"name": c.get("name"), "args": json.dumps(c.get("args") or {})[:300]} for c in m["tool_calls"]]
+        if m.get("name"):
+            r["tool"] = m["name"]
+        rows.append(r)
+    db.set_setting(f"worker_log:{jid}", rows[-60:])
+
+
+def chat(jid):
+    v = db.get_setting(f"worker_log:{jid}")
+    return v if isinstance(v, list) else []
 
 
 def stop(jid):
@@ -324,6 +355,17 @@ def _route_api(req, start_resp):
         return respond_json(start_resp, {"jobs": list(reversed(all_jobs())), "spent_usd": round(spent(), 6), "cap_usd": cap(),
                                          "left_usd": round(left(), 6), "rig": RIG,
                                          "addresses": {a["id"]: address(a["id"]) for a in agents.all_agents()}})
+    if p.startswith("/api/workers/") and m == "GET":  # one job: its chat and what it filed (Settings > Workers)
+        jid = p[len("/api/workers/"):]
+        j = next((x for x in all_jobs() if x["id"] == jid), None)
+        if not j:
+            raise HTTPError(404, "no such job")
+        try:
+            from . import trails
+            files = trails.search(author=j["address"], limit=30)
+        except Exception:  # noqa: BLE001
+            files = []
+        return respond_json(start_resp, dict(j, chat=chat(jid), files=files))
     if p.startswith("/api/workers/") and p.endswith("/stop") and m == "POST":
         jid = p[len("/api/workers/"):-len("/stop")]
         if not stop(jid):
