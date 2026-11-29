@@ -242,6 +242,9 @@ def on_message(msg):
 
 def run_followup(job, now):
     p = job.get("payload") or {}
+    if "goal" in p:  # a scheduled follow-up (server/initiative.py: schedule_followup) — its own runner
+        from . import initiative
+        return initiative.run_followup(job, now)
     if not on():
         return None
     route = _quick_route()

@@ -241,6 +241,18 @@
             <label class="switch"><input type="checkbox" switch id="set-lookahead" aria-label="Look ahead"><i></i></label>
           </div>
           <div class="row-set">
+            <div class="txt"><b>Initiative check-ins</b><span>Every few hours Theta checks your plans, calendar and inbox on its own, and texts you only when there's one concrete thing worth offering. It never sends anything by itself.</span></div>
+            <label class="switch"><input type="checkbox" switch id="set-initiative" aria-label="Initiative check-ins"><i></i></label>
+          </div>
+          <div class="row-set">
+            <div class="txt"><b>How often</b><span>How often Theta checks in on its own.</span></div>
+            <select id="set-initiative-hours" aria-label="Initiative check-in frequency">
+              <option value="2">Every 2 hours</option>
+              <option value="3">Every 3 hours</option>
+              <option value="6">Every 6 hours</option>
+            </select>
+          </div>
+          <div class="row-set">
             <div class="txt"><b>Quiet hours</b><span>Orange alerts wait until morning. Red ones still wake you.</span></div>
             <div class="quiet">
               <select id="set-quiet-from" aria-label="Quiet hours start"></select><span>to</span><select id="set-quiet-to" aria-label="Quiet hours end"></select>

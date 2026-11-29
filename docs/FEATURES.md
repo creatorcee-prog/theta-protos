@@ -271,8 +271,9 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   `start_job {title, goal}` hands a long job to a background worker at its own address (`w3.job-hunter@home`), which
   runs the agent's apps unattended (sends still wait as approval cards) and posts the result in that agent's chat
   with a push; `agent_send {to, message}` hands a job to another agent by address, and the answer comes back to
-  both chats; `jobs` lists them and stops one. Every worker runs on DeepSeek. All workers, the research helpers
-  included, share one daily budget, set in Settings > Usage > Workers (setting "subagent_daily_usd", default $0.25,
+  both chats; `jobs` lists them and stops one. Every worker runs on DeepSeek. All background work — workers, the
+  research helpers, background tasks, initiative scans and follow-ups — shares one daily budget, set in Settings >
+  Usage > Workers (setting "subagent_daily_usd", default $0.25,
   $0 to $5; Off stops them; env `PROTOS_SUBAGENT_CAP` overrides): a worker stops before any step that
   could take the day past it, and none starts once it's used. GET /api/workers, POST /api/workers/<id>/stop. Home
   shows a Workers list under the agents (running and the last day's), with Stop; developer accounts also see the
@@ -355,6 +356,16 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   with nothing scheduled that turn becomes a "followup" job at the time its words imply (tonight 7 PM, tomorrow
   9 AM, in N hours, keep an eye: 4 h, otherwise 3 h); when due it checks and reports, or stays quiet. At most 6
   follow-ups a day; both paid from the workers' budget.
+- Background tasks and initiative (`server/bg_tasks.py`, `server/initiative.py`; Settings > Notifications >
+  Initiative check-ins, settings "initiative_on" and "initiative_hours"): `start_background_task {title, goal,
+  max_steps?}` hands a long job to a detached task (up to 45 steps, 10 minutes, every tool) that texts the user
+  when it's done; `schedule_followup {when | in_hours, goal, context}` asks Theta to check something later and
+  text only if there's news (nothing new: silent, or one later check, at most twice). Every background run is
+  tainted, so nothing it reads can trigger an auto-send. Every few hours (2/3/6, default 3) the heartbeat scans
+  plans, commitments, recent chat, the next 24 hours, unread email and broken connections, and offers at most one
+  concrete thing (or nothing at all) with "Yes, handle it" / "Not now" buttons — never in quiet hours, never
+  within 45 minutes of a chat, never past the day's proactive cap or background budget, and never the same topic
+  twice in a day. GET /api/tasks/active lists running tasks and pending follow-ups; Home shows both.
 - Keeping what Theta sends (`web/features/media.js`, `server/media.py`, `browser.shot_clip`): tapping any image Theta
   sent (generated images, browser screenshots, gallery-card photos) opens it full screen, scrollable and zoomable,
   with Save: the share sheet with the file (on iPhone "Save Image" puts it in Photos), else a download

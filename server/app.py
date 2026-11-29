@@ -57,7 +57,8 @@ BOT_IDS = _BotIds()
 
 SETTINGS_DEFAULTS = {"proactive": True, "quiet": [22, 7], "tz": persona.DEFAULT_TZ, "loc": None, "bot_name": "Theta", "texts_auto": False,
                      "developer": True,
-                     "subagent_daily_usd": 0.25, "helpers": True, "two_drafts": False, "lookahead": True}  # helpers: a worker reads every message (server/helpers.py)  # what all workers together may spend a day (server/workers.py)  # developer details (setup steps, env vars, models, tokens): the owner's account
+                     "subagent_daily_usd": 0.25, "helpers": True, "two_drafts": False, "lookahead": True,
+                     "initiative_on": True, "initiative_hours": 3}  # helpers: a worker reads every message (server/helpers.py)  # what all workers together may spend a day (server/workers.py)  # developer details (setup steps, env vars, models, tokens): the owner's account
 
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
        "font-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self' blob:; "
@@ -1469,6 +1470,16 @@ def _clean_settings(body):
         out["helpers"] = bool(body["helpers"])
     if "lookahead" in body:  # Theta looks ahead four times a day (server/lookahead.py)
         out["lookahead"] = bool(body["lookahead"])
+    if "initiative_on" in body:  # Settings > Notifications: Theta checks in on its own (server/initiative.py)
+        out["initiative_on"] = bool(body["initiative_on"])
+    if "initiative_hours" in body:  # how often it checks (2, 3 or 6 hours)
+        try:
+            h = int(body["initiative_hours"])
+        except (TypeError, ValueError):
+            raise HTTPError(400, "initiative_hours must be 2, 3 or 6")
+        if h not in (2, 3, 6):
+            raise HTTPError(400, "initiative_hours must be 2, 3 or 6")
+        out["initiative_hours"] = h
     if "two_drafts" in body:  # two drafts, the grader sends the better one (server/drafts.py)
         out["two_drafts"] = bool(body["two_drafts"])
     if "subagent_daily_usd" in body:  # Settings > Usage > Workers: 0 turns workers off

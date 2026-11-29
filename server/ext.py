@@ -32,6 +32,7 @@ FEATURES += ("connectors", "app_dev", "app_notes", "app_home", "app_chat", "app_
 FEATURES += ("undo", "voicenote")  # voicenote: Theta's voice messages (server/voicenote.py)  # Undo on receipts: puts back what an action changed (server/undo.py)
 FEATURES += ("onboarding",)  # the first-run intro, in the chat
 FEATURES += ("contacts", "texts", "resume", "gactions", "gdrive", "approvals", "recordings", "modelcheck", "bank", "vault")  # saved contacts, texting, picking requests back up once connected
+FEATURES += ("bg_tasks", "initiative")  # background tasks + initiative heartbeat (server/bg_tasks.py, server/initiative.py)
 
 _lock = threading.Lock()
 _mods = None
