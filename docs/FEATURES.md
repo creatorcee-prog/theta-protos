@@ -476,3 +476,6 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   is gone (Apps is a tab). Home's header is the chat's: glass buttons over a small fade, the feed scrolling under it.
   Buttons everywhere press like the chat header's (a small squeeze, lighter). A suggestion longer than the box shows
   on one line cut with "…" and sends in full.
+  Swipes: left for the next tab, right for the previous; right on Home opens Settings, left in Settings comes back.
+  Left alone: a swipe on the chat's messages (it shows the times), the left-edge "back" swipe, sideways-scrolling
+  rows, text fields and other open sheets.

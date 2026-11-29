@@ -636,6 +636,29 @@ async function waitUp(url) {
       check(et.length === 0, "tab bar: no page errors" + (et.length ? ": " + et.join(" | ") : ""));
       await tctx.close();
     }
+    { // swipes: left for the next tab, right for the previous; right on Home opens Settings, left there comes back;
+      // a swipe left on the chat's messages still shows the times
+      const sctx = await browser.newContext({viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true});
+      const ps = await sctx.newPage(), cdp = await sctx.newCDPSession(ps);
+      const swipe = async (x1, y1, x2, y2) => {
+        await cdp.send("Input.dispatchTouchEvent", {type: "touchStart", touchPoints: [{x: x1, y: y1}]});
+        for (let i = 1; i <= 6; i++) { await cdp.send("Input.dispatchTouchEvent", {type: "touchMove", touchPoints: [{x: x1 + (x2 - x1) * i / 6, y: y1 + (y2 - y1) * i / 6}]}); await sleep(16); }
+        await cdp.send("Input.dispatchTouchEvent", {type: "touchEnd", touchPoints: []}); await sleep(1300);
+      };
+      const at = () => ps.evaluate(() => (!document.getElementById("settings").hidden ? "settings" : document.getElementById("projects") && !document.getElementById("projects").hidden ? "projects"
+        : !document.getElementById("chat").hidden ? "chat" : "home"));
+      await ps.goto(base + "/?demo=1"); await ps.waitForSelector("#home:not([hidden]) .tabbar", {timeout: 8000}); await sleep(1000);
+      const seen = [];
+      await swipe(300, 300, 80, 310); seen.push(await at());
+      await swipe(300, 780, 60, 780); seen.push(await at());
+      await swipe(80, 400, 330, 400); seen.push(await at());
+      await swipe(330, 400, 80, 400); seen.push(await at());
+      await swipe(80, 400, 330, 400); seen.push(await at());
+      await swipe(80, 300, 330, 300); seen.push(await at());
+      await swipe(330, 300, 60, 300); seen.push(await at());
+      check(seen.join(",") === "chat,projects,chat,chat,home,settings,home", "swipes change tabs, Home's swipe right opens Settings, the chat's messages keep their swipe: " + seen.join(","));
+      await sctx.close();
+    }
     { // agents: make one from a ready-made start on Home, chat with it, and Theta's chat stays its own
       const actx = await browser.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 2});
       const pa = await actx.newPage(); const ea = []; pa.on("pageerror", e => ea.push(String(e)));

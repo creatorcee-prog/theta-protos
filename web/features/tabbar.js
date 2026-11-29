@@ -5,6 +5,7 @@
  * - Switching: the highlight slides to the tab you tapped (stretching a little as it goes), then the screen cross-
  *   fades to the new one in place (the View Transitions API where there is one; a fade-in otherwise). Nothing moves
  *   with Reduce Motion.
+ * - Swipe left or right to change tabs; on Home, swipe right for Settings (and left to come back).
  * - It hides while the keyboard is up. Home's old grid button (Apps) goes, since Apps is a tab.
  * DOM nodes only. Uses window.Theta. */
 (() => {
@@ -128,6 +129,44 @@ html.kb .tabbar { display: none !important; }
     }
     bars.push(nav); return nav;
   }
+  // ---- swipe between tabs: left for the next tab, right for the previous; right on Home opens Settings, and left in
+  // Settings comes back. Left alone: the chat's own swipe-left on the messages (it shows the times), a swipe in from
+  // the left edge (it goes back: web/features/dialogs.js), sideways-scrolling rows, text fields, and other open sheets.
+  const ORDER = TABS.map(t => t[0]);
+  const scrollsSideways = el => { for (let n = el; n && n !== document.body; n = n.parentElement) {
+    if (n.scrollWidth > n.clientWidth + 4) { const ox = getComputedStyle(n).overflowX; if (ox === "auto" || ox === "scroll") return true; } } return false; };
+  const settingsRoot = () => $("settings") && !$("settings").hidden && !sheetTab();
+  function otherSheetOpen() {
+    return [...document.querySelectorAll(".sheet:not([hidden]), [role=dialog]:not([hidden])")].some(s =>
+      !Object.values(SHEET_OF).includes(s.id) && s.offsetParent !== null && getComputedStyle(s).display !== "none");
+  }
+  let sw = null;
+  document.addEventListener("touchstart", e => {
+    sw = null;
+    if (e.touches.length !== 1 || document.documentElement.classList.contains("kb")) return;
+    const t = e.touches[0], tg = e.target;
+    if (t.clientX < 24 && (sheetTab() || settingsRoot())) return;  // the edge swipe is "back" (dialogs.js)
+    if (tg.closest && tg.closest("input, textarea, select, [contenteditable], .media-view, canvas.no-swipe")) return;
+    if (scrollsSideways(tg)) return;
+    if (!settingsRoot() && otherSheetOpen()) return;
+    sw = {x: t.clientX, y: t.clientY, t: performance.now(), thread: !!(tg.closest && tg.closest("#thread"))};
+  }, {passive: true});
+  document.addEventListener("touchend", e => {
+    if (!sw) return;
+    const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y, quick = performance.now() - sw.t < 650, from = sw;
+    sw = null;
+    if (!quick || Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+    if (settingsRoot()) { if (dx < 0) T.close(); return; }
+    const cur = currentTab(), i = ORDER.indexOf(cur);
+    if (dx < 0) {
+      if (cur === "chat" && from.thread) return;  // the chat's swipe-left shows the times
+      if (i < ORDER.length - 1) go(ORDER[i + 1]);
+    } else if (cur === "home") {
+      const openSettings = () => T.open("settings");
+      if (document.startViewTransition && !RM.matches) document.startViewTransition(openSettings); else openSettings();
+    } else if (i > 0) go(ORDER[i - 1]);
+  }, {passive: true});
+
   const homeBottom = document.querySelector("#home .home-bottom"), composer = document.querySelector("#chat .composer-wrap");
   const a = make(), b = make(), f = make("tb-float");
   if (homeBottom) homeBottom.append(a);
