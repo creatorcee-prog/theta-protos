@@ -1021,7 +1021,7 @@
           if (m) { m.text = data.text; const n = thread.querySelector(`[data-key="m${data.id}"]`);
             if (n) { const fresh = item(m, {}); fresh.classList.add("upd-in"); n.replaceWith(fresh); regroup(); } }
         } else if (ev === "activity" && data) {
-          markRead(); setLive(data); Theta.emit("activity", data);  // the typing globe acts it out (web/features/props.js)
+          markRead(); setLive(data); Theta.emit("activity", Object.assign({bot: BOT}, data));  // the typing globe acts it out (web/features/props.js)
         } else if (ev === "tool" && data) {
           markRead();
           if (data.name === "react") sawReact = true;
@@ -1079,7 +1079,7 @@
         text: e.message && !/^HTTP|fetch|network/i.test(e.message) ? e.message : "The message didn't go through. Nothing was lost.",
         actions: [["Dismiss", () => dock("retry", null)], ["Try again", () => { if (editId == null) { row.replaceWith(); regroup(); } dock("retry", null); send(text, Object.assign({}, opts, editId == null ? {cid} : {})); }, true]]});
       return null;
-    } finally { S.streaming = false; busy(false); if (S.pollAfter) { S.pollAfter = false; setTimeout(poll, 300); } sendLater(); }
+    } finally { S.streaming = false; busy(false); Theta.emit("turn-end", {bot: BOT}); if (S.pollAfter) { S.pollAfter = false; setTimeout(poll, 300); } sendLater(); }
   }
   // "Send now" on a queued message: shown at once, and given to the running turn, which takes it into account at its
   // next step. If nothing is running any more (a plain reply finishing), it queues and goes when that's done.

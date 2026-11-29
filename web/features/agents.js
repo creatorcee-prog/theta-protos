@@ -108,7 +108,7 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
     row.replaceChildren();
     const list = T.agents.list().filter(a => a.id !== "theta"), cur = T.agents.current();
     for (const a of list) {
-      const b = el("button", "ag-chip" + (a.id === cur ? " on" : "")); b.type = "button"; b.setAttribute("role", "listitem");
+      const b = el("button", "ag-chip" + (a.id === cur ? " on" : "")); b.type = "button"; b.setAttribute("role", "listitem"); b.dataset.agent = a.id;
       b.style.setProperty("--ag", a.color || "var(--accent)");
       const n = (T.state.unreadBy || {})[a.id] || 0;
       const mini = el("canvas", "ag-mini"); mini.setAttribute("aria-hidden", "true");
@@ -137,6 +137,7 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
     clearTimeout(wkT);
     if (!T.state.ready && !T.state.demo) { wkT = setTimeout(loadWorkers, 2000); return; }
     try { wkData = await T.api("/api/workers"); } catch (e) { wkData = null; }
+    T.emit("workers", wkData);  // Home acts out what each agent's workers are doing (web/features/props.js)
     renderWorkers();
     const running = wkData && wkData.jobs.some(j => j.state === "running");
     wkT = setTimeout(loadWorkers, running ? 4000 : 60000);

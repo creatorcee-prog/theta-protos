@@ -805,6 +805,17 @@ async function waitUp(url) {
         await pa.evaluate(() => { const b = document.getElementById("chat-back"); if (b && !document.getElementById("chat").hidden) b.click(); }); await sleep(600);
         await pa.waitForSelector("#home .wk-prop", {timeout: 4000}).catch(() => {});
         check(await pa.$("#home .wk-prop") !== null, "a running worker's row on Home acts out its current step");
+        const hm = await pa.evaluate(() => new Promise(res => {
+          const ag = Theta.agents.list().find(x => x.id !== "theta");
+          Theta.emit("workers", {jobs: [{agent: "theta", state: "running", doing: {kind: "send", text: "Sending the email"}}].concat(ag ? [{agent: ag.id, state: "running", doing: {kind: "search", text: "Searching"}}] : [])});
+          setTimeout(() => { const cv = document.querySelector("#home .home-prop"), d = cv && cv.width ? cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data : [];
+            let lit = 0; for (let i = 3; i < d.length; i += 4) lit += d[i];
+            const out = {globe: document.querySelector("#home .home-orb-wrap").classList.contains("acting"), lit: Math.round(lit / Math.max(1, d.length / 4)),
+                         chip: ag ? !!document.querySelector(`#home .ag-chip[data-agent="${ag.id}"].acting .chip-prop`) : null};
+            Theta.emit("workers", {jobs: []});
+            out.idle = !document.querySelector("#home .home-orb-wrap").classList.contains("acting"); res(out); }, 500);
+        }));
+        check(hm.globe && hm.lit > 1 && hm.chip !== false && hm.idle, "Home: Theta's globe and each agent's chip act out what they're doing, then rest: " + JSON.stringify(hm));
       }
       await actx.close();
     }

@@ -45,8 +45,9 @@
   }
   function body(g, f, c, R, t, h, a = 1, n = 60) {
     R *= AV; a = Math.min(1, a * 1.25);
-    const halo = g.createRadialGradient(c.x, c.y, 0, c.x, c.y, R * 1.5); halo.addColorStop(0, col(h, 65, .28 * a)); halo.addColorStop(1, col(h, 60, 0));
-    g.fillStyle = halo; g.beginPath(); g.arc(c.x, c.y, R * 1.5, 0, TAU); g.fill();  // brighter: a glow behind every avatar
+    const hr = Math.min(R * 1.5, c.x, c.y, g.canvas.width - c.x, g.canvas.height - c.y);  // never past the canvas edge (a square showed)
+    const halo = g.createRadialGradient(c.x, c.y, 0, c.x, c.y, hr); halo.addColorStop(0, col(h, 65, .28 * a)); halo.addColorStop(1, col(h, 60, 0));
+    g.fillStyle = halo; g.beginPath(); g.arc(c.x, c.y, hr, 0, TAU); g.fill();  // brighter: a glow behind every avatar
     if (f === "marble") { marble(g, c, R, t, h, a); return; }
     for (let i = 0; i < n; i++) {
       let x, y;
@@ -235,6 +236,13 @@
 .prop-cv { position: absolute; left: 50%; top: 50%; width: 112px; height: 112px; transform: translate(-50%, -50%); pointer-events: none; opacity: 0; transition: opacity .25s ease; z-index: 2; }
 .pending-orb.acting .prop-cv { opacity: 1; }
 .pending-orb.acting > canvas:not(.prop-cv) { opacity: .15; transition: opacity .25s ease; }
+.home-orb-wrap .home-prop { position: absolute; left: 50%; top: 50%; width: 82%; height: 82%; transform: translate(-50%, -50%); pointer-events: none; opacity: 0; transition: opacity .3s ease; }
+.home-orb-wrap.acting .home-prop { opacity: 1; }
+.home-orb-wrap.acting #home-orb { opacity: .18; transition: opacity .3s ease; }
+.ag-chip { position: relative; }
+.ag-chip .chip-prop { position: absolute; left: -6px; top: 50%; width: 50px; height: 50px; transform: translateY(-50%); pointer-events: none; opacity: 0; transition: opacity .3s ease; }
+.ag-chip.acting .chip-prop { opacity: 1; }
+.ag-chip.acting .ag-mini { opacity: .15; }
 .wk-prop { width: 44px; height: 44px; flex: none; margin: -10px -6px -10px -10px; display: block; }
 `;
   document.head.append(css);
@@ -244,6 +252,37 @@
     return {style: (window.ThetaOrb && ThetaOrb.style) || "urchin", color: T.store("theta:accent") || "#4fd3ff"};
   };
   let chat = null;
+  // ---------------------------------------------------------------- Home: Theta's globe and each agent's chip act out
+  // what they're doing: a reply in progress (its current step), or else the step of one of their running workers
+  const doing = {chat: null, workers: {}};
+  const lookOf = id => {
+    if (!id || id === "theta") return {style: (window.ThetaOrb && ThetaOrb.style) || "urchin", color: T.store("theta:accent") || "#4fd3ff"};
+    const a = T.agents && T.agents.list().find(x => x.id === id) || {};
+    return {style: (a.look && a.look.style) || "urchin", color: a.color || "#4fd3ff"};
+  };
+  const kindFor = id => (doing.chat && doing.chat.bot === id && doing.chat.kind) || doing.workers[id] || "";
+  const homeMounts = new Map();
+  function overlay(host, cls, id) {
+    let cv = host.querySelector("canvas." + cls);
+    if (!cv) { cv = document.createElement("canvas"); cv.className = cls; cv.setAttribute("aria-hidden", "true"); host.append(cv); }
+    let m = homeMounts.get(cv); if (!m) { m = mount(cv, lookOf(id)); homeMounts.set(cv, m); }
+    const k = kindFor(id); m.set(Object.assign({kind: k}, lookOf(id))); host.classList.toggle("acting", !!k);
+  }
+  function paintHome() {
+    const wrap = document.querySelector("#home .home-orb-wrap"); if (wrap) overlay(wrap, "home-prop", "theta");
+    for (const chip of document.querySelectorAll("#home .ag-chip[data-agent]")) overlay(chip, "chip-prop", chip.dataset.agent);
+    for (const [cv, m] of homeMounts) if (!cv.isConnected) { m.stop(); homeMounts.delete(cv); }
+  }
+  T.on("workers", w => {
+    doing.workers = {};
+    for (const j of (w && w.jobs) || []) if (j.state === "running" && !doing.workers[j.agent]) doing.workers[j.agent] = kindOf(j.doing) || "search";
+    paintHome();
+  });
+  T.on("turn-end", () => { doing.chat = null; paintHome(); });
+  T.on("agents", () => setTimeout(paintHome, 0));
+  T.on("activity", d => { const k = kindOf(d); doing.chat = k ? {bot: (d && d.bot) || "theta", kind: k} : doing.chat && Object.assign(doing.chat, {kind: ""}); paintHome(); });
+  setTimeout(paintHome, 1200);
+
   T.on("activity", d => {
     const pend = [...document.querySelectorAll("#thread .pending-row .pending-orb")].pop(); if (!pend) return;
     let cv = pend.querySelector(".prop-cv");

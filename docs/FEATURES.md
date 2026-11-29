@@ -526,6 +526,7 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   a live map in Theta's dots (tap a dot for its links and timeline) and a timeline by month.
 - Agents act out what they're doing (web/features/props.js, from the approved Activity Props proposal): each look
   family (Default dots, Lattice, Crystal, Swarm, Wave, Orbits, Marble) has props for ten steps (search, read, write,
-  send, browse, call, helpers, image, file, wait). The chat's typing globe acts out the current step; a running
-  worker's row on Home acts out its own (GET /api/workers: job.doing). Reduce Motion: one still frame.
+  send, browse, call, helpers, image, file, wait). The chat's typing globe acts out the current step; on Home,
+  Theta's globe and each agent's chip act out a reply in progress or a running worker's step, and each running
+  worker's row acts out its own (GET /api/workers: job.doing). Reduce Motion: one still frame.
 
