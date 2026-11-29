@@ -43,7 +43,10 @@
   const STYLES = {urchin: {}, precision: {n: 2, dotK: 0.62, glow: 0.7}, lumen: {inner: true, rim: true, glow: 1.2},
                   flow: {flow: true, inner: true}, signal: {rays: true, rim: true}, rings: {rings: true},
                   // Generation 8 (light in glass): drawn by web/orb8.js
-                  ribbons: {g8: true}, horizon: {g8: true}, plasma: {g8: true}, liquid: {g8: true}, nebula: {g8: true}};
+                  ribbons: {g8: true}, horizon: {g8: true}, plasma: {g8: true}, liquid: {g8: true}, nebula: {g8: true},
+                  // Generation 9, the Forms (web/orb9.js): each opens with its own animation (draw: kind "form")
+                  grid: {g9: true}, rain: {g9: true}, facet: {g9: true}, shards: {g9: true}, flock: {g9: true}, fireflies: {g9: true},
+                  field: {g9: true}, strings: {g9: true}, atom: {g9: true}, orrery: {g9: true}};
   let style = store("theta:style") || "urchin";
   if (!STYLES[style]) style = "urchin";
   // ---- color: the theme color's hue, kept for the next open
@@ -161,6 +164,10 @@
         this.fade = 0; this.open = {kind: "sweep", t0: performance.now(), done, speed: speed > 0 ? speed : 1}; this._size(); kick(); return;
       }
       kind = kind === "signal" ? "signal" : "converge";
+      if (this._st().g9 && window.ThetaOrb9) {  // the Forms each have their own opening (a fade with Reduce Motion)
+        const fm = !reduceQ.matches;
+        this.fade = fm ? 1 : 0; this.open = {kind: fm ? "form" : "fade", t0: performance.now(), done, speed: speed > 0 ? speed : 1}; kick(); return;
+      }
       if (this._st().g8) {  // glass styles ignite (a fade with Reduce Motion)
         const ig = !reduceQ.matches;
         this.fade = ig ? 1 : 0; this.open = {kind: ig ? "ignite" : "fade", t0: performance.now(), done, speed: speed > 0 ? speed : 1}; kick(); return;
@@ -335,19 +342,26 @@
       let op = this.open, ot = 0, out = 1, end = 0;
       if (op) {
         ot = (performance.now() - op.t0) / 1000 * (op.speed || 1);
-        end = op.kind === "sweep" ? 99 : op.kind === "signal" ? 2.9 : op.kind === "converge" ? 2.7 : op.kind === "ignite" ? 1.45 : 0.5;
+        end = op.kind === "sweep" ? 99 : op.kind === "form" ? (window.ThetaOrb9 ? ThetaOrb9.FORM_S : 2.4) : op.kind === "signal" ? 2.9 : op.kind === "converge" ? 2.7 : op.kind === "ignite" ? 1.45 : 0.5;
         if (op.kind === "fade") this.fade = Math.min(1, ot / 0.5);
         out = Math.max(0, Math.min(1, (ot - end) / 0.4)); // how far the globe has taken over
         if (ot > end + 0.45) { const d = op.done; this.open = null; op = null; this.fade = 1; if (d) setTimeout(d, 0); }
       }
       if (op && op.kind === "sweep") {
         if (ot < SWEEP_S) { this._sweep(g, ot); return; }
-        // the light has gathered into a point: the Marble (glass) globes ignite from it; a dot globe fades in from the flash
+        // the light has gathered into a point: the Marble (glass) globes ignite from it, a Form plays its own opening, and a
+      // dot globe fades in from the flash
         const d = op.done, sp = op.speed;
-        this.open = st.g8 && window.ThetaOrb8 ? {kind: "ignite", t0: performance.now(), done: d, speed: sp} : {kind: "fade", t0: performance.now(), done: d, speed: sp};
-        this.fade = st.g8 ? 1 : 0; this._sweep(g, SWEEP_S); return;
+        const nk = st.g9 && window.ThetaOrb9 ? "form" : st.g8 && window.ThetaOrb8 ? "ignite" : "fade";
+        this.open = {kind: nk, t0: performance.now(), done: d, speed: sp};
+        this.fade = nk === "fade" ? 0 : 1; this._sweep(g, SWEEP_S); return;
       }
       const fadeA = this.fade;
+      if (st.g9 && window.ThetaOrb9) {  // a Generation 9 style, the Forms (web/orb9.js), with its own opening
+        g.save(); g.globalAlpha = op && op.kind === "form" ? 1 : fadeA;
+        ThetaOrb9.draw(this, g, o.style && STYLES[o.style] ? o.style : style, t, lv, op && op.kind === "form" ? ot / ThetaOrb9.FORM_S : null);
+        g.restore(); return;
+      }
       if (st.g8 && window.ThetaOrb8 && op && op.kind === "ignite") { this._ignite(g, ot, t, lv, o.style && STYLES[o.style] ? o.style : style); return; }
       if (st.g8 && window.ThetaOrb8) { // a Generation 8 style: light in glass (web/orb8.js)
         g.save(); g.globalAlpha = fadeA; ThetaOrb8.draw(this, g, o.style && STYLES[o.style] ? o.style : style, t, lv); g.restore(); return;

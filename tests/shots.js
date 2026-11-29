@@ -326,8 +326,17 @@ async function waitUp(url) {
     { // Theta's look: live globes to swipe through for color, style, dots and opening (not menus of names)
       await page.waitForSelector("#tab-general .lk-row .lk-tile canvas", {timeout: 4000}).catch(() => {});
       const n = await page.$$eval("#tab-general .lk-row", rs => rs.map(r => r.querySelectorAll(".lk-tile canvas").length));
-      check(n.join(",") === "6,6,5,11,3", "look: color, style in two rows (Default 6, Marble 5), dots (11, with Nodes, Motes, Binary and Circuitry) and opening (3, with Sweep) each show live previews: " + n.join(","));
-      check(await page.$$eval("#tab-general .lk-fam", e => e.map(x => x.textContent).join(",")) === "Default,Marble", "the styles are grouped as Default and Marble");
+      check(n.join(",") === "6,6,5,10,11,3", "look: color, style in three rows (Default 6, Marble 5, Forms 10), dots (11, with Nodes, Motes, Binary and Circuitry) and opening (3, with Sweep) each show live previews: " + n.join(","));
+      check(await page.$$eval("#tab-general .lk-fam", e => e.map(x => x.textContent).join(",")) === "Default,Marble,Forms", "the styles are grouped as Default, Marble and Forms");
+      { // each Form opens with its own animation (web/orb9.js) and ends; it draws light while it plays
+        const r = await page.evaluate(() => Promise.all(ThetaOrb9.styles.map(s => new Promise(res => {
+          const cv = document.createElement("canvas"); cv.style.cssText = "position:fixed;left:0;top:0;width:200px;height:200px"; document.body.append(cv);
+          const o = ThetaOrb.mount(cv, {dots: 200, style: s}); let done = false; o.opening("converge", () => { done = true; }, 2);
+          setTimeout(() => { const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let lit = 0; for (let i = 3; i < d.length; i += 4) lit += d[i];
+            setTimeout(() => { res([s, o.open ? null : true, done, Math.round(lit / (d.length / 4))]); cv.remove(); }, 1500); }, 700);
+        }))));
+        check(r.length === 10 && r.every(x => x[2] && x[3] > 0), "each of the 10 Forms plays its own opening, lit, and it ends: " + JSON.stringify(r));
+      }
       { // a glass style (Generation 8) draws light in its preview tile
         const lit = await page.evaluate(() => { const cv = [...document.querySelectorAll("#tab-general .lk-row")][2].querySelectorAll("canvas")[0];
           const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let s = 0; for (let i = 3; i < d.length; i += 4) s += d[i]; return s / (d.length / 4); });

@@ -460,9 +460,14 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
 - Motes: soft specks in the same Siri-like light (a pale core in a wide glow).
 - Globe styles come in two families, each its own row of previews: Default (Urchin, Precision, Lumen, Flow, Signal,
   Rings) and Marble (Ribbons, Horizon, Plasma, Liquid, Nebula: light in glass, web/orb8.js).
+- Forms, the third style family (web/orb9.js, from the Avatar Lab's Generation 9): Grid, Rain, Facet, Shards, Flock,
+  Fireflies, Field, Strings, Atom and Orrery, each with its own idle, listening, thinking and speaking, and each with
+  its own opening (the cube assembles layer by layer, rain falls in, the crystal draws its edges, shards shoot in and
+  lock, a flock streams in, fireflies wake one by one, a ripple lays the field, strings are plucked, the atom and the
+  orrery spin out of their centers). Any opening setting plays the Form's own opening; Sweep ends in it.
 - Opening "Sweep" (orb.js `_sweep`): a fly-through in the Siri-like light (rings of light and streaks rush past as
   the camera banks, a band of light crosses the screen), everything gathers into one point and flashes, then a Marble
-  globe ignites from it (a Default globe fades in). Reduce Motion skips straight to the plain fade.
+  globe ignites from it, a Form plays its own opening, and a Default globe fades in. Reduce Motion skips straight to the plain fade.
 - Theta can send a voice note on its own (voice_note is always offered; persona.STYLE says when it beats text).
 - Watches (`server/watches.py`, tools watch_add/list/stop, GET/DELETE /api/watches): news and topic watches read
   Google News' public RSS, price watches read the product page's own price (JSON-LD, product/og price meta). A check

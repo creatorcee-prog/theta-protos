@@ -11,7 +11,9 @@
   const OPTS = {
     accent: [["Sky", "#4fd3ff"], ["Violet", "#a78bfa"], ["Mint", "#4ade80"], ["Amber", "#fbbf24"], ["Rose", "#fb7185"], ["White", "#f4f4f5"]],
     style: [["Urchin", "urchin"], ["Precision", "precision"], ["Lumen", "lumen"], ["Flow", "flow"], ["Signal", "signal"], ["Rings", "rings"],
-      ["Ribbons", "ribbons"], ["Horizon", "horizon"], ["Plasma", "plasma"], ["Liquid", "liquid"], ["Nebula", "nebula"]],  // the last five: light in glass (orb8.js)
+      ["Ribbons", "ribbons"], ["Horizon", "horizon"], ["Plasma", "plasma"], ["Liquid", "liquid"], ["Nebula", "nebula"],  // light in glass (orb8.js)
+      ["Grid", "grid"], ["Rain", "rain"], ["Facet", "facet"], ["Shards", "shards"], ["Flock", "flock"], ["Fireflies", "fireflies"],
+      ["Field", "field"], ["Strings", "strings"], ["Atom", "atom"], ["Orrery", "orrery"]],  // the Forms (orb9.js)
     dot: [["Circles", "circle"], ["Stars", "star"], ["Diamonds", "diamond"], ["Hexagons", "hexagon"], ["Triangles", "triangle"], ["Squares", "square"], ["Pentagons", "pentagon"],
       ["Nodes", "node"], ["Motes", "mote"], ["Binary", "binary"], ["Circuitry", "circuit"]],
     opening: [["Converge", "converge"], ["Signal", "signal"], ["Sweep", "sweep"]],
@@ -38,8 +40,10 @@
   const cur = () => ({accent: T.store("theta:accent") || "#4fd3ff", style: (window.ThetaOrb && ThetaOrb.style) || "urchin",
                       dot: (window.ThetaOrb && ThetaOrb.shape) || "circle", opening: T.store("theta:opening") || "converge"});
 
-  // the styles come in two families: Default (dots) and Marble (light in glass, web/orb8.js); each gets its own row
-  const GROUPS = {style: [["Default", ["urchin", "precision", "lumen", "flow", "signal", "rings"]], ["Marble", ["ribbons", "horizon", "plasma", "liquid", "nebula"]]]};
+  // the styles come in three families: Default (dots), Marble (light in glass, web/orb8.js) and Forms (shapes of light,
+  // web/orb9.js, each with its own opening); each gets its own row
+  const GROUPS = {style: [["Default", ["urchin", "precision", "lumen", "flow", "signal", "rings"]], ["Marble", ["ribbons", "horizon", "plasma", "liquid", "nebula"]],
+    ["Forms", ["grid", "rain", "facet", "shards", "flock", "fireflies", "field", "strings", "atom", "orrery"]]]};
   T.styleFamily = v => ((GROUPS.style.find(([, vs]) => vs.includes(v)) || ["Default"])[0]);
 
   // one live preview per option; the other three choices come from get() so every tile shows the whole look

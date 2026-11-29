@@ -22,7 +22,8 @@ DOTS = [("Circles", "circle"), ("Stars", "star"), ("Diamonds", "diamond"), ("Hex
 OPENINGS = [("Converge", "converge"), ("Signal", "signal"), ("Sweep", "sweep")]
 STYLES = [("Urchin", "urchin"), ("Precision", "precision"), ("Lumen", "lumen"), ("Flow", "flow"), ("Signal", "signal"),
           ("Rings", "rings"), ("Ribbons", "ribbons"), ("Horizon", "horizon"), ("Plasma", "plasma"), ("Liquid", "liquid"),
-          ("Nebula", "nebula")]  # theta-app's avatar styles (web/orb.js draws them)
+          ("Nebula", "nebula"), ("Grid", "grid"), ("Rain", "rain"), ("Facet", "facet"), ("Shards", "shards"), ("Flock", "flock"),
+          ("Fireflies", "fireflies"), ("Field", "field"), ("Strings", "strings"), ("Atom", "atom"), ("Orrery", "orrery")]  # theta-app's avatar styles (web/orb.js draws them)
 _LOOK = (("accent", ACCENTS), ("style", STYLES), ("dot", DOTS), ("opening", OPENINGS))
 LEVELS = [("Less", "less"), ("Default", "default"), ("More", "more")]
 RULES = [("Disagree with me when I'm wrong", "Disagree with me when I'm wrong, and say why."),
