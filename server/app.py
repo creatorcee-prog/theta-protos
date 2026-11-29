@@ -57,7 +57,7 @@ BOT_IDS = _BotIds()
 
 SETTINGS_DEFAULTS = {"proactive": True, "quiet": [22, 7], "tz": persona.DEFAULT_TZ, "loc": None, "bot_name": "Theta", "texts_auto": False,
                      "developer": True,
-                     "subagent_daily_usd": 0.05, "helpers": True, "two_drafts": False, "lookahead": True}  # helpers: a worker reads every message (server/helpers.py)  # what all workers together may spend a day (server/workers.py)  # developer details (setup steps, env vars, models, tokens): the owner's account
+                     "subagent_daily_usd": 0.25, "helpers": True, "two_drafts": False, "lookahead": True}  # helpers: a worker reads every message (server/helpers.py)  # what all workers together may spend a day (server/workers.py)  # developer details (setup steps, env vars, models, tokens): the owner's account
 
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
        "font-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self' blob:; "
@@ -560,6 +560,11 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
     cards = _card_from_grader(text, out, cards, dmeta)
     cards = approval_cards(approvals) + list(cards or [])
     if cards:  # approvals first, then rich cards tools asked for (ctx["cards"]): weather, link, connect...
+        try:  # visiting the same page twice never renders two identical link cards
+            from . import cards as _C
+            cards = _C.dedup(cards)
+        except Exception:  # noqa: BLE001
+            pass
         rmeta["cards"] = cards
     receipts = _undo_receipts(tctx, bot)
     if receipts:  # what the turn did that can be put back: a receipt line with Undo under the reply

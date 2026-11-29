@@ -266,6 +266,29 @@ def test_loop():
     check("notes: before the tools run, only the opening line shows; the result is said once, after", notes == ["Setting that up now."]
           and out == "Done: a nudge every Sunday at 10 AM. First one lands this Sunday." and out.count("Done:") == 1, (notes, out))
 
+    # caps: 32 steps and 360 s a turn unless the environment says otherwise
+    check("caps: 32 steps and 360 s by default", agent.MAX_STEPS == 32 and agent.TURN_SECONDS == 360,
+          (agent.MAX_STEPS, agent.TURN_SECONDS))
+
+    # a step that narrates past HOLD_MAX before calling a tool: none of that narration may reach the reply,
+    # and the ack it becomes is said once, not repeated at the top of the final answer
+    ev.clear(); notes.clear()
+    open1 = ("Looking into it now. I found this role at https://example.com/jobs/1 and it looks like a strong "
+             "match for what you asked for, so let me pull the details and check the next board too. " * 2)
+    SCRIPT[:] = [{"text": open1, "tool_calls": [tc("remind_me", {"text": "jobs", "in_minutes": 1}, "j1")]},
+                 {"text": "Looking into it now.", "tool_calls": [tc("remind_me", {"text": "jobs2", "in_minutes": 1}, "j2")]},
+                 {"text": "The role is https://example.com/jobs/1 — a strong match."}]
+    out = agent.run(route_for(), base_msgs("find me jobs"), emit, info={}, ctx={"bot": "theta"}, on_note=notes.append)
+    check("notes: a tool step's long narration never reaches the final reply",
+          out == "The role is https://example.com/jobs/1, a strong match." and "pull the details" not in out
+          and out.count("example.com/jobs/1") == 1, (out, notes))
+    check("notes: the streamed step is taken back with a reset",
+          any(e == "reset" and d.get("why") == "tools" for e, d in ev), ev)
+    last_reset = max(i for i, (e, _d) in enumerate(ev) if e == "reset")
+    after = "".join(d["text"] for e, d in ev[last_reset + 1:] if e == "delta")
+    check("notes: after the reset the stream is only the final answer", after == out, after)
+    check("notes: the same ack twice in a turn is said once", notes == ["Looking into it now."], notes)
+
     # a genuinely long answer still streams as it's written
     ev.clear(); notes.clear()
     long = "Here's a long answer with plenty of detail in it. " * 20
@@ -280,7 +303,7 @@ def test_loop():
                  else {"text": "Here's what I have."}] * (agent.MAX_STEPS + 4)
     info = {}
     out = agent.run(route_for(), base_msgs("loop forever"), lambda e, d: None, info=info, ctx={"bot": "theta"})
-    check("loop: capped at 6 model calls", len(CALLS) == agent.MAX_STEPS and info["steps"] == agent.MAX_STEPS,
+    check(f"loop: capped at {agent.MAX_STEPS} model calls", len(CALLS) == agent.MAX_STEPS and info["steps"] == agent.MAX_STEPS,
           len(CALLS))
     check("loop: last call forbids tools and says why", CALLS[-1]["tool_choice"] == "none"
           and "budget" in CALLS[-1]["messages"][-1]["content"] and out == "Here's what I have.",

@@ -249,11 +249,11 @@
   const BUDGETS = [[0, "Off"], [0.01, "1¢"], [0.02, "2¢"], [0.05, "5¢"], [0.1, "10¢"], [0.25, "25¢"], [0.5, "50¢"], [1, "$1"], [2, "$2"]];
   function workersGroup() {
     const wrap = el("div"), g = el("div", "group acc-form"), r = el("div", "row-set"), t = el("div", "txt");
-    const cur = Number((T.state.settings || {}).subagent_daily_usd ?? 0.05);
+    const cur = Number((T.state.settings || {}).subagent_daily_usd ?? 0.25);
     const sel = el("select"); sel.id = "set-worker-budget"; sel.setAttribute("aria-label", "Daily budget for workers");
     const opts = BUDGETS.some(([v]) => Math.abs(v - cur) < 1e-9) ? BUDGETS : BUDGETS.concat([[cur, money(cur)]]).sort((a, b) => a[0] - b[0]);
     for (const [v, l] of opts) { const o = el("option", null, l); o.value = String(v); o.selected = Math.abs(v - cur) < 1e-9; sel.append(o); }
-    const sub = el("span", null, "All of them together, a day. They run on DeepSeek; at about 0.1 to 0.2¢ a step, 5¢ is 3 to 6 jobs.");
+    const sub = el("span", null, "All of them together, a day. They run on DeepSeek; at about 0.1 to 0.2¢ a step, 25¢ is 15 to 30 jobs.");
     t.append(el("b", null, "Daily budget"), sub); r.append(t, sel); g.append(r);
     // helpers: a worker reads each message alongside Theta (server/helpers.py)
     const hr = el("div", "row-set"), ht = el("div", "txt"), hl = el("label", "switch"), hi = el("input"); hi.type = "checkbox"; hi.id = "set-helpers";

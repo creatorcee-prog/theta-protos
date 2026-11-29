@@ -12,9 +12,9 @@ of time is reported as such and dropped. Everything the workers read is outside 
 (tools.wrap) for them, and the merged result is marked untrusted for the main model.
 
 Spend: models.cost of every call is added to the day's total (setting "subagent_spend"); once it reaches
-setting "subagent_daily_usd" (default 0.05, shared with the background workers in server/workers.py) research
-refuses until tomorrow, and each angle stops before a step that could take the day past it. Every helper runs on
-DeepSeek. The usage of a run is in the
+setting "subagent_daily_usd" (default 0.25, shared with the background workers in server/workers.py) research
+refuses until tomorrow, and each angle stops before a step that could take the day past it. The cap is
+env-overridable with PROTOS_SUBAGENT_CAP. Every helper runs on DeepSeek. The usage of a run is in the
 output's last line and in ctx["research_usage"] (a list, one entry per research call in the turn).
 
 Note on time: agent.py gives every tool TOOL_SECONDS (20 s) before abandoning it. Until it honours a per-tool
@@ -31,7 +31,7 @@ READ_TOOLS = ("web_search", "history_search", "drive_search", "drive_read", "gma
 STEPS = 4
 SECONDS = 60
 MAX_TOKENS = 700
-DEFAULT_DAILY_USD = 0.05  # five cents a day for every worker together (research helpers and server/workers.py)
+DEFAULT_DAILY_USD = 0.25  # twenty-five cents a day for every worker together (research helpers and server/workers.py)
 ANGLE_CHARS = 1800
 
 _lock = threading.Lock()
@@ -61,6 +61,14 @@ def _day(now):
 
 
 def daily_cap():
+    """The day's pool: PROTOS_SUBAGENT_CAP wins, then the Settings > Usage > Workers value, then the default."""
+    import os
+    raw = (os.environ.get("PROTOS_SUBAGENT_CAP") or "").strip()
+    if raw:
+        try:
+            return float(raw)
+        except ValueError:
+            pass
     try:
         return float(db.get_setting("subagent_daily_usd", DEFAULT_DAILY_USD))
     except (TypeError, ValueError):

@@ -17,16 +17,26 @@
 cost_usd, approvals [{"id", "tool", "preview"}], sources, ttft (monotonic time of first text), emitted.
 """
 
+import os
 import re
 import threading
 import time
 
 from . import activity, db, models, persona, tools
 
-MAX_STEPS = 24
+
+def _env_int(name, default):
+    """An int from the environment, or the default when it's unset or not a number."""
+    try:
+        return int(os.environ.get(name) or default)
+    except (TypeError, ValueError):
+        return default
+
+
+MAX_STEPS = _env_int("PROTOS_MAX_STEPS", 32)
 TOOL_SECONDS = 20
 TOOL_TIMEOUT_AWARE = True  # a tool with its own "timeout" gets that long (see _run_tools)
-TURN_SECONDS = 300
+TURN_SECONDS = _env_int("PROTOS_TURN_SECONDS", 360)
 MAX_TOKENS = 2400
 MAX_SENDS = 10         # approval cards per turn (each card carries its own Approve / Discard)
 APPROVAL_TTL = 24 * 3600
@@ -418,7 +428,7 @@ def run(route, messages, emit, info=None, ctx=None, on_tool_start=None, max_step
     cands = [c for c in cands if models.supports_tools(c[0])] or cands
     ci = 0
     cleaner = persona.Cleaner()
-    state = {"sep": False, "hold": "", "held": on_note is not None, "notes": 0}
+    state = {"sep": False, "hold": "", "held": on_note is not None, "notes": 0, "seen_notes": set()}
 
     stopped = ctx.get("stopped") if callable(ctx.get("stopped")) else (lambda: False)
 
@@ -480,6 +490,7 @@ def run(route, messages, emit, info=None, ctx=None, on_tool_start=None, max_step
         if stopped():
             info["stopped"] = True
             break
+        mark = len(cleaner.full)  # what this step streams, so a tool step's words can be taken back below
         try:
             res = models.call(provider, model, msgs, specs, max_tokens, on_text=on_text,
                               tool_choice="none" if final else "auto", timeout=remaining)
@@ -501,13 +512,28 @@ def run(route, messages, emit, info=None, ctx=None, on_tool_start=None, max_step
         models.add_usage(info["usage"], res.get("usage"))
         calls = res.get("tool_calls") or []
         held, state["hold"] = state["hold"], ""
-        if held.strip() and calls and not final:
-            # only the opening sentence or two is a note; anything after it was written before the tools ran (a
-            # premature "Done: ..." the reply will say properly once they have), so it's dropped
-            note = _note_of(persona.clean(held).strip())
-            if note and state["notes"] < MAX_NOTES:  # the opening line, and one update; more is just chatter
-                state["notes"] += 1
-                on_note(note)
+        streamed = cleaner.full[mark:]  # this step's words, if any got past HOLD_MAX and streamed already
+        if calls and not final:
+            # a step that calls tools is progress, not the reply: none of its words survive into the final text.
+            # What it held becomes at most one short note (deduped against earlier notes); what it already
+            # streamed is taken back -- a `reset` event clears the phone's bubble and the cleaner starts over --
+            # so the final reply holds only the final no-tools answer, never the ack or the narration twice.
+            note = ""
+            if held.strip():
+                note = _note_of(persona.clean(held).strip())
+            elif streamed.strip():
+                note = _note_of(persona.clean(streamed).strip())
+            if note and on_note is not None and state["notes"] < MAX_NOTES:
+                key = " ".join(note.split()).lower()
+                if key not in state["seen_notes"]:
+                    state["seen_notes"].add(key)
+                    state["notes"] += 1
+                    on_note(note)
+            if streamed.strip():
+                cleaner = persona.Cleaner()
+                info["emitted"] = False
+                state["sep"] = False
+                emit("reset", {"why": "tools"})
         elif held:
             state["held"] = False
             on_text(held)

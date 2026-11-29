@@ -101,7 +101,7 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   `decide_approval` writes the outcome back onto the card. A send tool's `auto` hook still runs first.
 - Gmail archive / trash / mark read take a `query` (every inbox match, up to 2,000, one call). `gmail_filter` and
   `gmail_filter_delete` need `gmail.settings.basic`.
-- The agent shows at most two progress texts per turn, and runs up to 10 steps.
+- The agent shows at most two progress texts per turn, and runs up to 32 steps (`PROTOS_MAX_STEPS`, `PROTOS_TURN_SECONDS` set the caps; defaults 32 steps, 360 s).
 - Honest replies (`server/agent.py` unbacked_claim): a finished reply that says something was done (or promises to
   pick it up once an app is connected) when no tool did it is taken back with a `reset` event and sent back once to
   do it or say plainly it didn't; a repeat gets a plain note from code. Stop: POST /api/chat/stop {bot} (the
@@ -272,8 +272,8 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   runs the agent's apps unattended (sends still wait as approval cards) and posts the result in that agent's chat
   with a push; `agent_send {to, message}` hands a job to another agent by address, and the answer comes back to
   both chats; `jobs` lists them and stops one. Every worker runs on DeepSeek. All workers, the research helpers
-  included, share one daily budget, set in Settings > Usage > Workers (setting "subagent_daily_usd", default $0.05,
-  $0 to $5; Off stops them): a worker stops before any step that
+  included, share one daily budget, set in Settings > Usage > Workers (setting "subagent_daily_usd", default $0.25,
+  $0 to $5; Off stops them; env `PROTOS_SUBAGENT_CAP` overrides): a worker stops before any step that
   could take the day past it, and none starts once it's used. GET /api/workers, POST /api/workers/<id>/stop. Home
   shows a Workers list under the agents (running and the last day's), with Stop; developer accounts also see the
   day's spend.

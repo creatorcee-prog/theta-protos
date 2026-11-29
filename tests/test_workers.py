@@ -1,6 +1,6 @@
 """Workers (server/workers.py): agents have addresses like email; a worker takes a job into the background and posts
 its result in its agent's chat; agent_send hands a job to another agent by address and the answer comes back; every
-worker runs on DeepSeek; all workers together stay under the day's cap (five cents by default) and one stops before
+worker runs on DeepSeek; all workers together stay under the day's cap (twenty-five cents by default) and one stops before
 a step that would cross it. The model is faked."""
 import io, json, os, sys, tempfile, time
 sys.dont_write_bytecode = True
@@ -71,7 +71,7 @@ check("an agent's prompt gives its address and the team's", "Your address is job
 check("and Theta's prompt lists the team too, once there is one", "job-hunter@home" in persona.system_prompt("theta"))
 
 # ---------------------------------------------------------------- a background job
-check("the cap all workers share is five cents a day by default", abs(workers.cap() - 0.05) < 1e-9)
+check("the cap all workers share is twenty-five cents a day by default", abs(workers.cap() - 0.25) < 1e-9)
 out = tools.execute("start_job", {"title": "Find roles", "goal": "Find 3 remote roles"}, {"bot": "job-hunter"})
 check("start_job answers at once with the worker's address", "w1.job-hunter@home" in str(out), out)
 check("the worker runs on DeepSeek", wait(lambda: CALLS) and all(c["provider"] == "deepseek" for c in CALLS), CALLS[:2])
@@ -84,7 +84,7 @@ check("not in Theta's chat", not any(x["meta"].get("source") == "worker" for x i
 s, j = call("GET", "/api/workers")
 check("GET /api/workers lists the job, done, with its cost and the day's total",
       s == 200 and j["jobs"][0]["state"] == "done" and j["jobs"][0]["cost"] > 0 and abs(j["spent_usd"] - j["jobs"][0]["cost"]) < 1e-6
-      and j["cap_usd"] == 0.05, j)
+      and j["cap_usd"] == 0.25, j)
 check("the spend is the same pool the research helpers use", abs(subagents.spent_today() - j["spent_usd"]) < 1e-6)
 
 # ---------------------------------------------------------------- one agent hands a job to another
