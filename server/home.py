@@ -263,6 +263,23 @@ def stack(now=None):
                 break
     except Exception:  # noqa: BLE001
         pass
+    try:
+        from . import bg_tasks
+        for r in bg_tasks.running():
+            add(85, "task", "Running in the background", r.get("title") or "Background task",
+                f"up to {r.get('max_steps') or 45} steps", "chat:", "")
+            break
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from . import initiative
+        ups = [f for f in initiative.pending_followups(limit=5) if float(f.get("due_t") or 0) <= now + 86400]
+        if ups:
+            from .tools import fmt_time
+            add(75, "followup", "Checking later", ups[0].get("goal") or "Follow-up",
+                fmt_time(ups[0]["due_t"], now), "chat:", "")
+    except Exception:  # noqa: BLE001
+        pass
     nxt = db.get_setting("home_next_event")  # found in the background (tick), so Home never waits on Google
     if isinstance(nxt, dict) and nxt.get("start_t", 0) > now - 1800:
         mins = (nxt["start_t"] - now) / 60
