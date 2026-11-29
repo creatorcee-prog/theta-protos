@@ -538,8 +538,13 @@ def run(route, messages, emit, info=None, ctx=None, on_tool_start=None, max_step
                             return {}
                     names = [A.describe(c.get("name"), _a(c.get("args")), ctx)[0] for c in calls[:2]]
                     names = [n for n in names if n and not n.startswith("Using ")]
+                    names = list(dict.fromkeys(names))
+                    if len(names) == 2:  # "Searching the web for X and Searching the web for Y" -> "...for X and Y"
+                        m = re.match(r"^(.*\bfor )", names[0])
+                        if m and names[1].startswith(m.group(1)):
+                            names = [names[0] + " and " + names[1][len(m.group(1)):]]
                     if names:
-                        note = " and ".join(dict.fromkeys(names)) + "."
+                        note = " and ".join(names) + "."
                         note = note[0].upper() + note[1:]
                 except Exception:  # noqa: BLE001
                     note = ""

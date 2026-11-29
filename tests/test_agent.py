@@ -270,6 +270,14 @@ def test_loop():
     agent.run(route_for(), base_msgs("plan"), emit, info={}, ctx={"bot": "theta"}, on_note=notes.append)
     check("notes: an answer written early is not posted as an update", not any(n.startswith("Zion, Tue") for n in notes), notes)
 
+    # two searches in one quiet round read as one line
+    ev.clear(); notes.clear()
+    SCRIPT[:] = [{"text": "Looking.", "tool_calls": [tc("web_search", {"query": "a"}, "w1")]},
+                 {"text": "", "tool_calls": [tc("web_search", {"query": "zion weather"}, "w2"), tc("web_search", {"query": "zion lodging"}, "w3")]},
+                 {"text": "Here."}]
+    agent.run(route_for(), base_msgs("x"), emit, info={}, ctx={"bot": "theta"}, on_note=notes.append)
+    check("notes: two searches in a round are one line", len(notes) == 2 and notes[1].count("Searching the web") == 1 and "zion lodging" in notes[1], notes)
+
     # no tool call: the held opening still streams as the reply
     ev.clear(); notes.clear()
     SCRIPT[:] = [{"text": "Short answer."}]
