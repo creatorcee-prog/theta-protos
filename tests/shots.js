@@ -788,6 +788,24 @@ async function waitUp(url) {
         { const f = path.join(OUT, "28-habits.png"); await pa.screenshot({path: f}); console.log("shot " + f); }
         await pa.evaluate(() => Theta.close());
       }
+      { // agents act out what they're doing (web/features/props.js): the chat's typing globe, and a running worker on Home
+        const r = await pa.evaluate(() => new Promise(res => {
+          const row = document.createElement("div"); row.className = "pending-row"; const pend = document.createElement("div"); pend.className = "pending-orb";
+          pend.style.cssText = "width:40px;height:40px"; row.append(pend); document.getElementById("thread").append(row);
+          Theta.emit("activity", {kind: "search", text: "Searching the web for desks", state: "start"});
+          setTimeout(() => { const cv = pend.querySelector(".prop-cv"), d = cv ? cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data : [];
+            let lit = 0; for (let i = 3; i < d.length; i += 4) lit += d[i];
+            Theta.emit("activity", {text: "Thinking"});
+            const off = !pend.classList.contains("acting"); row.remove();
+            res({acting: !!cv, lit: Math.round(lit / Math.max(1, d.length / 4)), off, kinds: ThetaProps.KINDS.length,
+                 file: ThetaProps.kindOf({kind: "write", text: "Filing it under desks"}), wait: ThetaProps.kindOf({text: "Waiting for your OK"})}); }, 400);
+        }));
+        check(r.acting && r.lit > 2 && r.off && r.kinds === 10 && r.file === "file" && r.wait === "wait",
+          "the typing globe acts out the step it's on (searching here), and stops for plain thinking: " + JSON.stringify(r));
+        await pa.evaluate(() => { const b = document.getElementById("chat-back"); if (b && !document.getElementById("chat").hidden) b.click(); }); await sleep(600);
+        await pa.waitForSelector("#home .wk-prop", {timeout: 4000}).catch(() => {});
+        check(await pa.$("#home .wk-prop") !== null, "a running worker's row on Home acts out its current step");
+      }
       await actx.close();
     }
     { // HDR (web/hdr.js): on a P3 screen the colors are in P3; the glow layer's light goes past SDR white, more as it

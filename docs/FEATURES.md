@@ -512,9 +512,10 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
 - Spending & travel (server/habits.py, Home): spending by month and category from the bank, top merchants and
   subscriptions, months kept past the bank's 90-day window; trips away from home, days away, distance, and visits
   to your places (with the Shortcut's exact points). Tool habits_summary.
-- Updates during longer jobs (server/agent.py): a short line for each round of tools, up to MAX_NOTES (8) a turn; a
-  round the model leaves quiet gets an honest line written from its calls (server/activity.py); an answer drafted
-  before a last tool call is never posted as an update. evals/updates.py measures it live: the share of a long
+- Updates during longer jobs (server/agent.py on_update): one live bubble per job, rewritten in Theta's words each
+  round (event ack_edit); a line that changes the plan gets a bubble of its own; a round the model leaves quiet gets
+  a line from a quick model call on what that round found (in the background, workers' budget); an answer drafted
+  early is never posted as an update, and "St." doesn't end a sentence. The reply's meta.updates counts them. evals/updates.py measures it live: the share of a long
   task's tool rounds that got a short update (the bar is 80%).
 - The network (server/network.py, Home > Network): projects, people, places and topics as nodes, read from the
   files and tags (kind-prefixed tags: person-ana, place-zion...); decisions and experiences link them; every filed
@@ -523,4 +524,8 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   links and dated timeline. It points out connections you might miss: two things that share links but never came
   up together, what keeps coming back, projects gone quiet, an earlier decision on what's up now. The sheet: those,
   a live map in Theta's dots (tap a dot for its links and timeline) and a timeline by month.
+- Agents act out what they're doing (web/features/props.js, from the approved Activity Props proposal): each look
+  family (Default dots, Lattice, Crystal, Swarm, Wave, Orbits, Marble) has props for ten steps (search, read, write,
+  send, browse, call, helpers, image, file, wait). The chat's typing globe acts out the current step; a running
+  worker's row on Home acts out its own (GET /api/workers: job.doing). Reduce Motion: one still frame.
 

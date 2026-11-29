@@ -371,11 +371,34 @@ def _claims(sentence):
     return bool(_CLAIM.search(sentence)) and not _DOING.match(sentence.strip())
 
 
+_ABBR = {"st", "mr", "mrs", "ms", "dr", "vs", "ave", "mt", "jr", "sr", "no", "etc", "e.g", "i.e", "u.s", "approx", "est", "dept", "inc", "co"}
+# an answer, not an update: "Short version: ...", "Here's...", a heading, a list, bold
+_ANSWERISH = re.compile(r"(?i)^(short version|here'?s|bottom line|in short|tl;?dr|the answer|answer:|so,? the|overall|verdict|#|[-*•]\s|\d+\.\s)|\*\*")
+# something changed the plan: that gets its own bubble; plain progress rewrites the live one
+_PLAN = re.compile(r"(?i)\b(instead|switching|can'?t|couldn'?t|came (back )?empty|empty|failed|timed out|no luck|blocked|is down|isn'?t working|changing|rather than|so i'?m|going straight)\b")
+ROLLING_MAX = 40  # live-bubble rewrites a turn (one bubble, so many are fine)
+
+
+def _sentences(text):
+    """Sentences, without breaking after "St." or "Dr." or an initial."""
+    out, start = [], 0
+    for m in re.finditer(r"[.!?]\s+", text):
+        word = re.findall(r"[\w.]+$", text[start:m.start()])
+        w = (word[0] if word else "").lower().rstrip(".")
+        if w in _ABBR or (len(w) == 1 and w.isalpha()):
+            continue
+        out.append(text[start:m.end()].strip())
+        start = m.end()
+    if text[start:].strip():
+        out.append(text[start:].strip())
+    return [p for p in out if p]
+
+
 def _note_of(text):
     """The note from text written before the tools ran: its first sentence, plus the second when the first is
     just "On it." and the second doesn't already claim a result. "" when even the first is too long."""
-    parts = [p for p in re.split(r"(?<=[.!?])\s+", text.split("\n\n")[0].strip()) if p]
-    if not parts or len(parts[0]) > NOTE_MAX or _claims(parts[0]):
+    parts = _sentences(text.split("\n\n")[0].strip())
+    if not parts or len(parts[0]) > NOTE_MAX or _claims(parts[0]) or _ANSWERISH.search(parts[0]):
         return ""
     out = parts[0]
     if len(out) < 25 and len(parts) > 1 and not _claims(parts[1]) and len(out) + len(parts[1]) < NOTE_MAX:
@@ -383,8 +406,73 @@ def _note_of(text):
     return out
 
 
+def _dup(state, note):
+    key = " ".join(note.split()).lower()
+    if key in state["seen_notes"]:
+        return True
+    state["seen_notes"].add(key)
+    return False
+
+
+def _from_calls(calls, ctx):
+    """A few honest words about a round of tools, from the calls themselves (server/activity.py)."""
+    try:
+        from . import activity as A
+
+        def _a(v):
+            try:
+                return json.loads(v) if isinstance(v, str) else v
+            except ValueError:
+                return {}
+        names = [A.describe(c.get("name"), _a(c.get("args")), ctx)[0] for c in calls[:2]]
+        names = list(dict.fromkeys(n for n in names if n and not n.startswith("Using ")))
+        if len(names) == 2:  # "Searching the web for X and Searching the web for Y" -> "...for X and Y"
+            m = re.match(r"^(.*\b(?:for|Opening) )", names[0])
+            if m and names[1].startswith(m.group(1)):
+                names = [names[0] + " and " + names[1][len(m.group(1)):]]
+        if not names:
+            return ""
+        note = " and ".join(names) + "."
+        return note[0].upper() + note[1:]
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+SUM_PROMPT = ("You are Theta, partway through a job for the user: {ask}\nWhat your last steps turned up:\n{found}\nNext you're: {next}.\n"
+              "Write ONE short update for the user, first person, under 15 words: what you've found so far, then what's next. "
+              "No greeting, no answer to the whole question, no markdown.")
+
+
+def _sum_in_background(state, info, msgs, calls, ctx, on_update):
+    """A quiet round's update: a quick, cheap model call on what the last round found (the workers' budget pays)."""
+    ask = next((str(m.get("content") or "")[-400:] for m in reversed(msgs) if m.get("role") == "user" and not str(m.get("content") or "").startswith("[The user added")), "")
+    found = "\n".join(str(m.get("content") or "")[:500] for m in msgs[-4:] if m.get("role") == "tool") or "(nothing yet)"
+    nxt = _from_calls(calls, ctx) or "taking the next step"
+    state["summing"] = True
+
+    def go():
+        try:
+            from . import subagents
+            r = models.call("deepseek", models.default_model("deepseek"), [{"role": "user", "content": SUM_PROMPT.format(ask=ask, found=found[:1800], next=nxt)}], max_tokens=60)
+            try:
+                subagents._spend(models.cost(models.default_model("deepseek"), r.get("usage") or {}, "deepseek"), time.time())
+            except Exception:  # noqa: BLE001
+                pass
+            line = _sentences(persona.clean(str(r.get("text") or "")).strip().strip('"'))
+            line = line[0] if line else ""
+            if line and len(line) <= NOTE_MAX and not _ANSWERISH.search(line) and not state["over"] and not _dup(state, line):
+                state["rolling"] += 1
+                info["updates"] += 1
+                on_update(line)
+        except Exception:  # noqa: BLE001  no model, no budget: the live status line still shows the step
+            pass
+        finally:
+            state["summing"] = False
+    threading.Thread(target=go, name="update-line", daemon=True).start()
+
+
 def run(route, messages, emit, info=None, ctx=None, on_tool_start=None, max_steps=MAX_STEPS,
-        turn_seconds=TURN_SECONDS, max_tokens=MAX_TOKENS, on_note=None):
+        turn_seconds=TURN_SECONDS, max_tokens=MAX_TOKENS, on_note=None, on_update=None):
     """Run the loop for one chat turn and return the final (cleaned) text. Raises models.ModelError if
     no candidate could answer before anything happened (no text sent, no write tool run, no approval).
     A failure after that returns what there is, with info["error"] set."""
@@ -430,7 +518,8 @@ def run(route, messages, emit, info=None, ctx=None, on_tool_start=None, max_step
     cands = [c for c in cands if models.supports_tools(c[0])] or cands
     ci = 0
     cleaner = persona.Cleaner()
-    state = {"sep": False, "hold": "", "held": on_note is not None, "notes": 0, "seen_notes": set()}
+    state = {"sep": False, "hold": "", "held": on_note is not None, "notes": 0, "seen_notes": set(), "rolling": 0, "summing": False, "over": False}
+    info.setdefault("updates", 0)
 
     stopped = ctx.get("stopped") if callable(ctx.get("stopped")) else (lambda: False)
 
@@ -526,34 +615,29 @@ def run(route, messages, emit, info=None, ctx=None, on_tool_start=None, max_step
             elif streamed.strip():  # a long text before a tool is usually the answer drafted early: only a line
                 first = _note_of(persona.clean(streamed).strip())  # that reads as doing ("Checking...") is an update
                 note = first if first and _DOING.match(first) else ""
-            if not note and info["steps"] >= 2 and on_note is not None:
-                # a round of tools with no line from the model: say in a few honest words what it's doing now,
-                # from the calls themselves (server/activity.py), so a long job never goes quiet
-                try:
-                    from . import activity as A
-                    def _a(v):
-                        try:
-                            return json.loads(v) if isinstance(v, str) else v
-                        except ValueError:
-                            return {}
-                    names = [A.describe(c.get("name"), _a(c.get("args")), ctx)[0] for c in calls[:2]]
-                    names = [n for n in names if n and not n.startswith("Using ")]
-                    names = list(dict.fromkeys(names))
-                    if len(names) == 2:  # "Searching the web for X and Searching the web for Y" -> "...for X and Y"
-                        m = re.match(r"^(.*\bfor )", names[0])
-                        if m and names[1].startswith(m.group(1)):
-                            names = [names[0] + " and " + names[1][len(m.group(1)):]]
-                    if names:
-                        note = " and ".join(names) + "."
-                        note = note[0].upper() + note[1:]
-                except Exception:  # noqa: BLE001
-                    note = ""
-            if note and on_note is not None and state["notes"] < MAX_NOTES:
-                key = " ".join(note.split()).lower()
-                if key not in state["seen_notes"]:
-                    state["seen_notes"].add(key)
+            if on_update is not None:
+                # One live bubble per job (on_update rewrites it); a line that changes the plan gets a bubble of its
+                # own (on_note). A round the model leaves quiet gets a line from a quick model call about what the
+                # last round found, written in the background so the job never waits for it.
+                if note and not _dup(state, note):
+                    if state["notes"] == 0 or (_PLAN.search(note) and state["notes"] < MAX_NOTES):
+                        state["notes"] += 1
+                        on_note(note)
+                    elif state["rolling"] < ROLLING_MAX:
+                        state["rolling"] += 1
+                        on_update(note)
+                    if info["steps"] >= 2:
+                        info["updates"] += 1
+                elif info["steps"] >= 2 and not state["summing"] and state["rolling"] < ROLLING_MAX:
+                    _sum_in_background(state, info, msgs, calls, ctx, on_update)
+            else:
+                if not note and info["steps"] >= 2 and on_note is not None:
+                    note = _from_calls(calls, ctx)  # no live bubble here (workers, tests): a line from the calls
+                if note and on_note is not None and state["notes"] < MAX_NOTES and not _dup(state, note):
                     state["notes"] += 1
                     on_note(note)
+                    if info["steps"] >= 2:
+                        info["updates"] += 1
             if streamed.strip():
                 cleaner = persona.Cleaner()
                 info["emitted"] = False
@@ -614,6 +698,7 @@ def run(route, messages, emit, info=None, ctx=None, on_tool_start=None, max_step
     if tail:
         info["emitted"] = True
         emit("delta", {"text": tail})
+    state["over"] = True  # a background update line that lands after the reply is dropped
     info["cost_usd"] = models.cost(info.get("model"), info["usage"], info.get("provider"))
     info.pop("_act", None)
     return cleaner.text()

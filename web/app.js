@@ -1015,8 +1015,13 @@
           // "On it." is its own message, above the working globe and the reply that follows
           markRead();
           if (!S.msgs.has(data.id)) { remember(data); receipt(null); thread.insertBefore(item(data, {anim: true}), prow.isConnected ? prow : null); regroup(); }
+        } else if (ev === "ack_edit" && data && data.id != null) {
+          // the live progress bubble on a long job: rewritten in place each round (server/agent.py on_update)
+          const m = S.msgs.get(data.id);
+          if (m) { m.text = data.text; const n = thread.querySelector(`[data-key="m${data.id}"]`);
+            if (n) { const fresh = item(m, {}); fresh.classList.add("upd-in"); n.replaceWith(fresh); regroup(); } }
         } else if (ev === "activity" && data) {
-          markRead(); setLive(data);
+          markRead(); setLive(data); Theta.emit("activity", data);  // the typing globe acts it out (web/features/props.js)
         } else if (ev === "tool" && data) {
           markRead();
           if (data.name === "react") sawReact = true;

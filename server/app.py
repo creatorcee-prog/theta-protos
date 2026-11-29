@@ -455,10 +455,23 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
                                                                  "reply_to": user["id"]}))
         acked["done"] = True
 
-    def on_note(note):  # the model's own line before its tool calls: the ack, or a progress text after it
+    rolling = {"id": None}
+
+    def on_note(note):  # the model's own line before its tool calls: the ack, or a line that changes the plan
         acked["done"] = True
+        rolling["id"] = None  # the next progress line starts a fresh live bubble under this one
         emit("ack", db.add_message(bot, "assistant", note, {"ack": True, "progress": True, "tier": route.tier,
                                                             **tag, "reply_to": user["id"]}))
+
+    def on_update(line):  # progress on a long job: one live bubble, rewritten each round (server/agent.py)
+        acked["done"] = True
+        if rolling["id"] is None:
+            m = db.add_message(bot, "assistant", line, {"ack": True, "progress": True, "live": True, "tier": route.tier, **tag, "reply_to": user["id"]})
+            rolling["id"] = m["id"]
+            emit("ack", m)
+        else:
+            m = db.update_message(rolling["id"], text=line)
+            emit("ack_edit", {"id": rolling["id"], "text": line})
 
     def on_tool_start(_calls):  # no stock "On it." when the model went straight to a tool: the status line shows it
         acked["done"] = True
@@ -493,7 +506,7 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
     tctx["checkpoint"] = lambda m, i: runtime.checkpoint(bot, user["id"], route, m, i)
     try:
         final = agent.run(route, msgs, emit_held, info=info, ctx=tctx,
-                          on_tool_start=on_tool_start, on_note=on_note, max_tokens=agent.MAX_TOKENS)
+                          on_tool_start=on_tool_start, on_note=on_note, on_update=on_update, max_tokens=agent.MAX_TOKENS)
     finally:
         runtime.end(bot, run)
         log_row["tried"] = info.get("tried") or [f"{provider}/{model}"]
@@ -530,7 +543,7 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
         out = "Done." if info.get("tools") and not info.get("error") else "Sorry, that didn't work. Try again?"
         emit("delta", {"text": out})
     rmeta = {"model": log_row["model"], "provider": log_row["provider"], "tier": route.tier,
-             "steps": info.get("steps") or 0}
+             "steps": info.get("steps") or 0, "updates": info.get("updates") or 0}
     if silent:
         rmeta.update(silent=True, read=True)
     rmeta.update(dmeta)

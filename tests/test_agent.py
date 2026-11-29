@@ -254,17 +254,17 @@ def test_loop():
 
     # a round with no line from the model still gets a short update, written from the calls themselves
     ev.clear(); notes.clear()
-    SCRIPT[:] = [{"text": "Checking two things.", "tool_calls": [tc("web_search", {"query": "zion weather"}, "q1")]},
-                 {"text": "", "tool_calls": [tc("web_search", {"query": "zion lodging"}, "q2")]},
+    SCRIPT[:] = [{"text": "Checking two things.", "tool_calls": [tc("history_search", {"query": "zion weather"}, "q1")]},
+                 {"text": "", "tool_calls": [tc("history_search", {"query": "zion lodging"}, "q2")]},
                  {"text": "Here's the plan."}]
     agent.run(route_for(), base_msgs("plan zion"), emit, info={}, ctx={"bot": "theta"}, on_note=notes.append)
     check("notes: a quiet round gets an honest line from its calls", notes[0] == "Checking two things." and len(notes) == 2
-          and "zion lodging" in notes[1].lower() and notes[1].startswith("Searching"), notes)
+          and "zion lodging" in notes[1].lower() and notes[1].startswith("Looking back"), notes)
 
     # an answer drafted before a last tool call isn't an update
     ev.clear(); notes.clear()
     draft = "Zion, Tue Dec 8 to Thu Dec 10. " + "The canyon shuttle stops in winter, so you drive in yourself. " * 5
-    SCRIPT[:] = [{"text": "Planning it now.", "tool_calls": [tc("web_search", {"query": "a"}, "d1")]},
+    SCRIPT[:] = [{"text": "Planning it now.", "tool_calls": [tc("history_search", {"query": "a"}, "d1")]},
                  {"text": draft, "tool_calls": [tc("remind_me", {"text": "x", "in_minutes": 1}, "d2")]},
                  {"text": "Done: the plan, and a reminder."}]
     agent.run(route_for(), base_msgs("plan"), emit, info={}, ctx={"bot": "theta"}, on_note=notes.append)
@@ -272,11 +272,51 @@ def test_loop():
 
     # two searches in one quiet round read as one line
     ev.clear(); notes.clear()
-    SCRIPT[:] = [{"text": "Looking.", "tool_calls": [tc("web_search", {"query": "a"}, "w1")]},
-                 {"text": "", "tool_calls": [tc("web_search", {"query": "zion weather"}, "w2"), tc("web_search", {"query": "zion lodging"}, "w3")]},
+    SCRIPT[:] = [{"text": "Looking.", "tool_calls": [tc("history_search", {"query": "a"}, "w1")]},
+                 {"text": "", "tool_calls": [tc("history_search", {"query": "zion weather"}, "w2"), tc("history_search", {"query": "zion lodging"}, "w3")]},
                  {"text": "Here."}]
     agent.run(route_for(), base_msgs("x"), emit, info={}, ctx={"bot": "theta"}, on_note=notes.append)
-    check("notes: two searches in a round are one line", len(notes) == 2 and notes[1].count("Searching the web") == 1 and "zion lodging" in notes[1], notes)
+    check("notes: two searches in a round are one line", len(notes) == 2 and notes[1].count("Looking back") == 1 and "zion lodging" in notes[1], notes)
+
+    # the chat's live bubble (on_update): progress rewrites one bubble; a line that changes the plan gets its own
+    ev.clear(); notes.clear(); ups = []
+    SCRIPT[:] = [{"text": "Pulling Tacoma listings near Las Vegas.", "tool_calls": [tc("history_search", {"query": "a"}, "u1")]},
+                 {"text": "Three listings so far.", "tool_calls": [tc("history_search", {"query": "b"}, "u2")]},
+                 {"text": "Search came back empty, so I'm going straight to the dealers.", "tool_calls": [tc("history_search", {"query": "c"}, "u3")]},
+                 {"text": "Five listings now.", "tool_calls": [tc("history_search", {"query": "d"}, "u4")]},
+                 {"text": "Here are the three best."}]
+    info = {}
+    agent.run(route_for(), base_msgs("tacomas"), emit, info=info, ctx={"bot": "theta"}, on_note=notes.append, on_update=ups.append)
+    check("live bubble: the first line and plan changes are bubbles, plain progress rewrites the live one",
+          notes == ["Pulling Tacoma listings near Las Vegas.", "Search came back empty, so I'm going straight to the dealers."]
+          and ups == ["Three listings so far.", "Five listings now."] and info["updates"] == 3, (notes, ups, info.get("updates")))
+
+    # a quiet round: a quick model call writes the line from what the last round found, in the background
+    ev.clear(); notes.clear(); ups.clear()
+    SCRIPT[:] = [{"text": "Checking prices.", "tool_calls": [tc("history_search", {"query": "a"}, "s1")]},
+                 {"text": "", "tool_calls": [tc("history_search", {"query": "b"}, "s2")]},
+                 {"text": "Done comparing."}]
+    real_call = models.call
+    def sum_call(provider, model, messages, tools_=None, max_tokens=1024, **kw):
+        if "ONE short update" in str(messages[-1].get("content")):
+            return {"text": "Found two prices so far; checking a third store.", "tool_calls": [], "usage": {}}
+        return real_call(provider, model, messages, tools_, max_tokens, **kw)
+    models.call = sum_call
+    real_thread = agent.threading.Thread
+    class Now:
+        def __init__(self, target): self.t = target
+        def start(self): self.t()
+    def Inline(*a, **kw):  # the background update line runs at once, so a quick test turn doesn't end before it lands
+        return Now(kw["target"]) if kw.get("name") == "update-line" else real_thread(*a, **kw)
+    agent.threading.Thread = Inline
+    agent.run(route_for(), base_msgs("prices"), emit, info={}, ctx={"bot": "theta"}, on_note=notes.append, on_update=ups.append)
+    agent.threading.Thread = real_thread
+    models.call = real_call
+    check("a quiet round gets a line about what it found, not the step's name", ups == ["Found two prices so far; checking a third store."], ups)
+
+    # the two bugs the live measurement found
+    check("a sentence doesn't end at \"St.\"", agent._note_of("I'll pull up the top-rated spots in St. George. Then hours.") == "I'll pull up the top-rated spots in St. George.")
+    check("an answer isn't an update", agent._note_of("Short version: the heat pump wins on bills.") == "" and agent._note_of("**Don't refinance now.**") == "")
 
     # no tool call: the held opening still streams as the reply
     ev.clear(); notes.clear()

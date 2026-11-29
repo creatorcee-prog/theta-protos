@@ -41,8 +41,9 @@ def measure(h, text, cap):
     reply = next((m for m in reversed(msgs) if m["role"] == "assistant" and not (m.get("meta") or {}).get("progress")), None)
     steps = int(((reply or {}).get("meta") or {}).get("steps") or 0)
     tools = ((reply or {}).get("meta") or {}).get("tools") or []
+    counted = ((reply or {}).get("meta") or {}).get("updates")  # the live bubble is rewritten in place, so the reply counts them
     return {"task": text[:60], "rounds": steps, "tools": len(tools), "notes": [n["text"] for n in notes], "ms": ms,
-            "chances": max(0, steps - 2), "updates": max(0, len(notes) - 1)}
+            "chances": max(0, steps - 2), "updates": counted if counted is not None else max(0, len(notes) - 1)}
 
 
 def main():

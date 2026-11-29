@@ -819,3 +819,8 @@ html.p3 { --im-blue: color(display-p3 0.0392 0.5176 1); }
 .tray-st { font-size: var(--fs-sm); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tray-site { font-size: var(--fs-xs); color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .tray-chev { transition: none; } }
+
+/* the live progress bubble on a long job: each rewrite fades in */
+.upd-in .msg { animation: updIn .35s ease both; }
+@keyframes updIn { from { opacity: .35; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .upd-in .msg { animation: none; } }

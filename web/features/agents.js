@@ -157,7 +157,11 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
       t.append(el("b", null, j.title), el("small", null, `${j.address} · ${state}${j.ended ? " · " + ago(j.ended) : ""}`));
       t.setAttribute("aria-label", `${j.title}, ${state}, by ${ag.name || j.agent}`);
       t.addEventListener("click", () => T.agents.open(j.agent));
-      r.append(el("span", "wk-dot"), t);
+      if (j.state === "running" && window.ThetaProps) {  // acting out its current step, in its agent's look
+        const cv = el("canvas", "wk-prop"); cv.setAttribute("aria-hidden", "true"); r.append(cv, t);
+        ThetaProps.mount(cv, {style: (ag.look && ag.look.style) || (ag.id === "theta" || !ag.id ? (window.ThetaOrb && ThetaOrb.style) : "urchin"),
+          color: ag.color || T.store("theta:accent") || "#4fd3ff", kind: ThetaProps.kindOf(j.doing) || "search"});
+      } else r.append(el("span", "wk-dot"), t);
       if (j.state === "running") {
         const st = el("button", "wk-stop", "Stop"); st.type = "button";
         st.addEventListener("click", async () => { st.disabled = true; try { await T.post(`/api/workers/${encodeURIComponent(j.id)}/stop`, {}); toast("Stopping. What it has so far will be posted."); } catch (e) { toast("It already finished."); } loadWorkers(); });

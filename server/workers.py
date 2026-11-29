@@ -179,7 +179,10 @@ def _run(job, route):
         def keep(m, i):  # the worker's own chat, step by step, for Settings > Workers
             _log_chat(jid, m)
         wctx.update(stopped=stopped, checkpoint=keep)
-        out = agent.run(route, msgs, lambda ev, data: None, info=info,
+        def on_ev(ev, data):  # what it's doing right now, for Home's worker rows (they act it out: web/features/props.js)
+            if ev == "activity" and isinstance(data, dict) and data.get("state") == "start":
+                live["doing"] = {"kind": data.get("kind") or "read", "text": str(data.get("text") or "")[:80]}
+        out = agent.run(route, msgs, on_ev, info=info,
                         ctx=wctx,
                         max_steps=MAX_STEPS) or ""
     except models.ModelError as e:
@@ -360,7 +363,8 @@ def _route_api(req, start_resp):
     from .app import HTTPError, respond_json
     p, m = req.path, req.method
     if p == "/api/workers" and m == "GET":
-        return respond_json(start_resp, {"jobs": list(reversed(all_jobs())), "spent_usd": round(spent(), 6), "cap_usd": cap(),
+        jobs = [dict(j, doing=(_live.get(j["id"]) or {}).get("doing")) if j.get("state") == "running" else j for j in reversed(all_jobs())]
+        return respond_json(start_resp, {"jobs": jobs, "spent_usd": round(spent(), 6), "cap_usd": cap(),
                                          "left_usd": round(left(), 6), "rig": RIG,
                                          "addresses": {a["id"]: address(a["id"]) for a in agents.all_agents()}})
     if p.startswith("/api/workers/") and m == "GET":  # one job: its chat and what it filed (Settings > Workers)

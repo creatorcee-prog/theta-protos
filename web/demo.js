@@ -215,7 +215,8 @@
     if (p === "/api/workers" && method === "GET") {  // two sample jobs: one finished, one working for its first 25 s
       const t0 = Math.round(started / 1000), run = Date.now() - started < 25000;
       return json({spent_usd: 0.0123, cap_usd: 0.25, left_usd: 0.2377, rig: "home", jobs: [
-        {id: "jd2", agent: "theta", address: "w2.theta@home", title: "Compare 5 standing desks", state: run ? "running" : "done", started: t0, ended: run ? null : t0 + 25, cost: 0.004},
+        {id: "jd2", agent: "theta", address: "w2.theta@home", title: "Compare 5 standing desks", state: run ? "running" : "done", started: t0, ended: run ? null : t0 + 25, cost: 0.004,
+          doing: run ? {kind: "search", text: "Searching the web for standing desks under $500"} : null},
         {id: "jd1", agent: "theta", address: "w1.theta@home", title: "Sort newsletters into Later", state: "done", started: t0 - 3600, ended: t0 - 3400, cost: 0.0083}]});
     }
     if (p.startsWith("/api/workers/") && method === "POST") return json({ok: true});
