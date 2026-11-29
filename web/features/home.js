@@ -13,7 +13,8 @@
 
   const css = document.createElement("style");
   css.textContent = `
-#home .home-mid { bottom: 0; overflow-y: auto; overflow-x: hidden; align-content: start; -webkit-overflow-scrolling: touch;
+/* the feed scrolls up under a see-through header (like the chat's), not under a black strip that cut the globe off */
+#home .home-mid { top: 0; padding-top: calc(var(--sat) + 92px); bottom: 0; overflow-y: auto; overflow-x: hidden; align-content: start; -webkit-overflow-scrolling: touch;
   padding-bottom: calc(var(--home-bottom-h, calc(var(--sab) + 150px)) + 16px); scrollbar-width: none; }
 #home .home-mid::-webkit-scrollbar { display: none; }
 #home.has-feed .home-bottom { padding-top: 30px; background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, .5) 40px); }

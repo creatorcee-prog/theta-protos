@@ -63,7 +63,13 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
   -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
   transition: transform .15s var(--ease), background .15s;
 }
-.round:active { transform: scale(.94); background: var(--raised); }
+.round:active { transform: scale(.94); background: rgba(70, 70, 76, .6); }
+/* every tappable thing presses like the chat header's buttons: a small squeeze and a lighter glass */
+:is(button, .btn-dark, .btn-white, .hx, .hf-tile, .hp, .chip, .tray-sum, .cards-crow, .result, .app-row button):not(:disabled) {
+  transition: transform .15s var(--ease), background-color .15s, filter .15s; }
+:is(button, .btn-dark, .btn-white, .hx, .hf-tile, .hp, .chip, .tray-sum, .cards-crow, .result, .app-row button):not(:disabled):active {
+  transform: scale(.96); filter: brightness(1.25); }
+@media (prefers-reduced-motion: reduce) { :is(button, .hx, .hf-tile, .tray-sum):active { transform: none !important; } }
 .round.lg { width: 56px; height: 56px; }
 .round.lg svg { width: 24px; height: 24px; }
 
@@ -90,11 +96,14 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 
 /* ---------- home ---------- */
 .topbar {
-  position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: center;
-  padding: calc(var(--sat) + 10px) calc(var(--sar) + 18px) 0 calc(var(--sal) + 18px); z-index: 2;
+  position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: flex-start;
+  padding: calc(var(--sat) + 8px) calc(var(--sar) + 12px) 26px calc(var(--sal) + 12px); z-index: 5; pointer-events: none;
+  background: linear-gradient(rgba(0, 0, 0, .85), rgba(0, 0, 0, .5) 60%, rgba(0, 0, 0, 0));  /* the chat header's small fade */
 }
-.topbar .round { width: 52px; height: 52px; }
-#home-me { background: var(--fill); box-shadow: 0 0 0 4px var(--sunk); border-color: var(--fill-2); color: var(--text-2); }
+.topbar > * { pointer-events: auto; }
+.topbar .round { width: 44px; height: 44px; background: rgba(44, 44, 48, .5); border: 1px solid rgba(255, 255, 255, .1);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); }
+#home-me { color: var(--text-2); }
 .home-mid { position: absolute; left: 0; right: 0; top: calc(var(--sat) + 92px); display: grid; justify-items: center; }
 .home-bot { display: grid; justify-items: center; gap: 2px; padding: 8px 18px; border-radius: var(--r-xl); max-width: 92vw; }
 .home-orb-wrap { position: relative; width: 220px; height: 220px; margin: -30px 0 -34px; }

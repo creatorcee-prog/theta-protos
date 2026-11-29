@@ -1178,6 +1178,7 @@
   function sizeTa() {
     // measured only when it's on screen: sized while the chat is hidden, scrollHeight is 0 and the box squeezed to its
     // padding, cutting the placeholder in half until the next keystroke
+    if (suggestion && ta.offsetParent) fitSuggest();  // first: a long placeholder counts toward the box's height
     ta.style.height = "auto"; if (ta.offsetParent && ta.scrollHeight) ta.style.height = Math.min(140, ta.scrollHeight) + "px";
     const has = !!ta.value.trim() || queue.length > 0;
     if (has && !form.classList.contains("has-text")) { const d = $("c-send").querySelector(".disc"); d.classList.remove("in"); void d.offsetWidth; d.classList.add("in"); }
@@ -1190,6 +1191,21 @@
   // ---- the suggested next message (server/suggest.py), like Claude Code's: greyed in the empty box after a reply;
   // the send button (or Enter) sends it as is, Tab or the right arrow puts it in the box to change, typing replaces it
   let suggestion = "", suggestFor = null;
+  // a suggestion longer than the box shows on one line, cut with "…" (it wrapped onto a second line the box cut in
+  // half); sending it sends all of it (`suggestion`), and the full words stay in the button's label
+  const fitCtx = document.createElement("canvas").getContext("2d");
+  function fitSuggest() {
+    const cs = getComputedStyle(ta), room = ta.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 4;
+    if (!(room > 40)) { ta.placeholder = suggestion; return; }
+    fitCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    let txt = suggestion;
+    if (fitCtx.measureText(txt).width > room) {
+      while (txt.length > 1 && fitCtx.measureText(txt + "…").width > room) txt = txt.slice(0, -1);
+      txt = txt.replace(/[\s,.;:]+$/, "") + "…";
+    }
+    if (ta.placeholder !== txt) ta.placeholder = txt;
+  }
+  addEventListener("resize", () => { if (suggestion) fitSuggest(); });
   function setSuggest(t) {
     suggestion = String(t || "").trim();
     ta.placeholder = suggestion || "Ask " + agentName();
@@ -2097,7 +2113,8 @@
     // draw a message again (after its card changed), and open the chat at one message
     refresh(id) { const m = S.msgs.get(Number(id)); if (m) { refreshRow(m); regroup(); } },
     focus(id) { openChat(Number(id)); },
-    status: s => setStatus(s),  // the header globe's state (a voice note playing makes it speak)
+    status: s => setStatus(s),
+    suggest: t => setSuggest(t),  // the suggested next message in the box (server/suggest.py; tests)  // the header globe's state (a voice note playing makes it speak)
     logo: c => appIcon(c), // the app tile used in Connections: a brand logo when web/logos.js has one
     // fn(message, rowEl, bubbleEl) runs for every message shown; add to rowEl, build DOM nodes only (no innerHTML)
     decorate(fn) { decorators.push(fn); },

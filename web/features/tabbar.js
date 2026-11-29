@@ -1,24 +1,41 @@
-/* tabbar: the tab bar at the bottom, under the message box and under Home's search (like the Claude and Grok apps):
- * Home, Chat, Projects (projects and watches), Today (the calendar, reminders and follow-ups) and Apps (connections).
- * One bar in each place, so the chat's measured bottom (--composer-h) already leaves room for it. It hides while
- * the keyboard is up. Home's old grid button (Apps) goes, since Apps is a tab now. DOM nodes only. Uses window.Theta. */
+/* tabbar: the tab bar at the bottom (like the Claude app): Home, Chat, Projects (projects and watches), Today (the
+ * calendar) and Apps (connections).
+ * - One bar under Home's search, one under the chat's message box (so their measured heights leave room for it), and
+ *   one floating above the Projects, Today and Apps screens, so the bar stays put on every tab.
+ * - Switching: the highlight slides to the tab you tapped (stretching a little as it goes), then the screen cross-
+ *   fades to the new one in place (the View Transitions API where there is one; a fade-in otherwise). Nothing moves
+ *   with Reduce Motion.
+ * - It hides while the keyboard is up. Home's old grid button (Apps) goes, since Apps is a tab.
+ * DOM nodes only. Uses window.Theta. */
 (() => {
   "use strict";
   const T = window.Theta;
   if (!T) return;
   const $ = id => document.getElementById(id);
+  const RM = matchMedia("(prefers-reduced-motion: reduce)");
   const style = document.createElement("style");
   style.textContent = `
-.tabbar { display: flex; gap: 2px; padding: 5px; margin-top: 10px; border-radius: 999px; background: rgba(28, 28, 30, .82);
-  border: 1px solid rgba(255, 255, 255, .08); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
-.tabbar button { flex: 1; min-width: 0; min-height: 52px; border: 0; border-radius: 999px; background: none; color: var(--text-2);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font: inherit; font-size: var(--fs-2xs); font-weight: 600; }
+.tabbar { position: relative; display: flex; gap: 2px; padding: 5px; margin-top: 10px; border-radius: 999px; background: rgba(28, 28, 30, .82);
+  border: 1px solid rgba(255, 255, 255, .08); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); }
+.tabbar button { position: relative; z-index: 1; flex: 1; min-width: 0; min-height: 52px; border: 0; border-radius: 999px; background: none; color: var(--text-2);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font: inherit; font-size: var(--fs-2xs); font-weight: 600;
+  transition: color .25s var(--ease), transform .15s var(--ease); }
 .tabbar button svg { width: 22px; height: 22px; }
-.tabbar button.on { background: rgba(255, 255, 255, .12); color: var(--text); }
-.tabbar button:active { transform: scale(.96); }
-html.kb .tabbar { display: none; }
+.tabbar button.on { color: var(--text); }
+.tabbar button:active { transform: scale(.94); }
+.tb-pill { position: absolute; z-index: 0; top: 5px; bottom: 5px; left: 5px; width: 0; border-radius: 999px; background: rgba(255, 255, 255, .13);
+  transition: left .42s cubic-bezier(.3, 1.25, .5, 1), width .42s cubic-bezier(.3, 1.25, .5, 1), transform .42s var(--ease); }
+.tb-pill.moving { transform: scaleY(.9); }
+.tb-float { position: fixed; left: calc(var(--sal) + 14px); right: calc(var(--sar) + 14px); bottom: calc(var(--sab) + 8px); z-index: 40; margin: 0; display: none; }
+html.tab-sheet .tb-float { display: flex; }
+html.tab-sheet .sheet .sheet-body { padding-bottom: calc(var(--sab) + 120px); }
+html.kb .tabbar { display: none !important; }
 .has-tabbar #home-apps { display: none; }
 .has-tabbar .home-bar { grid-template-columns: minmax(0, 1fr) !important; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .28s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+.tb-fade { animation: tbFade .28s cubic-bezier(.2, .8, .2, 1); }
+@keyframes tbFade { from { opacity: 0; filter: blur(4px); } }
+@media (prefers-reduced-motion: reduce) { .tb-pill, .tabbar button { transition: none; } .tb-fade { animation: none; } }
 `;
   document.head.append(style);
   const NS = "http://www.w3.org/2000/svg";
@@ -32,33 +49,97 @@ html.kb .tabbar { display: none; }
     ["today", "Today", ["M5 6.5h14a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7.5a1 1 0 0 1 1-1z", "M4 10.5h16", "M8.5 4v4", "M15.5 4v4", "M9 14.5l2 2 4-4"]],
     ["apps", "Apps", ["M7 4.5l2.5 2.5L7 9.5 4.5 7z", "M17 4l3 5h-6z", "M7 14a2.8 2.8 0 1 1 0 5.6A2.8 2.8 0 0 1 7 14z", "M14.2 14.2h5.6v5.6h-5.6z"]],
   ];
+  const SHEET_OF = {projects: "projects", today: "calendar", apps: "settings"};
   const bars = [];
-  function go(id) {
-    if (id === "home") { if (!$("home").hidden) return; $("chat-back") && $("chat-back").click(); }
+  // which tab's screen is showing: a tab's sheet when one is open, else the chat or Home
+  function sheetTab() {
+    for (const [tab, id] of Object.entries(SHEET_OF)) {
+      const s = $(id); if (!s || s.hidden) continue;
+      if (tab === "apps" && $("tab-connections") && $("tab-connections").hidden) continue;  // Settings, but not its Apps page
+      return tab;
+    }
+    return null;
+  }
+  const currentTab = () => sheetTab() || ($("chat") && !$("chat").hidden ? "chat" : "home");
+  function visibleBar() {
+    if (sheetTab()) return bars[2];
+    return $("chat") && !$("chat").hidden ? bars[1] : bars[0];
+  }
+  function place(nav, tab, animate) {
+    const b = nav.querySelector(`[data-tab="${tab}"]`), pill = nav._pill;
+    if (!b || !pill || !b.offsetWidth) return;
+    if (!animate) { pill.style.transition = "none"; requestAnimationFrame(() => { pill.style.transition = ""; }); }
+    pill.style.left = b.offsetLeft + "px"; pill.style.width = b.offsetWidth + "px";
+  }
+  function mark(animate) {
+    const cur = currentTab();
+    document.documentElement.classList.toggle("tab-sheet", !!sheetTab());
+    for (const nav of bars) {
+      for (const b of nav.querySelectorAll("button")) { const on = b.dataset.tab === cur; b.classList.toggle("on", on); if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
+      place(nav, cur, animate && nav === visibleBar());
+    }
+  }
+  // closing a tab's sheet goes back in the app's history, which lands a moment later: the next screen opens after it
+  // (opened at once, the "back" undid it). Returns a promise for the view transition.
+  function navigate(id) {
+    if (sheetTab() && (id === "home" || id === "chat" || SHEET_OF[id] !== SHEET_OF[sheetTab()])) {
+      T.close();
+      return new Promise(res => {
+        let done = false; const next = () => { if (done) return; done = true; removeEventListener("popstate", next); setTimeout(() => { open(id); res(); }, 30); };
+        addEventListener("popstate", next); setTimeout(next, 350);
+      });
+    }
+    open(id);
+    return Promise.resolve();
+  }
+  function open(id) {
+    if (id === "home") { if ($("chat") && !$("chat").hidden && $("chat-back")) $("chat-back").click(); }
     else if (id === "chat") { if (!$("chat") || $("chat").hidden) T.agents.open(T.agents.current() || "theta"); }
     else if (id === "projects") T.open("projects");
     else if (id === "today") T.open("calendar");
     else if (id === "apps") T.open("settings", "connections");
-    setTimeout(mark, 60);
   }
-  function make() {
-    const nav = document.createElement("nav"); nav.className = "tabbar"; nav.setAttribute("aria-label", "Tabs");
+  function go(id) {
+    if (id === currentTab()) return;
+    const bar = visibleBar(), pill = bar && bar._pill;
+    // the highlight slides to the tab first (a little squash while it moves), then the screen cross-fades
+    if (bar && !RM.matches) { pill.classList.add("moving"); place(bar, id, true); for (const b of bar.querySelectorAll("button")) b.classList.toggle("on", b.dataset.tab === id); }
+    const swap = () => {
+      if (pill) pill.classList.remove("moving");
+      if (RM.matches) { navigate(id).then(() => mark(false)); return; }
+      if (document.startViewTransition) {
+        document.startViewTransition(() => navigate(id).then(() => new Promise(r => setTimeout(r, 60))).then(() => mark(false)));
+      } else {
+        navigate(id).then(() => {
+          mark(false);
+          const v = sheetTab() ? $(SHEET_OF[sheetTab()]) : ($("chat") && !$("chat").hidden ? $("chat") : $("home"));
+          if (v) { v.classList.remove("tb-fade"); void v.offsetWidth; v.classList.add("tb-fade"); }
+        });
+      }
+    };
+    if (RM.matches) swap(); else setTimeout(swap, 170);
+  }
+  function make(cls) {
+    const nav = document.createElement("nav"); nav.className = "tabbar" + (cls ? " " + cls : ""); nav.setAttribute("aria-label", "Tabs");
+    const pill = document.createElement("i"); pill.className = "tb-pill"; pill.setAttribute("aria-hidden", "true"); nav.append(pill); nav._pill = pill;
     for (const [id, label, d] of TABS) {
       const b = document.createElement("button"); b.type = "button"; b.dataset.tab = id; b.append(icon(d), document.createTextNode(label));
       b.setAttribute("aria-label", label); b.addEventListener("click", () => go(id)); nav.append(b);
     }
     bars.push(nav); return nav;
   }
-  function mark() {
-    const cur = $("chat") && !$("chat").hidden ? "chat" : "home";
-    for (const nav of bars) for (const b of nav.children) { const on = b.dataset.tab === cur; b.classList.toggle("on", on); if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
-  }
   const homeBottom = document.querySelector("#home .home-bottom"), composer = document.querySelector("#chat .composer-wrap");
-  if (homeBottom) homeBottom.append(make());
-  if (composer) composer.append(make());
+  const a = make(), b = make(), f = make("tb-float");
+  if (homeBottom) homeBottom.append(a);
+  if (composer) composer.append(b);
+  document.body.append(f);
   document.documentElement.classList.add("has-tabbar");
-  mark();
-  T.on("view", () => setTimeout(mark, 30));
-  addEventListener("popstate", () => setTimeout(mark, 30));
-  for (const id of ["home", "chat"]) { const v = $(id); if (v) new MutationObserver(mark).observe(v, {attributes: true, attributeFilter: ["hidden"]}); }
+  requestAnimationFrame(() => mark(false));
+  T.on("view", () => setTimeout(() => mark(false), 30));
+  addEventListener("popstate", () => setTimeout(() => mark(false), 30));
+  addEventListener("resize", () => mark(false));
+  const watch = new MutationObserver(() => mark(false));
+  for (const id of ["home", "chat", "projects", "calendar", "settings", "tab-connections"]) { const v = $(id); if (v) watch.observe(v, {attributes: true, attributeFilter: ["hidden"]}); }
+  // sheets made later (projects, calendar) are watched once they exist
+  setTimeout(() => { for (const id of ["projects", "calendar"]) { const v = $(id); if (v) watch.observe(v, {attributes: true, attributeFilter: ["hidden"]}); } }, 1500);
 })();

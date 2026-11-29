@@ -620,6 +620,22 @@ async function waitUp(url) {
       check(er.length === 0, "still dots: no page errors" + (er.length ? ": " + er.join(" | ") : ""));
       await rctx.close();
     }
+    { // the tab bar: the highlight slides, Projects keeps the bar on screen, and a long suggestion stays on one line
+      const tctx = await browser.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 2});
+      const pt = await tctx.newPage(); const et = []; pt.on("pageerror", e => et.push(String(e)));
+      await pt.goto(base + "/?demo=1"); await pt.waitForSelector("#home:not([hidden]) .tabbar", {timeout: 8000}); await sleep(800);
+      await pt.click("#home .tabbar [data-tab=projects]"); await sleep(1000);
+      const tp = await pt.evaluate(() => ({float: getComputedStyle(document.querySelector(".tb-float")).display, on: [...document.querySelectorAll(".tb-float .on")].map(b => b.dataset.tab),
+        pill: Math.round(document.querySelector(".tb-float .tb-pill").getBoundingClientRect().left - document.querySelector(".tb-float [data-tab=projects]").getBoundingClientRect().left)}));
+      check(tp.float === "flex" && tp.on.join() === "projects" && Math.abs(tp.pill) <= 1, "the tab bar stays on Projects, its highlight under the tab: " + JSON.stringify(tp));
+      await pt.click(".tb-float [data-tab=chat]"); await sleep(1400);
+      check(await pt.evaluate(() => !document.getElementById("chat").hidden && document.getElementById("projects").hidden), "Chat from Projects closes Projects and opens the chat");
+      await pt.evaluate(() => window.Theta.suggest("What do you mean what needs me, can you list them all out for me please")); await sleep(300);
+      const sg = await pt.evaluate(() => { const t = document.getElementById("c-text"); return {h: Math.round(t.getBoundingClientRect().height), ph: t.placeholder, label: document.getElementById("c-send").getAttribute("aria-label")}; });
+      check(sg.h < 50 && /…$/.test(sg.ph) && /list them all out for me please$/.test(sg.label), "a long suggestion stays one line, cut with …, and sends in full: " + JSON.stringify(sg));
+      check(et.length === 0, "tab bar: no page errors" + (et.length ? ": " + et.join(" | ") : ""));
+      await tctx.close();
+    }
     { // agents: make one from a ready-made start on Home, chat with it, and Theta's chat stays its own
       const actx = await browser.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 2});
       const pa = await actx.newPage(); const ea = []; pa.on("pageerror", e => ea.push(String(e)));

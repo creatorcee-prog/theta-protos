@@ -470,5 +470,9 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   "worker"), persona.STYLE says to hand off long jobs, one worker per independent part, and to check the team's
   files first; up to 5 workers at once. Workers can tag what they file (`workers.start(tags=...)`).
 - Tab bar (`web/features/tabbar.js`): under the message box and under Home's search, like the Claude and Grok apps:
-  Home, Chat, Projects (projects and watches), Today (the calendar) and Apps (connections). Hidden while the keyboard
-  is up; Home's grid button is gone (Apps is a tab).
+  Home, Chat, Projects (projects and watches), Today (the calendar) and Apps (connections), and floating over the
+  Projects, Today and Apps screens. Switching: the highlight slides to the tab (a little squash on the way), then
+  the screen cross-fades (View Transitions where there are some). Hidden while the keyboard is up; Home's grid button
+  is gone (Apps is a tab). Home's header is the chat's: glass buttons over a small fade, the feed scrolling under it.
+  Buttons everywhere press like the chat header's (a small squeeze, lighter). A suggestion longer than the box shows
+  on one line cut with "…" and sends in full.
