@@ -124,6 +124,14 @@ def skip_reason(now=None):
         prev = 0
     if now - prev < hours * 3600:
         return "too soon since the last check"
+    try:  # the look-ahead (server/lookahead.py) just looked at the same day: two check-ins about one thing
+        from . import lookahead
+        t = lookahead._local(now)
+        done = (db.get_setting("lookahead_runs") or {}).get(t.strftime("%Y-%m-%d"), [])
+        if any(0 <= (t.hour * 60 + t.minute) - (h * 60 + lookahead.SLOT_MINUTE) < 120 for h in done):
+            return "the look-ahead ran in the last two hours"
+    except Exception:  # noqa: BLE001
+        pass
     try:
         cap = int(db.get_setting("proactive_cap", proactive.DEFAULT_CAP))
     except (TypeError, ValueError):
