@@ -25,7 +25,7 @@ from . import agents, db
 
 RIG = "home"
 KEEP = 40
-MAX_RUNNING = 3
+MAX_RUNNING = 5  # one per part of a split job (persona: compare 4 laptops, one worker each)
 STEP_EST_USD = 0.0015   # what one DeepSeek step of a worker costs at most, about (a 4k-token prompt and a short reply)
 MAX_STEPS = 10
 
@@ -125,8 +125,9 @@ _NOTE = ("[Background job, worker {addr}. Nobody is watching this run and nobody
          "end. Don't ask questions. Anything that sends, buys or deletes waits for their tap, so set it up and say so.")
 
 
-def start(agent_id, title, goal, origin=None, reply_to=None, now=None):
-    """Start a worker for this agent; returns the job (running in a thread)."""
+def start(agent_id, title, goal, origin=None, reply_to=None, now=None, tags=()):
+    """Start a worker for this agent; returns the job (running in a thread). `tags` go on what it files (a research
+    project's workers file under "project-<id>", server/projects.py)."""
     now = time.time() if now is None else now
     ag = agents.get(agent_id)
     if not ag:
@@ -146,7 +147,7 @@ def start(agent_id, title, goal, origin=None, reply_to=None, now=None):
     job = {"id": f"j{int(now * 1000) % 10**10}{n}", "agent": agent_id, "address": f"w{n}.{address(agent_id)}",
            "title": re.sub(r"\s+", " ", str(title or goal))[:80], "goal": goal, "state": "running",
            "started": int(now), "ended": None, "cost": 0.0, "steps": 0, "message": None,
-           "from": origin, "reply_to": reply_to, "model": route.model}
+           "from": origin, "reply_to": reply_to, "model": route.model, "tags": [str(t)[:40] for t in tags][:4]}
     _live[job["id"]] = {"cost": 0.0, "stop": False}
     _save(job)
     threading.Thread(target=_run, args=(job, route), daemon=True, name="worker-" + job["id"]).start()
@@ -228,7 +229,7 @@ def _run(job, route):
     if state == "done" and len(out) > 40:  # its result, filed and signed (server/trails.py)
         try:
             from . import trails
-            e = trails.file(job["address"], job["title"], out, tags=[bot, "worker"] + [t for t in (info.get("tools") or [])[:3]],
+            e = trails.file(job["address"], job["title"], out, tags=[bot, "worker"] + list(job.get("tags") or []) + [t for t in (info.get("tools") or [])[:3]],
                             how=f"worker job: {job['goal'][:300]}", source=f"message {msg['id']}", bot=bot, job=jid)
             job["filed"] = e["id"]
         except Exception:  # noqa: BLE001

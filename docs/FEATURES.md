@@ -458,3 +458,14 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
 - Dot styles Nodes (points of light in the glass globes' pink-to-blue, with a glow), Binary (0s and 1s) and
   Circuitry (pads and traces), in web/orb.js and the dots engine; Settings > General > Theta's look.
 - Theta can send a voice note on its own (voice_note is always offered; persona.STYLE says when it beats text).
+- Watches (`server/watches.py`, tools watch_add/list/stop, GET/DELETE /api/watches): news and topic watches read
+  Google News' public RSS, price watches read the product page's own price (JSON-LD, product/og price meta). A check
+  uses no model; Theta posts (and puts it on Home, and pushes) only when there's a new story or the price drops (under
+  the target when there is one). One due watch per tick.
+- Research projects (`server/projects.py`, tools project_start/note/read/list and compare_products, GET
+  /api/projects): a workspace with a goal, notes, workers (one per part) and everything they filed under
+  "project-<id>". compare_products runs one worker per product and, once all are done, posts one table and a pick
+  (one quick DeepSeek call). The menu's "Projects & watches" sheet shows both (web/features/projects.js).
+- Workers get used: start_job and trail_search are always offered (they came only with words like "job" or
+  "worker"), persona.STYLE says to hand off long jobs, one worker per independent part, and to check the team's
+  files first; up to 5 workers at once. Workers can tag what they file (`workers.start(tags=...)`).

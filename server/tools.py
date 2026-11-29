@@ -481,7 +481,10 @@ def _ext_reset():
 # guide by name and one line, and the model loads any of them with load_tools (agent.py adds them next step)
 CORE = ("web_search", "remind_me", "reminders", "memory_edit", "plan_update", "history_search", "weather", "show_card", "react",
         "browse_open", "browse_act", "browse_submit", "browse_sign_in", "browse_screenshot", "chip_open",
-        "find_contact", "file_read", "home_post", "progress_update", "load_tools", "voice_note")
+        "find_contact", "file_read", "home_post", "progress_update", "load_tools", "voice_note",
+        # workers and the team's filed findings, always: start_job came only with words like "job" or "worker",
+        # so Theta almost never handed work off (the one worker in use started from "find IT jobs")
+        "start_job", "trail_search")
 # words that bring a group along, beyond each feature's own RELEVANT words
 GROUPS = [(r"\b(e-?mails?|gmail|inbox|unsubscribe|newsletters?|drafts?|repl(y|ies))\b",
            ("gmail_search", "gmail_read", "gmail_draft", "gmail_reply_draft", "send_email_draft", "gmail_archive",
