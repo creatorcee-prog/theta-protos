@@ -438,9 +438,30 @@ def validate(kind, data):
     return out
 
 
+def _norm_url(url):
+    """One identity for a page: no fragment, no trailing slash (https://nuaxis.com/ is nuaxis.com)."""
+    u = str(url or "").strip()
+    if "#" in u:
+        u = u.split("#", 1)[0]
+    return u.rstrip("/") or u
+
+
+def dedup(cards):
+    """Collapse cards that point at the same page: same type, same normalized url. Keeps the first."""
+    seen, out = set(), []
+    for c in cards or []:
+        if isinstance(c, dict) and c.get("url"):
+            key = (c.get("type"), _norm_url(c.get("url")))
+            if key in seen:
+                continue
+            seen.add(key)
+        out.append(c)
+    return out
+
+
 def attach(ctx, card):
-    """Add a card to this turn (ctx["cards"]), skipping an exact repeat and a second connect card for the same
-    service. Returns True when it was added."""
+    """Add a card to this turn (ctx["cards"]), skipping an exact repeat, a second card for the same page, and
+    a second connect card for the same service. Returns True when it was added."""
     if not isinstance(ctx, dict) or not isinstance(card, dict):
         return False
     lst = ctx.get("cards")
@@ -449,6 +470,9 @@ def attach(ctx, card):
     for c in lst:
         if c == card or (card.get("type") == "connect" and c.get("type") == "connect"
                          and c.get("service") == card.get("service")):
+            return False
+        if card.get("url") and c.get("type") == card.get("type") and c.get("url") and \
+                _norm_url(c.get("url")) == _norm_url(card.get("url")):
             return False
     if len(lst) >= MAX_PER_TURN:
         return False
@@ -719,6 +743,18 @@ def _title_before(lines, i):
     return None, ""
 
 
+def _lead_in_before(lines, i):
+    """The line just before a block that ends with ':' but is too long (or too sentence-like) to be its title.
+    It introduced the block, so once the block is a card the line would dangle above the next paragraph: its
+    index, or None when there is no such line."""
+    j = i - 1
+    while j >= 0 and not lines[j].strip():
+        j -= 1
+    if j >= 0 and lines[j].rstrip().endswith(":"):
+        return j
+    return None
+
+
 def from_text(text, have=()):
     """Cards for the obvious structure in a reply, made by code so they appear every time:
     a markdown table -> table card; a numbered list of 3+ -> steps card; a bullet list of 3+ short items
@@ -747,6 +783,10 @@ def from_text(text, have=()):
                 out.append(card); have.add("table"); drop.update(range(i, j))
                 if ti is not None:
                     drop.add(ti)
+                else:  # a longer lead-in ("Here are the live roles...:") isn't a title; don't leave it dangling
+                    li = _lead_in_before(lines, i)
+                    if li is not None:
+                        drop.add(li)
             i = j
             continue
         # numbered list -> steps
@@ -767,6 +807,10 @@ def from_text(text, have=()):
                     out.append(card); have.add("steps"); drop.update(range(i, j))
                     if ti is not None:
                         drop.add(ti)
+                    else:
+                        li = _lead_in_before(lines, i)
+                        if li is not None:
+                            drop.add(li)
             i = max(j, i + 1)
             continue
         # short bullet items -> checklist
@@ -786,6 +830,10 @@ def from_text(text, have=()):
                     out.append(card); have.add("checklist"); drop.update(range(i, j))
                     if ti is not None:
                         drop.add(ti)
+                    else:
+                        li = _lead_in_before(lines, i)
+                        if li is not None:
+                            drop.add(li)
             i = max(j, i + 1)
             continue
         i += 1

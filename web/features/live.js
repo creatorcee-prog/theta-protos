@@ -45,6 +45,12 @@
   border-radius: 50%; background: #ff4d4d; animation: lp-blink 1.2s infinite; }
 @keyframes lp-blink { 50% { opacity: .25; } }
 .live-pip .lp-host { display: block; font-size: var(--fs-2xs); color: var(--muted); padding: 4px 7px 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* folded down to just the LIVE tag (tap it to bring the picture back); the corner toggle folds it */
+.live-pip.mini { width: auto; }
+.live-pip.mini img, .live-pip.mini .lp-host, .live-pip.mini .lp-min { display: none; }
+.live-pip.mini .lp-tag { position: static; }
+.live-pip .lp-min { position: absolute; right: 4px; top: 4px; width: 20px; height: 20px; border-radius: 50%;
+  background: rgba(0,0,0,.65); color: #fff; font-size: 14px; line-height: 20px; text-align: center; z-index: 2; }
 .live-shot { display: flex; gap: 10px; align-items: center; margin-top: 6px; padding: 8px; border-radius: var(--r-m); background: var(--sunk);
   border: 1px solid var(--line); max-width: 300px; cursor: pointer; text-align: left; color: var(--text); width: 100%; }
 .live-shot img { width: 64px; height: 64px; object-fit: cover; object-position: top; border-radius: var(--r-s); flex: none; background: #111; }
@@ -203,10 +209,36 @@
   // ---------------------------------------------------------------- the floating live picture while Theta browses
   const pip = el("button", "live-pip"); pip.type = "button"; pip.hidden = true; pip.setAttribute("aria-label", "Theta's screen, live. Tap to watch or take over.");
   const pimg = el("img"), ptag = el("span", "lp-tag", "LIVE"), phost = el("span", "lp-host", "");
-  pimg.alt = ""; pip.append(pimg, ptag, phost);
+  const pmin = el("span", "lp-min", "–"); pmin.setAttribute("role", "button"); pmin.setAttribute("aria-label", "Minimize live preview");
+  pimg.alt = ""; pip.append(pimg, ptag, phost, pmin);
   document.body.append(pip);
   let pipOn = false, pipTimer = 0, pipUrl = null, pipEnd = 0;
-  pip.addEventListener("click", () => { hidePip(true); T.open("live"); });
+  // drag it out of the way (it floats over the transcript's right half); a drag never opens the sheet, and the
+  // corner toggle folds it down to just the LIVE tag (tap that to bring it back)
+  let pipDrag = null;
+  pip.addEventListener("pointerdown", e => {
+    if (e.target.closest(".lp-min")) return;
+    pipDrag = {x: e.clientX, y: e.clientY, r: pip.getBoundingClientRect(), moved: false};
+    try { pip.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  pip.addEventListener("pointermove", e => {
+    if (!pipDrag) return;
+    const dx = e.clientX - pipDrag.x, dy = e.clientY - pipDrag.y;
+    if (!pipDrag.moved && Math.abs(dx) + Math.abs(dy) < 6) return;
+    pipDrag.moved = true;
+    pip.style.right = "auto"; pip.style.bottom = "auto";
+    pip.style.left = Math.max(8, Math.min(window.innerWidth - 48, pipDrag.r.left + dx)) + "px";
+    pip.style.top = Math.max(8, Math.min(window.innerHeight - 48, pipDrag.r.top + dy)) + "px";
+  });
+  const pipDragEnd = () => { if (pipDrag && pipDrag.moved) pip._dragged = true; pipDrag = null; };
+  pip.addEventListener("pointerup", pipDragEnd);
+  pip.addEventListener("pointercancel", () => { pipDrag = null; });
+  pmin.addEventListener("click", e => { e.stopPropagation(); pip.classList.toggle("mini"); });
+  pip.addEventListener("click", () => {
+    if (pip._dragged) { pip._dragged = false; return; }  // it was a drag, not a tap
+    if (pip.classList.contains("mini")) { pip.classList.remove("mini"); return; }  // folded: first tap unfolds
+    hidePip(true); T.open("live");
+  });
   async function pipFrame() {
     pipTimer = 0;
     if (!pipOn) return;

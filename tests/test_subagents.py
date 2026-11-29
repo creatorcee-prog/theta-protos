@@ -142,6 +142,15 @@ subagents.research("Best stroller?", ["prices", "reviews"], {"user_text": "a str
 check("each helper gets the user's own words too, not just the restated question",
       len(LOG) >= 2 and all(e["asked"] == "a stroller under $300, no used ones" for e in LOG))
 
+# the daily cap: default, Settings value, and PROTOS_SUBAGENT_CAP
+check("default daily cap is $0.25", subagents.DEFAULT_DAILY_USD == 0.25)
+os.environ["PROTOS_SUBAGENT_CAP"] = "0.40"
+check("PROTOS_SUBAGENT_CAP overrides the setting", subagents.daily_cap() == 0.40)
+os.environ["PROTOS_SUBAGENT_CAP"] = "not-a-number"
+check("a bad PROTOS_SUBAGENT_CAP falls back to the setting", subagents.daily_cap() == 0.50)
+del os.environ["PROTOS_SUBAGENT_CAP"]
+check("without the env var the setting wins again", subagents.daily_cap() == 0.50)
+
 if FAILED:
     print(f"{len(FAILED)} failed: {FAILED}")
     sys.exit(1)
