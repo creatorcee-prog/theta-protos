@@ -406,6 +406,17 @@ def _note_of(text):
     return out
 
 
+def _new_plan(state, note, step):
+    """A real change of plan, not the same news again: a line that mostly repeats the last plan-change bubble, or comes
+    within two rounds of it, goes in the live bubble instead (the live measurement had five "search failed" bubbles)."""
+    words = set(re.findall(r"[a-z]{4,}", note.lower()))
+    last = state.get("plan_words")
+    if last is not None and (step - state.get("plan_step", -9) <= 2 or len(words & last) >= 0.4 * max(1, min(len(words), len(last)))):
+        return False
+    state["plan_words"], state["plan_step"] = words, step
+    return True
+
+
 def _dup(state, note):
     key = " ".join(note.split()).lower()
     if key in state["seen_notes"]:
@@ -620,7 +631,7 @@ def run(route, messages, emit, info=None, ctx=None, on_tool_start=None, max_step
                 # own (on_note). A round the model leaves quiet gets a line from a quick model call about what the
                 # last round found, written in the background so the job never waits for it.
                 if note and not _dup(state, note):
-                    if state["notes"] == 0 or (_PLAN.search(note) and state["notes"] < MAX_NOTES):
+                    if state["notes"] == 0 or (_PLAN.search(note) and state["notes"] < MAX_NOTES and _new_plan(state, note, info["steps"])):
                         state["notes"] += 1
                         on_note(note)
                     elif state["rolling"] < ROLLING_MAX:

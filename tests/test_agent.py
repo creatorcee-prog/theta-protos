@@ -291,6 +291,17 @@ def test_loop():
           notes == ["Pulling Tacoma listings near Las Vegas.", "Search came back empty, so I'm going straight to the dealers."]
           and ups == ["Three listings so far.", "Five listings now."] and info["updates"] == 3, (notes, ups, info.get("updates")))
 
+    # the same news twice isn't a new plan: it goes in the live bubble
+    ev.clear(); notes.clear(); ups = []
+    SCRIPT[:] = [{"text": "Planning the Zion trip.", "tool_calls": [tc("history_search", {"query": "a"}, "p1")]},
+                 {"text": "Search came back empty, so I'm going straight to the park's pages.", "tool_calls": [tc("history_search", {"query": "b"}, "p2")]},
+                 {"text": "Search isn't returning results, so I'll check the weather next.", "tool_calls": [tc("history_search", {"query": "c"}, "p3")]},
+                 {"text": "Both search and the weather service are erroring out, so I can't verify anything live.", "tool_calls": [tc("history_search", {"query": "d"}, "p4")]},
+                 {"text": "Here's a plan from what I know."}]
+    agent.run(route_for(), base_msgs("zion"), emit, info={}, ctx={"bot": "theta"}, on_note=notes.append, on_update=ups.append)
+    check("repeated bad news isn't a new bubble each time: one plan change, the rest in the live bubble",
+          len(notes) == 2 and len(ups) == 2, (notes, ups))
+
     # a quiet round: a quick model call writes the line from what the last round found, in the background
     ev.clear(); notes.clear(); ups.clear()
     SCRIPT[:] = [{"text": "Checking prices.", "tool_calls": [tc("history_search", {"query": "a"}, "s1")]},
