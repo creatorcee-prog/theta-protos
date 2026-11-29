@@ -514,6 +514,15 @@ async function waitUp(url) {
       const sent = await p3.evaluate(t => [...document.querySelectorAll("#thread .msg.u")].some(e => e.textContent.trim() === t), sg.ph);
       check(sent, "and one tap sends it");
     }
+    { // GIFs from the + sheet (server/gifs.py; the demo answers with its own): the tile opens a search, a pick goes into the box
+      await p3.waitForFunction(() => !window.ThetaApp.state.streaming, null, {timeout: 15000}).catch(() => {});
+      await p3.click("#c-plus"); await p3.click("#att-gif");
+      await p3.waitForSelector("#gif-grid button", {timeout: 4000}).catch(() => {});
+      const n = await p3.$$eval("#gif-grid button", b => b.length);
+      await p3.click("#gif-grid button >> nth=0"); await sleep(500);
+      const q = await p3.evaluate(() => ({gifs: document.getElementById("gifs").hidden, queued: document.querySelectorAll("#attach-chip > *").length}));
+      check(n > 0 && q.gifs && q.queued > 0, "the GIFs tile opens a GIF search, and a pick goes into the box: " + JSON.stringify({n, ...q}));
+    }
     { // "thanks" needs no words: no reply bubble, a heart on their message and "Read" under it (server/quiet.py)
       await p3.waitForFunction(() => !window.ThetaApp.state.streaming, null, {timeout: 15000}).catch(() => {});
       await p3.fill("#c-text", "thanks!"); await p3.click("#c-send");

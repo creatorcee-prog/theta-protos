@@ -104,6 +104,8 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
     nb.addEventListener("click", () => editor(null));
     row.append(nb);
   }
+  renderRow(); // at once, not only on the "agents" event: the boot load can emit before this file runs, and
+  // until it re-renders there is no "New agent" button at all (the new-agent flow never opens in demo mode)
   // ---- Home: background workers, running and lately finished (server/workers.py)
   const wk = el("div", "wk"); wk.hidden = true; row.after(wk);
   let wkT = 0, wkData = null;

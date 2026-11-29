@@ -16,6 +16,10 @@
     tags: [{tag: "desks", by: "w2.theta@home"}, {tag: "shopping", by: "w2.theta@home"}, {tag: "office", by: "theta@home"}]}];
   const demoRoutines = [{id: 1, name: "Morning brief", when_words: "Every day at 7:30 AM", enabled: true, last_run: Math.round(Date.now() / 1000) - 40000},
                         {id: 2, name: "Inbox sweep", when_words: "Weekdays at 5 PM", enabled: false}];  // the demo's own agents (server/agents.py keeps the real ones)
+  // the demo's GIFs (server/gifs.py): titled tiles, drawn as inline SVG so nothing is fetched
+  const DEMO_GIFS = [["Happy dance", "#4fd3ff"], ["Thumbs up", "#4cd07d"], ["Celebration", "#ffd54a"], ["Snow day", "#a78bfa"], ["Good morning", "#ffb35c"], ["Thank you", "#ff7ab6"]]
+    .map(([title, c], i) => ({id: "demo" + (i + 1), title, w: 200, h: 150,
+      preview: "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="150"><rect width="200" height="150" fill="${c}"/><text x="100" y="82" font-family="sans-serif" font-size="16" fill="#141414" text-anchor="middle">${title}</text></svg>`)}));
 
   // a little history, so the chat isn't empty
   const H = now() - 3600 * 20;
@@ -169,7 +173,7 @@
     }
     if (p === "/api/workers" && method === "GET") {  // two sample jobs: one finished, one working for its first 25 s
       const t0 = Math.round(started / 1000), run = Date.now() - started < 25000;
-      return json({spent_usd: 0.0123, cap_usd: 0.05, left_usd: 0.0377, rig: "home", jobs: [
+      return json({spent_usd: 0.0123, cap_usd: 0.25, left_usd: 0.2377, rig: "home", jobs: [
         {id: "jd2", agent: "theta", address: "w2.theta@home", title: "Compare 5 standing desks", state: run ? "running" : "done", started: t0, ended: run ? null : t0 + 25, cost: 0.004},
         {id: "jd1", agent: "theta", address: "w1.theta@home", title: "Sort newsletters into Later", state: "done", started: t0 - 3600, ended: t0 - 3400, cost: 0.0083}]});
     }
@@ -184,6 +188,9 @@
              {role: "assistant", text: "Five desks under $500: FlexiSpot E7 $380, Uplift V2 $499, Fully Jarvis $479, Branch Duo $449, Vari Electric $495."}],
       files: [demoTrails[0]]});
     if (p === "/api/trails") return json({entries: demoTrails});
+    // GIFs (server/gifs.py): the demo's own, drawn as titled tiles — no GIPHY key, nothing leaves the page
+    if (p === "/api/gifs" && method === "GET") { const q = (u.searchParams.get("q") || "").toLowerCase(); return json({configured: true, gifs: DEMO_GIFS.filter(g => !q || g.title.toLowerCase().includes(q))}); }
+    if (p === "/api/gifs/pick" && method === "POST") { const g = DEMO_GIFS.find(x => x.id === body.id); if (!g) return json({error: "no such GIF"}, 404); return json({ok: true, url: g.preview, w: g.w, h: g.h, title: g.title}); }
     if (p.startsWith("/api/trails/")) return json(Object.assign({}, demoTrails[0], {used: [{by: "theta@home", t: Math.round(started / 1000) - 300, why: "answering which desk fits the office"}]}));
     if (p === "/api/routines" && method === "GET") return json({routines: demoRoutines, runs_today: 1, cap: 12});
     if (p === "/api/routines" && method === "PATCH") { const r = demoRoutines.find(x => x.id === body.id); if (r) r.enabled = !!body.enabled; return json({ok: true, routine: r}); }

@@ -154,16 +154,26 @@
     for (let i = 0; i < n; i++) { let k = R() * total, j = 0; while (j < lines.length - 1 && k > lines[j].width) { k -= lines[j].width; j++; } const r = lines[j]; out.push({x: r.left + k, y: r.top + r.height * (.3 + .4 * R())}); }
     return out;
   }
+  // points in a narrow band straddling a bubble's leading edge (the left edge for an assistant bubble, the
+  // right edge for one of yours), spread down its height: dots land on the bubble's edge, never on its words
+  function edgePoints(elm, n, seed = 5) {
+    const R = rng(seed), r = elm.getBoundingClientRect(), out = [];
+    const left = !elm.classList.contains("u"), lead = left ? r.left : r.right;
+    const top = Math.max(r.top, -20), bot = Math.min(r.bottom, innerHeight + 20), h = Math.max(1, bot - top);
+    for (let i = 0; i < n; i++) out.push({x: lead + (left ? 1 : -1) * (R() * 10 - 6), y: top + R() * h});
+    return out;
+  }
   function pointsOf(x, n, o, seed) {
     if (Array.isArray(x)) return x.length ? Array.from({length: n}, (_, i) => x[i % x.length]) : [];
     if (x && typeof x.x === "number" && x.width == null) return Array.from({length: n}, () => ({x: x.x, y: x.y}));
+    if (x && x.nodeType === 1 && o && o.edge) return edgePoints(x, n, seed);
     if (x && x.nodeType === 1 && o && o.text) return textPoints(x, n, seed);
     const r = rectOf(x); return r && r.width ? rectPoints(r, n, seed) : [];
   }
   // dots fly from one place to another: a quadratic arc with a sideways bow (the design's fly() and at())
   function fly(from, to, o = {}) {
     if (still() || document.visibilityState === "hidden") return Promise.resolve();
-    const n = o.n || 90, R = rng(o.seed || 11), A = pointsOf(from, n, o.fromText ? {text: true} : null, 5), B = pointsOf(to, n, o.toText ? {text: true} : null, 9);
+    const n = o.n || 90, R = rng(o.seed || 11), A = pointsOf(from, n, o.fromText ? {text: true} : null, 5), B = pointsOf(to, n, o.toText ? {text: true} : o.edge ? {edge: true} : null, 9);
     if (!A.length || !B.length) return Promise.resolve();
     const dur = o.dur || .6, spread = o.spread ?? .25, arc = o.arc ?? 30;
     const pts = A.map((a, i) => { const b = B[i % B.length], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, k = (R() - .5) * 2 * arc;
@@ -178,7 +188,15 @@
   const emitTo = (elm, o) => fly(headPoint(), elm, Object.assign({arc: 60, dur: .75}, o));
   const fold = (elm, to, o) => fly(elm, to, Object.assign({dur: .55, arc: 20, n: 120}, o));
   const unfold = (from, elm, o) => fly(from, elm, Object.assign({dur: .55, arc: 24, n: 110, spread: .15}, o));
-  const burst = (from, elm, o) => fly(from, elm, Object.assign({dur: .42, arc: 26, n: 110, spread: .08, toText: true, ease: easeOut, size: 1.1}, o));
+  // the typing globes burst into dots that land on a reply bubble's leading edge while it fades in. Only a
+  // .msg bubble ever gets one: an ask card, a receipt or an undo card is not a bubble, so the burst never
+  // targets one, and the dots never land on legible text (they used to sample the bubble's text lines, which
+  // speckled streaming words and card text). Anything else resolves at once, with nothing flown.
+  const burst = (from, elm, o) => {
+    const msg = elm && elm.nodeType === 1 ? (elm.classList.contains("msg") ? elm : elm.querySelector(".msg")) : null;
+    if (!msg || msg.closest(".card, .cards-ask, .dr, .dr-wrap, .dr-uc")) return Promise.resolve();
+    return fly(from, msg, Object.assign({dur: .42, arc: 26, n: 110, spread: .08, edge: true, ease: easeOut, size: 1.1}, o));
+  };
 
   // ---------------------------------------------------------------- receipts: done becomes a dot
   const css = document.createElement("style");
@@ -267,7 +285,7 @@
   }
 
   window.ThetaDots = {TAU, clamp, ease, easeOut, bump, breath, rng, col, hue, hexHue, dot, orb, sphere, widget, still,
-    fly, absorb, emitTo, fold, unfold, burst, headPoint, rectPoints, textPoints, centerOf,
+    fly, absorb, emitTo, fold, unfold, burst, headPoint, rectPoints, textPoints, edgePoints, centerOf,
     receipt, receiptWrap, foldCard, foldInto, landed, dotPoint};
   if (T) T.dots = window.ThetaDots;
 })();

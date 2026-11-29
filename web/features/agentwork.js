@@ -23,8 +23,11 @@
 .aw-chat { display: grid; gap: 8px; margin-bottom: 18px; }
 .aw-msg { border-radius: var(--r-m); padding: 10px 12px; background: var(--fill); font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow-y: auto; }
 .aw-msg i { display: block; font-style: normal; font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 4px; }
-.aw-msg.tool { background: var(--sunk); color: var(--text-2); font-family: ui-monospace, Menlo, monospace; font-size: var(--fs-xs); }
+.aw-msg.tool { background: var(--sunk); color: var(--text-2); font-size: var(--fs-xs); }
 .aw-msg.call { background: color-mix(in srgb, var(--accent) 12%, var(--fill)); }
+.aw-det { margin-top: 8px; font-size: var(--fs-xs); color: var(--muted); }
+.aw-det summary { cursor: pointer; min-height: 28px; }
+.aw-det pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, Menlo, monospace; font-size: var(--fs-xs); color: var(--text-2); margin: 2px 0 0; }
 .aw-file { border-radius: var(--r-m); background: var(--fill); padding: 10px 12px; display: grid; gap: 6px; }
 .aw-file + .aw-file { margin-top: 8px; }
 .aw-file button.h { display: grid; gap: 2px; text-align: left; width: 100%; min-height: 44px; }
@@ -104,6 +107,33 @@
     return box;
   }
 
+  // a tool call as a plain step, not a debug row ("Searched the web for standing desks"): each tool's verb
+  // plus its main argument. Unknown tools fall back to a tidy "Used <tool>". The raw arguments stay behind a
+  // Details disclosure, and only with Developer details on (Settings > General; T.state.dev).
+  const STEP = {
+    web_search: ["Searched the web", "for", "query"], trail_search: ["Checked what your agents filed", "for", "query"],
+    trail_read: ["Read a filed note", "", "title"], history_search: ["Searched your chat history", "for", "query"],
+    gmail_search: ["Searched your email", "for", "query"], gmail_read: ["Read an email", "", "subject"],
+    drive_search: ["Searched your Drive", "for", "query"], drive_read: ["Read a file", "", "name"],
+    calendar_list: ["Checked your calendar", "", ""], vantage_now: ["Checked what's happening nearby", "", "query"],
+    research: ["Researched", "", "question"], file_away: ["Filed", "", "title"],
+    browse_open: ["Opened", "", "url"], remind_me: ["Set a reminder", "", "text"],
+  };
+  function stepArgs(c) {
+    try { return typeof c.args === "string" ? JSON.parse(c.args || "{}") : (c.args || {}); } catch (e) { return {}; }
+  }
+  function stepText(c) {
+    const s = STEP[c.name || ""], args = stepArgs(c);
+    if (s) {
+      const arg = s[2] ? String(args[s[2]] || "") : "";
+      return arg ? (s[1] ? `${s[0]} ${s[1]} ${arg}` : `${s[0]}: ${arg}`) : s[0];
+    }
+    return "Used " + String(c.name || "a tool").replace(/_/g, " ");
+  }
+  function rawArgs(c) {
+    try { return JSON.stringify(stepArgs(c), null, 2); } catch (e) { return String(c.args || ""); }
+  }
+
   async function renderJob(id) {
     let j;
     try { j = await T.api("/api/workers/" + encodeURIComponent(id)); } catch (e) { page.replaceChildren(el("p", "acc-note", "That worker's record is gone.")); return; }
@@ -112,14 +142,18 @@
       + (T.state.dev && j.cost != null ? ` · ${(j.cost * 100).toFixed(2)}¢ on DeepSeek` : "")));
     const chat = el("div", "aw-chat");
     for (const m of j.chat || []) {
-      if (m.role === "tool") { const d = el("div", "aw-msg tool"); d.append(el("i", null, "Result" + (m.tool ? ": " + m.tool : "")), (m.text || "").slice(0, 900)); chat.append(d); continue; }
+      if (m.role === "tool") { const d = el("div", "aw-msg tool"); d.append(el("i", null, "Result"), (m.text || "").slice(0, 900)); chat.append(d); continue; }
       if (m.text) { const d = el("div", "aw-msg"); d.append(el("i", null, m.role === "user" ? "The job" : "Worker"), m.text); chat.append(d); }
-      for (const c of m.calls || []) { const d = el("div", "aw-msg call"); d.append(el("i", null, "Used " + c.name), c.args); chat.append(d); }
+      for (const c of m.calls || []) {
+        const d = el("div", "aw-msg call"); d.append(el("i", null, "Step"), stepText(c));
+        if (T.state.dev) { const det = el("details", "aw-det"); det.append(el("summary", null, "Details"), el("pre", null, rawArgs(c))); d.append(det); }
+        chat.append(d);
+      }
     }
     if (!(j.chat || []).length) chat.append(el("p", "acc-note", "No steps recorded for this one."));
     const files = el("div"); for (const e of j.files || []) files.append(fileCard(e));
     if (!(j.files || []).length) files.append(el("p", "acc-note", "It didn't file anything."));
-    page.replaceChildren(back, head, el("h3", "sec", "Its chat"), chat, el("h3", "sec", "What it filed"), files);
+    page.replaceChildren(back, head, el("h3", "sec", "Chat"), chat, el("h3", "sec", "What it filed"), files);
   }
 
   T.on("settings-page", d => { if (d && d.page === "agentwork") { view = {name: "list"}; render(); } });
