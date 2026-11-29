@@ -50,8 +50,9 @@ ev = chat("I'm Cee")
 names = [e for e, _ in ev]
 done = [d for e, d in ev if e == "done"][-1]
 check("a typed name is taken by the intro, not the model", not MODEL_CALLS and names[-1] == "done", names)
-check("Theta asks what to call it, with a question card", "call me" in done["text"]
-      and done["meta"]["cards"][0]["type"] == "onboarding" and len(done["meta"]["cards"][0]["options"]) == 3, done)
+check("then Theta's own setup: one sheet (name, look, instructions, personality), or keep the defaults",
+      "set me up" in done["text"] and done["meta"]["cards"][0]["step"] == "theta"
+      and [o.get("do") or o.get("answer") for o in done["meta"]["cards"][0]["options"]] == ["setup", "skip"], done)
 users = [d for e, d in ev if e == "user"]
 check("Theta reacts to their answer with a party popper", (users[-1]["meta"].get("reactions") or {}).get("theta") == "🎉", users[-1])
 check("their name is remembered", "Name: Cee" in __import__("server.memory", fromlist=["x"]).block())
@@ -59,37 +60,20 @@ check("the next text greets them by name", "Nice to meet you, Cee!" in done["tex
 
 ev = chat("let's go with Pip")
 acks = [d for e, d in ev if e == "ack"]
-done = [d for e, d in ev if e == "done"][-1]
-check("a typed name for Theta renames it", db.get_setting("bot_name") == "Pip" and onboarding.bot_name() == "Pip")
+check("a name typed instead still renames it", db.get_setting("bot_name") == "Pip" and onboarding.bot_name() == "Pip")
 check("'Pip it is!' with a Renamed to line", acks and acks[0]["text"].startswith("Pip it is!")
       and acks[0]["meta"]["cards"][0] == {"type": "onboarding_event", "text": "Renamed to Pip", "icon": "pencil"}, acks[:1])
-check("then make it yours: color, globe style, dots and opening, as live previews", "make me yours" in done["text"]
-      and done["meta"]["cards"][0]["kind"] == "choices" and [r["key"] for r in done["meta"]["cards"][0]["rows"]] == ["accent", "style", "dot", "opening"]
-      and all(r.get("preview") for r in done["meta"]["cards"][0]["rows"]),
-      [a["text"][:30] for a in acks] + [done["text"][:40]])
-st, msgs = onboarding.answer("look", {"accent": "#a78bfa", "style": "lumen", "dot": "star", "opening": "signal", "bogus": "x"})
-check("the look is saved for every device (unknown keys ignored)",
-      db.get_setting("look") == {"accent": "#a78bfa", "style": "lumen", "dot": "star", "opening": "signal"})
-check("then how Theta should talk, with style options", "How should I talk to you?" in msgs[-1]["text"]
-      and msgs[-1]["meta"]["cards"][0]["step"] == "style" and len(msgs[-1]["meta"]["cards"][0]["options"]) == 4)
-st, msgs = onboarding.answer("style", "concise")
-check("the style is saved to Personalization", __import__("server.account", fromlist=["x"]).personalize()["style"] == "concise")
-check("then the feel: warmth, enthusiasm, emoji", [r["key"] for r in msgs[-1]["meta"]["cards"][0]["rows"]] == ["warmth", "enthusiasm", "emoji"])
-st, msgs = onboarding.answer("vibe", {"warmth": "more", "emoji": "less"})
 acc = __import__("server.account", fromlist=["x"])
-check("saved to Personalization", acc.personalize()["warmth"] == "more" and acc.personalize()["emoji"] == "less")
+msgs = db.messages("theta", limit=3)
 check("then phone and email, as fields", [f["key"] for f in msgs[-1]["meta"]["cards"][0]["fields"]] == ["phone", "email"])
 out = onboarding.typed("it's (435) 555-0101 and cee@example.com", db.add_message("theta", "user", "x"))
 check("typed contact details are understood and saved", out is not None and acc.profile()["phone"] == "+14355550101"
       and acc.profile()["email"] == "cee@example.com")
-check("then ground rules, as a checklist with your own words too", onboarding.state()["step"] == "instructions")
-onboarding.answer("instructions", ["Disagree with me when I'm wrong, and say why."])
-check("rules land in Profile > Instructions", "Disagree with me" in acc.profile()["instructions"])
 msgs = db.messages("theta", limit=3)
 check("then a little about me, with the notifications question in its card", "A little about me" in msgs[-1]["text"]
       and msgs[-1]["meta"]["cards"][0]["step"] == "notify" and "notification" in msgs[-1]["meta"]["cards"][0]["question"])
 check("the system prompt uses the new name", "named you Pip" in persona.system_prompt())
-check("the question card shows what was picked", "answered" in db.get_message(onboarding.state()["cards"]["me"])["meta"]["cards"][0])
+check("the question card shows what was picked", "answered" in db.get_message(onboarding.state()["cards"]["theta"])["meta"]["cards"][0])
 
 st, msgs = onboarding.answer("notify", "skip")
 check("then alerts near you (Vantage)", st["step"] == "vantage" and msgs[-1]["meta"]["cards"][0]["options"][0]["do"] == "location")
@@ -123,10 +107,9 @@ st, msgs = onboarding.reset()
 check("Run the intro again starts over", st["needed"] and st["step"] == "hello" and "I'm Pip" in msgs[0]["text"])
 check("a question typed mid-intro goes to the model", onboarding.typed("what can you do?", None) is None)
 onboarding.answer("hello", "Cee")
-st, msgs = onboarding.answer("me", "skip")
-check("skipping the name keeps the current one", onboarding.bot_name() == "Pip" and st["step"] == "look")
-for step in ("look", "style", "vibe", "contact", "instructions"):
-    onboarding.answer(step, "skip")
+st, msgs = onboarding.answer("theta", "skip")
+check("keeping the defaults keeps the current name", onboarding.bot_name() == "Pip" and st["step"] == "contact")
+st, msgs = onboarding.answer("contact", "skip")
 onboarding.answer("notify", "on")
 onboarding.answer("vantage", "skip")
 st, msgs = onboarding.answer("apps", ["google"])
@@ -140,4 +123,6 @@ from server import onboarding as _ob
 check("a reply isn't taken as a name (\"Say ok.\" became the user's name once)",
       all(_ob._a_name(t) == "" for t in ("Say ok.", "sounds good", "yes please", "skip", "ok", "42"))
       and _ob._a_name("I'm Cee") == "Cee" and _ob._a_name("Mary Jane") == "Mary Jane")
+db.set_setting("onboarding", {"step": "look", "answers": {}, "posted": {}, "cards": {}})
+check("an intro saved at one of the old steps (look, style...) picks up at Theta's sheet", _ob.state()["step"] == "theta")
 print("all onboarding checks passed")

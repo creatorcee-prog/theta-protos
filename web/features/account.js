@@ -9,7 +9,7 @@
   "use strict";
   const T = window.Theta;
   if (!T) return;
-  const {el} = T;
+  const {el, svg} = T;
   const $ = id => document.getElementById(id);
 
   const css = document.createElement("style");
@@ -103,7 +103,7 @@
 
   // ---------------------------------------------------------------- Profile
   const FIELDS = [["name", "Full name", "text", "name"], ["nickname", "Nickname", "text", "nickname"], ["email", "Email", "email", "email"],
-    ["phone", "Phone", "tel", "tel"], ["occupation", "Occupation", "text", "organization-title"], ["home", "Home", "text", "address-level2"]];
+    ["phone", "Phone", "tel", "tel"], ["occupation", "Occupation", "text", "organization-title"]];  // home and work: Settings > Places
   function zones() { try { return Intl.supportedValuesOf("timeZone"); } catch (e) { return ["America/Denver", "America/Los_Angeles", "America/Chicago", "America/New_York", "UTC"]; } }
   function profilePage() {
     const page = $("tab-profile"), p = acc.profile;
@@ -138,7 +138,8 @@
     tz.value = p.tz || here || "America/Denver";
     tz.addEventListener("change", async () => { if (await save("profile", {tz: tz.value})) T.toast("Saved."); });
     tzRow.append(tzl, tz); g.append(tzRow);
-    const note = el("p", "acc-note", "Theta calls you by your nickname. Your phone is where Theta calls or texts you; home is used for weather and travel times.");
+    const note = el("p", "acc-note", "Theta calls you by your nickname. Your phone is where Theta calls or texts you. Home, work and your other places are in Places.");
+    const toPlaces = el("button", "acc-pill", "Places"); toPlaces.type = "button"; toPlaces.addEventListener("click", () => T.open("settings", "places"));
     const area = (k, title, hint, ph) => {
       const h = el("h3", "sec", title), a = el("textarea", "acc-area"); a.value = p[k] || ""; a.placeholder = ph; a.maxLength = 1500;
       a.setAttribute("aria-label", title);
@@ -152,27 +153,40 @@
       r.append(t, b); quiz.append(r); }
     page.replaceChildren(top, g, note,
       ...area("about", "More about you", "Anything Theta should keep in mind: what you do, who's who, what you care about.", "e.g., I'm a student, I live with my sister Ana, I'm training for a half marathon"),
-      ...area("instructions", "Instructions", "These apply to every conversation, within Theta's rules (sending and spending still ask).", "e.g., Disagree with me when I'm wrong. Keep answers short."), quiz);
+      quiz);  // Theta's instructions moved to its own sheet (Personalization)
+    note.after(toPlaces);
   }
 
   // ---------------------------------------------------------------- Personalization
   function personalizePage() {
-    const page = $("tab-personalize"), s = acc.personalize;
-    const g = el("div", "group acc-form");
-    const sel = (k, label, opts) => {
-      const row = el("div", "acc-sel"), sp = el("span", null, label), x = el("select"); x.setAttribute("aria-label", label);
-      for (const [v, t] of opts) { const o = el("option", null, t); o.value = v; x.append(o); }
-      x.value = s[k];
-      x.addEventListener("change", async () => { if (await save("personalize", {[k]: x.value})) T.toast("Saved. Theta's next reply uses it."); });
-      row.append(sp, x); g.append(row);
+    // Theta and each agent, one row each; a row opens its sheet (web/features/agents.js): name, look, instructions,
+    // personality. Under them, New agent. The intro group (onboarding.js) follows.
+    const main = $("pz-main"); if (!main) return;
+    const sett = T.state.settings || {}, list = (T.agents && T.agents.list()) || [{id: "theta", name: "Theta"}];
+    const row = (a) => {
+      const b = el("button", "nav-row pz-row"); b.type = "button";
+      const cv = el("canvas", "pz-orb"); cv.setAttribute("aria-hidden", "true");
+      const t = el("span", "pz-t"), theta = a.id === "theta";
+      t.append(el("b", null, theta ? (sett.bot_name || "Theta") : a.name), el("small", null, theta ? "Your main assistant: name, look, instructions, personality" : (a.about || "An agent")));
+      const ch = svg("i-chev"); ch.classList.add("chev"); b.append(cv, t, ch);
+      b.addEventListener("click", () => T.agents && T.agents.edit && T.agents.edit(a));
+      if (window.ThetaOrb) requestAnimationFrame(() => ThetaOrb.mount(cv, theta ? {dots: 90, scale: 1.45, dotK: 1.4, glow: 0.8, maxDpr: 3}
+        : {dots: 90, scale: 1.45, dotK: 1.4, glow: 0.8, maxDpr: 3, color: a.color || undefined, style: (a.look && a.look.style) || "urchin", shape: (a.look && a.look.dot) || "circle"}));
+      return b;
     };
-    const LV = [["less", "Less"], ["default", "Default"], ["more", "More"]];
-    sel("style", "Base style and tone", [["default", "Default"], ["concise", "Concise"], ["detailed", "Detailed"], ["casual", "Casual"], ["professional", "Professional"]]);
-    sel("warmth", "Warmth", LV); sel("enthusiasm", "Enthusiasm", LV); sel("emoji", "Emoji", LV);
-    const more = el("button", "acc-pill", "Profile and instructions"); more.type = "button"; more.style.marginTop = "14px";
-    more.addEventListener("click", () => T.open("settings", "profile"));
-    page.replaceChildren(el("p", "acc-note", "How Theta talks to you. It still sounds like Theta; these tune it."), g, more);
+    const g1 = el("div", "group nav-group"); g1.append(row(list.find(a => a.id === "theta") || {id: "theta"}));
+    const g2 = el("div", "group nav-group"); list.filter(a => a.id !== "theta").forEach(a => g2.append(row(a)));
+    const nb = el("button", "nav-row"); nb.type = "button"; nb.append(svg("i-plus"), el("span", null, "New agent"));
+    nb.addEventListener("click", () => T.agents && T.agents.edit && T.agents.edit(null)); g2.append(nb);
+    main.replaceChildren(el("h3", "sec", "Theta"), g1, el("h3", "sec", "Your agents"), g2);
   }
+  { const css = document.createElement("style"); css.textContent = `
+.pz-row { align-items: center; }
+.pz-orb { width: 40px; height: 40px; flex: none; margin: -6px 0; }
+.pz-t { flex: 1; min-width: 0; display: grid; gap: 1px; text-align: left; }
+.pz-t b { font-weight: 500; font-size: var(--fs-body); }
+.pz-t small { color: var(--muted); font-size: var(--fs-xs); overflow-wrap: anywhere; }`; document.head.append(css); }
+  if (T.on) T.on("agents", () => { const p = $("tab-personalize"); if (p && !p.hidden) personalizePage(); });
 
   // ---------------------------------------------------------------- Memory
   async function memoryPage() {
@@ -184,7 +198,9 @@
     lab.append(inp, el("i")); row.append(tx, lab); sw.append(row);
     const list = el("div", "group"), add = el("form", "mem-add"), ai = el("input"), ab = el("button", "btn-dark", "Add");
     ai.placeholder = "Add something Theta should remember"; ai.setAttribute("aria-label", "Add a memory"); ab.type = "submit"; add.append(ai, ab);
+    lessonsWrap = lessonsWrap || $("set-lessons-wrap");  // held on to: re-rendering this page would drop it
     page.replaceChildren(sw, el("h3", "sec", "What Theta remembers"), list, add, el("p", "acc-note", "Theta adds to this as you talk. Remove anything that's wrong or that you'd rather it forgot."));
+    if (lessonsWrap) page.append(lessonsWrap);  // what it learned from your likes and dislikes, beside what it remembers
     let block = "";
     const paint = () => {
       const lines = block.split("\n").map(l => l.replace(/^[-*•]\s*/, "").trim()).filter(Boolean);
@@ -239,7 +255,7 @@
     const calls = el("div", "group acc-form");
     for (const c of u.calls || []) { const r = el("div", "use-model"); r.append(document.createTextNode(`${c.model} · ${c.caller}`), el("span", null, `${c.calls}× · ${money(c.cost_usd)}`)); calls.append(r); }
     if (!(u.calls || []).length) calls.append(el("p", "acc-note", "Nothing counted yet. Every model call from now on is."));
-    page.replaceChildren(workersGroup(), cards, el("h3", "sec", "Cost per day"), bars, lbl, el("h3", "sec", "By model, and what sent replies there (30 days)"), ms,
+    page.replaceChildren(cards, el("h3", "sec", "Cost per day"), bars, lbl, el("h3", "sec", "By model, and what sent replies there (30 days)"), ms,
       el("h3", "sec", "Every model call, by what made it (7 days)"), calls,
       el("p", "acc-note", "Costs are estimates from each provider's published prices; your provider's bill is the real number."));
   }
@@ -247,6 +263,8 @@
   // Workers: what all background workers and research helpers together may spend a day (server/workers.py)
   const cents = v => v >= 1 ? "$" + v.toFixed(v % 1 ? 2 : 0) : (v * 100).toFixed((v * 100) % 1 ? 1 : 0) + "¢";
   const BUDGETS = [[0, "Off"], [0.01, "1¢"], [0.02, "2¢"], [0.05, "5¢"], [0.1, "10¢"], [0.25, "25¢"], [0.5, "50¢"], [1, "$1"], [2, "$2"]];
+  let lessonsWrap = null;  // index.html's "What Theta learned from your feedback" (app.js fills it), shown on Memory
+  T.workersGroup = () => workersGroup();  // shown in Settings > Workers and routines (web/features/agentwork.js)
   function workersGroup() {
     const wrap = el("div"), g = el("div", "group acc-form"), r = el("div", "row-set"), t = el("div", "txt");
     const cur = Number((T.state.settings || {}).subagent_daily_usd ?? 0.25);

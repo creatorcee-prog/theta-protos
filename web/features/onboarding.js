@@ -111,6 +111,13 @@
     return r;
   }
   const DO = {
+    // the intro's "set me up": Theta's own sheet (web/features/agents.js); answers once it's saved
+    async setup() {
+      if (!T.agents || !T.agents.setup) return "skip";
+      const ok = await T.agents.setup();
+      if (!ok) throw new Error("Open it again whenever you're ready, or keep the defaults.");
+      return "done";
+    },
     async location() { // flip Settings' location switch (it asks the phone for the rounded spot), and texting first
       const sw = $("set-loc"), pro = $("set-proactive");
       if (pro && !pro.checked) { pro.checked = true; pro.dispatchEvent(new Event("change")); }
@@ -328,8 +335,8 @@
     });
   });
 
-  // ---------------------------------------------------------------- Settings > General
-  const g = T.settings("Name and intro", "general");
+  // ---------------------------------------------------------------- Settings > Personalization (its name is in Theta's sheet)
+  const g = T.settings("Intro", "personalize");
   const nameRow = el("div", "row-set"), nameTxt = el("div", "txt");
   nameTxt.append(el("b", null, "Name"), el("span", null, "What your assistant goes by, in the chat and on calls."));
   const inp = el("input"); inp.id = "set-botname"; inp.maxLength = 24; inp.autocomplete = "off"; inp.value = botName;
@@ -351,7 +358,7 @@
     catch (e) { T.toast("Couldn't start the intro. Try again.", 3200); }
   });
   introRow.append(introTxt, again);
-  g.append(nameRow, introRow, quizRow());
+  g.append(introRow, quizRow());
 
   // the get-to-know-you quiz on its own (also on Settings > Profile)
   function quizRow() {

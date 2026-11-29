@@ -290,7 +290,7 @@
   });
 
   // ---------------------------------------------------------------- Settings > Security > Theta's browser
-  const g = T.settings("Theta's browser", "security");
+  const g = T.settings("Theta's browser", "connections");
   const sites = el("div", "live-sites", "");
   const row = el("div", "row-set"), txt = el("div", "txt");
   txt.append(el("b", null, "Sign out everywhere"), el("span", null, "Theta's browser stays signed in to sites you or Theta signed in to, like your own browser. This forgets all of them."));

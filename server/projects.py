@@ -106,7 +106,7 @@ def _merge(p, now=None):
         results.append(f"## {j['title']}\n{(m or {}).get('text', '(no result)')[:2500]}")
     prompt = (f"Compare these products for the user. What matters to them: {p['goal'][:600]}\n\n" + "\n\n".join(results) +
               "\n\nAnswer with JSON only: {\"columns\": [\"\", \"Price\", ...3-5 more short criteria], \"rows\": [[product, price, ...]], "
-              "\"pick\": \"one or two sentences: which one and why\"}. Cells under 40 characters; unknown is \"?\".")
+              "\"pick\": \"one or two sentences: which one and why\", \"pick_item\": \"the product you'd pick, exactly as named above\"}. Cells under 40 characters; unknown is \"?\".")
     provider, model = "deepseek", models.default_model("deepseek")
     r = models.call(provider, model, [{"role": "user", "content": prompt}], max_tokens=900)
     try:
@@ -125,6 +125,14 @@ def _merge(p, now=None):
         pass
     pick = str(data.get("pick") or "Here's how they compare.")
     msg = db.add_message(p["bot"], "assistant", f"**{p['title']}**: {pick}", {"proactive": True, "source": "project", "project": p["id"], "cards": [card]})
+    item = str(data.get("pick_item") or "").strip()
+    if item:  # the winner goes on the Shop list (server/shop.py), with its price from the table when it's there
+        try:
+            from . import shop
+            row = next((r for r in data.get("rows") or [] if r and str(r[0]).lower() in item.lower() or item.lower() in str(r[0]).lower()), None)
+            shop.add([{"title": item, "why": pick[:200], "price": str(row[1]) if row and len(row) > 1 and row[1] != "?" else ""}], "pick", by=p["bot"])
+        except Exception:  # noqa: BLE001
+            pass
     p["merged"], p["state"] = True, "done"
     _update(p)
     try:

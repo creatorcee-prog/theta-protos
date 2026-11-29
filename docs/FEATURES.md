@@ -496,3 +496,20 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   enthusiasm, emoji). An agent keeps its look and personality (server/agents.py `look`, `personality`; the
   personality goes into its prompt) and its chat's globes and its Home chip wear its look. Theta's parts save where
   they always lived. The chat's ... menu says "Edit <name>". Opening a chat no longer sends dots from Home's globe.
+- Settings, reorganized: Theta and agents (Personalization, Memory, Chips, Workers and routines), You (Profile,
+  Places, Notifications, Privacy and security), App (Apps, General, Usage, Data and storage). Personalization lists
+  Theta and each agent (each opens its one sheet), New agent, and the intro and quiz. What Theta learned from your
+  feedback sits under Memory; sharing location under Privacy and security; Contacts and Theta's browser under Apps;
+  how workers run (budget, helpers, two drafts) under Workers and routines. Profile no longer holds Home (Places) or
+  Theta's instructions (its sheet). The first-run intro's "set me up" opens Theta's sheet (step "theta", which
+  replaced the me, look, style, vibe and instructions chat steps).
+- Places (server/places.py, Settings > Places): home, work and other places from an address (OpenStreetMap's
+  geocoder) or "I'm here now"; Theta knows them. A location log from the app's rounded spot and, for precise
+  location, an iPhone Shortcut posting to /api/places/ping with a location-only token (Find My has no API for apps).
+- Shop (server/shop.py, Home > Shop): agents' picks (a comparison's winner, a price-watch drop, a suggestion with a
+  why) and every planned meal's ingredients; check off what you have, pick a store, and Order sends Theta one
+  message to fill the cart, with checkout waiting for your yes.
+- Spending & travel (server/habits.py, Home): spending by month and category from the bank, top merchants and
+  subscriptions, months kept past the bank's 90-day window; trips away from home, days away, distance, and visits
+  to your places (with the Shortcut's exact points). Tool habits_summary.
+

@@ -44,7 +44,7 @@ async function waitUp(url) {
       const f = path.join(OUT, name + ".png"); await page.screenshot({path: f}); console.log("shot " + f);
       // nothing may stick out sideways (the filter chips scroll on purpose)
       const wide = await page.evaluate(() => [...document.querySelectorAll("#app *")].filter(e => {
-        if (e.closest(".chips, .chp-row, .hf-stack, .hf-row, .lk-row") || !e.getClientRects().length) return false;
+        if (e.closest(".chips, .chp-row, .hf-stack, .hf-row, .lk-row, .sp-launch") || !e.getClientRects().length) return false;
         const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1);
       }).map(e => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (e.className && e.className.baseVal === undefined ? "." + String(e.className).split(" ")[0] : "")).slice(0, 5));
       check(wide.length === 0, name + ": no horizontal overflow" + (wide.length ? ": " + wide.join(", ") : ""));
@@ -277,14 +277,19 @@ async function waitUp(url) {
     await shot("09-settings");
     check(!(await page.isHidden("#tab-root")) && (await page.textContent("#set-me-name")).length > 0, "Settings opens on the list, with the profile card");
     const rows = await page.$$eval("#tab-root .nav-row span", e => e.map(x => x.textContent));
-    check(["Personalization", "Memory", "Chips", "Workers and routines", "Profile", "Usage", "Data and storage", "Apps", "General", "Log out"].every(r => rows.includes(r)), "the list has every page: " + rows.join(", "));
-    for (const [pg, sel, name] of [["profile", "#acc-name", "09e-profile"], ["personalize", "#tab-personalize select", "09f-personalization"],
+    check(["Personalization", "Memory", "Chips", "Workers and routines", "Profile", "Places", "Notifications", "Privacy and security", "Apps", "General", "Usage", "Data and storage", "Log out"].join() === rows.join(),
+      "the list, in order: Theta and agents, then you, then the app: " + rows.join(", "));
+    for (const [pg, sel, name] of [["profile", "#acc-name", "09e-profile"], ["personalize", "#tab-personalize .pz-row", "09f-personalization"], ["places", "#tab-places .pl-f", "09f2-places"],
       ["memory", "#tab-memory .mem-line", "09g-memory"], ["chips", "#tab-chips .chp-item", "09h-chips"], ["usage", "#tab-usage .use-card", "09i-usage"], ["agentwork", "#tab-agentwork .aw-row", "09m-agentwork"],
       ["data", "#tab-data .dat-state", "09j-data"]]) {
       await page.click(`#tab-root [data-go="${pg}"]`);
       await page.waitForSelector(sel, {timeout: 4000});
       await sleep(300);
       await shot(name);
+      if (pg === "personalize") { // Theta first, then your agents and New agent, then the intro
+        const pz = await page.evaluate(() => ({rows: [...document.querySelectorAll("#tab-personalize .pz-row b")].map(b => b.textContent), secs: [...document.querySelectorAll("#tab-personalize h3")].map(h => h.textContent)}));
+        check(pz.rows[0] === "Theta" && pz.secs.join() === "Theta,Your agents,Intro", "Personalization: Theta, your agents, the intro: " + JSON.stringify(pz));
+      }
       if (pg === "agentwork") { // routines on/off; a worker's chat and what it filed
         const sw = await page.$("#tab-agentwork .aw-row input[type=checkbox]");
         const before = sw ? await sw.isChecked() : null;
@@ -298,9 +303,9 @@ async function waitUp(url) {
         await shot("09m2-worker-chat");
         await page.click("#tab-agentwork .aw-back").catch(() => {}); await sleep(300);
       }
-      if (pg === "usage") { // the workers' daily budget is set here, 25 cents to start
+      if (pg === "agentwork") { // how workers run is set here (it was under Usage): the daily budget, 25 cents to start
         const v = await page.$eval("#set-worker-budget", e => e.selectedOptions[0].textContent).catch(() => "");
-        check(v === "25¢", "Settings > Usage has the workers' daily budget, at 25¢: " + v);
+        check(v === "25¢", "Settings > Workers and routines has the workers' daily budget, at 25¢: " + v);
         check(await page.isChecked("#set-helpers").catch(() => false), "and the helpers-on-every-message switch, on");
         check(await page.$("#set-drafts") !== null && !(await page.isChecked("#set-drafts")), "and the two-drafts switch, off to start");
       }
@@ -322,12 +327,12 @@ async function waitUp(url) {
     await page.waitForSelector("#tab-chips .chp-edit textarea");
     check((await page.inputValue("#tab-chips .chp-edit textarea")).length > 0, "a chip opens to its steps");
     await page.click("#settings-back");
-    await page.click('#tab-root [data-go="general"]');
-    { // Theta's look: live globes to swipe through for color, style, dots and opening (not menus of names)
-      await page.waitForSelector("#tab-general .lk-row .lk-tile canvas", {timeout: 4000}).catch(() => {});
-      const n = await page.$$eval("#tab-general .lk-row", rs => rs.map(r => r.querySelectorAll(".lk-tile canvas").length));
-      check(n.join(",") === "6,6,5,10,11,3", "look: color, style in three rows (Default 6, Marble 5, Forms 10), dots (11, with Nodes, Motes, Binary and Circuitry) and opening (3, with Sweep) each show live previews: " + n.join(","));
-      check(await page.$$eval("#tab-general .lk-fam", e => e.map(x => x.textContent).join(",")) === "Default,Marble,Forms", "the styles are grouped as Default, Marble and Forms");
+    await page.click('#tab-root [data-go="personalize"]'); await page.click("#tab-personalize .pz-row");
+    { // Theta's look, in its own sheet: live globes to swipe through for style, dots and opening (not menus of names)
+      await page.waitForSelector("#agent-edit .lk-row .lk-tile canvas", {timeout: 4000}).catch(() => {});
+      const n = await page.$$eval("#agent-edit .lk-row", rs => rs.map(r => r.querySelectorAll(".lk-tile canvas").length));
+      check(n.join(",") === "6,5,10,11,3", "look: color, style in three rows (Default 6, Marble 5, Forms 10), dots (11, with Nodes, Motes, Binary and Circuitry) and opening (3, with Sweep) each show live previews: " + n.join(","));
+      check(await page.$$eval("#agent-edit .lk-fam", e => e.map(x => x.textContent).join(",")) === "Default,Marble,Forms", "the styles are grouped as Default, Marble and Forms");
       { // each Form opens with its own animation (web/orb9.js) and ends; it draws light while it plays
         const r = await page.evaluate(() => Promise.all(ThetaOrb9.styles.map(s => new Promise(res => {
           const cv = document.createElement("canvas"); cv.style.cssText = "position:fixed;left:0;top:0;width:200px;height:200px"; document.body.append(cv);
@@ -338,15 +343,16 @@ async function waitUp(url) {
         check(r.length === 10 && r.every(x => x[2] && x[3] > 0), "each of the 10 Forms plays its own opening, lit, and it ends: " + JSON.stringify(r));
       }
       { // a glass style (Generation 8) draws light in its preview tile
-        const lit = await page.evaluate(() => { const cv = [...document.querySelectorAll("#tab-general .lk-row")][2].querySelectorAll("canvas")[0];
+        const lit = await page.evaluate(() => { const cv = [...document.querySelectorAll("#agent-edit .lk-row")][1].querySelectorAll("canvas")[0];
           const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let s = 0; for (let i = 3; i < d.length; i += 4) s += d[i]; return s / (d.length / 4); });
         check(lit > 8, "the Ribbons preview draws light (mean alpha " + Math.round(lit) + ")");
       }
-      await page.click("#tab-general .lk-groups .lk-row >> nth=0 >> .lk-tile >> nth=2");
-      check(await page.evaluate(() => ThetaOrb.style === "lumen" && localStorage.getItem("theta:style") === "lumen"), "tapping a style applies it");
-      await page.evaluate(() => document.querySelector("#tab-general .lk-row").scrollIntoView({block: "start"})); await sleep(700);
+      await page.click("#agent-edit .lk-groups .lk-row >> nth=0 >> .lk-tile >> nth=2");
+      await page.evaluate(() => document.querySelector("#agent-edit .lk-row").scrollIntoView({block: "start"})); await sleep(700);
       await shot("09k-look");
-      await page.click("#tab-general .lk-groups .lk-row >> nth=0 >> .lk-tile >> nth=0");
+      await page.click("#agent-edit .ag-save"); await sleep(400);
+      check(await page.evaluate(() => ThetaOrb.style === "lumen" && localStorage.getItem("theta:style") === "lumen"), "picking a style and saving applies it");
+      await page.evaluate(() => { ThetaOrb.setStyle("urchin"); });
       { // Sweep: light sweeps across the whole canvas first, then the globe takes over and the opening ends
         const r = await page.evaluate(() => new Promise(res => {
           const cv = document.createElement("canvas"); cv.style.cssText = "position:fixed;left:0;top:0;width:300px;height:300px"; document.body.append(cv);
@@ -360,9 +366,13 @@ async function waitUp(url) {
         check(r.lit > 4 && r.edge > 0 && r.done, "Sweep: light reaches the edges of the screen, then the globe takes over and it ends: " + JSON.stringify(r));
       }
     }
+    await page.evaluate(() => Theta.open("settings", "general")); await sleep(300);
     check((await page.textContent("#set-loc-note")).includes("10 km"), "location note says rounded to about 10 km");
+    check(await page.evaluate(() => !!document.querySelector("#tab-security #set-loc") && [...document.querySelectorAll("#tab-connections h3")].some(h => h.textContent === "Contacts")
+      && !document.querySelector("#tab-general #set-loc")), "sharing location is under Privacy and security, not General");
     check(await page.isChecked("#set-usage"), "Show token use is on by default");
-    await page.waitForSelector("#set-lessons .lesson", {timeout: 3000}).catch(() => {});
+    await page.evaluate(() => Theta.open("settings", "memory")); await sleep(400);  // what Theta learned sits with what it remembers
+    await page.waitForSelector("#tab-memory #set-lessons .lesson", {timeout: 3000}).catch(() => {});
     const les = await page.$$eval("#set-lessons .lesson b", e => e.map(x => x.textContent));
     check(les.some(t => /too long/.test(t)), "Settings lists what Theta learned: " + les.join(" | "));
     await page.click("#set-lessons details.sim summary").catch(() => {});
@@ -371,6 +381,7 @@ async function waitUp(url) {
     await page.evaluate(() => document.getElementById("set-lessons").scrollIntoView({block: "center"}));
     await sleep(300);
     await shot("09c-settings-lessons");
+    await page.evaluate(() => Theta.open("settings", "general")); await sleep(300);
     await page.click("#set-usage");
     check(await page.evaluate(() => document.documentElement.classList.contains("no-usage") && localStorage.getItem("protos:show-usage") === "0"), "turning token use off hides it (stored on the phone)");
     await page.click("#set-usage");
@@ -383,10 +394,11 @@ async function waitUp(url) {
     await shot("09l-settings-no-dev");
     await page.click("#set-dev"); await sleep(200);
     check(await page.evaluate(() => document.documentElement.classList.contains("dev")), "and back on for the account that runs Theta");
+    await page.evaluate(() => Theta.open("settings", "memory")); await sleep(300);
     await page.click("#set-lessons .lesson button");
     await sleep(400);
     check(!(await page.$$eval("#set-lessons .lesson b", e => e.map(x => x.textContent))).some(t => /too long/.test(t)), "a lesson can be removed");
-    await page.click("#settings-back");
+    await page.evaluate(() => Theta.open("settings", "root")); await sleep(300);
     { // every sheet: focus inside, background inert, Escape closes it and focus goes back to what opened it
       await sleep(150);
       const st = await page.evaluate(() => ({inside: document.getElementById("settings").contains(document.activeElement),
@@ -433,7 +445,7 @@ async function waitUp(url) {
     await p5.goto(base + "/?demo=1");
     await p5.waitForSelector("#home:not([hidden])", {timeout: 8000}); await sleep(900);
     const big = await p5.evaluate(() => ({title: parseFloat(getComputedStyle(document.querySelector(".hf-hello b") || document.body).fontSize),
-      wide: [...document.querySelectorAll("#app *")].filter(e => !e.closest(".chips, .chp-row, .hf-stack, .hf-row, .lk-row") && e.getClientRects().length
+      wide: [...document.querySelectorAll("#app *")].filter(e => !e.closest(".chips, .chp-row, .hf-stack, .hf-row, .lk-row, .sp-launch") && e.getClientRects().length
         && e.getBoundingClientRect().right > innerWidth + 1).length}));
     check(big.title > 30 && big.wide === 0, "with large text the app scales up and nothing sticks out sideways: " + JSON.stringify(big));
     await p5.screenshot({path: path.join(OUT, "11-large-text.png")});
@@ -753,6 +765,29 @@ async function waitUp(url) {
       const again = await pa.evaluate(() => [...document.querySelectorAll("#thread .msg.u")].some(e => e.textContent.includes("Any new roles")));
       check(again, "and the agent's chat still has its own messages");
       check(ea.length === 0, "agents: no page errors" + (ea.length ? ": " + ea.join(" | ") : ""));
+      { // Home's apps: Shop (agents' picks and every planned meal's ingredients, one order) and Spending & travel
+        await pa.evaluate(() => Theta.close && Theta.close()); await sleep(300);
+        await pa.evaluate(() => { const b = document.getElementById("chat-back"); if (b && !document.getElementById("chat").hidden) b.click(); }); await sleep(500);
+        await pa.waitForSelector("#home .sp-launch .sp-app", {timeout: 5000}).catch(() => {});
+        const apps = await pa.$$eval("#home .sp-launch .sp-app span", e => e.map(x => x.textContent));
+        check(apps.join() === "Shop,Spending & travel,Projects", "Home has a row of apps: Shop, Spending & travel, Projects: " + apps.join());
+        await pa.click("#home .sp-launch .sp-app >> nth=0"); await pa.waitForSelector("#shop:not([hidden]) .sp-card", {timeout: 4000}).catch(() => {});
+        const sh = await pa.evaluate(() => ({cards: [...document.querySelectorAll("#shop .sp-card > b")].map(b => b.textContent), stores: document.querySelectorAll("#shop .sp-stores button").length,
+          had: document.querySelectorAll("#shop .sp-it.have").length, links: [...document.querySelectorAll("#shop .sp-it a")].every(a => a.href.startsWith("https://"))}));
+        check(sh.cards.join() === "Picked for you,Chicken tikka masala,Veggie tacos" && sh.stores === 4 && sh.had === 1 && sh.links,
+          "Shop: what agents picked, then each meal's ingredients, a store to order from, links to find each: " + JSON.stringify(sh));
+        { const f = path.join(OUT, "27-shop.png"); await pa.screenshot({path: f}); console.log("shot " + f); }
+        await pa.click("#shop .sp-order"); await sleep(900);
+        const sent = await pa.evaluate(() => [...document.querySelectorAll("#thread .msg.u")].map(m => m.textContent).pop() || "");
+        check(/Order these from Instacart/.test(sent) && /Chicken thighs/.test(sent) && !/Garam masala/.test(sent) && /wait for my OK/.test(sent),
+          "Order sends Theta one message: what you don't have, and checkout waits for your OK: " + sent.slice(0, 80));
+        await pa.evaluate(() => Theta.open("habits")); await pa.waitForSelector("#habits:not([hidden]) .sp-big", {timeout: 4000}).catch(() => {});
+        const hb = await pa.evaluate(() => ({big: (document.querySelector("#habits .sp-big") || {}).textContent, cards: [...document.querySelectorAll("#habits .sp-card > b")].map(b => b.textContent)}));
+        check(hb.big === "$1,284" && ["Where it went (30 days)", "Looks like subscriptions", "Trips", "Visits this month"].every(c => hb.cards.includes(c)),
+          "Spending & travel: this month by category, where it went, subscriptions, trips and visits: " + JSON.stringify(hb));
+        { const f = path.join(OUT, "28-habits.png"); await pa.screenshot({path: f}); console.log("shot " + f); }
+        await pa.evaluate(() => Theta.close());
+      }
       await actx.close();
     }
     { // HDR (web/hdr.js): on a P3 screen the colors are in P3; the glow layer's light goes past SDR white, more as it

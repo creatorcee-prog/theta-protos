@@ -1505,6 +1505,11 @@ def _clean_settings(body):
             if not (-90 <= lat <= 90 and -180 <= lon <= 180):
                 raise HTTPError(400, "loc out of range")
             loc = {"lat": round(lat, 4), "lon": round(lon, 4)}
+            try:  # the travel log (server/places.py): where the app was when it shared its rounded spot
+                from . import places
+                places.record(loc["lat"], loc["lon"], "app")
+            except Exception:  # noqa: BLE001
+                pass
         out["loc"] = loc
     return out
 

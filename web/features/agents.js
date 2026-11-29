@@ -76,7 +76,7 @@
 .ag-apps button { min-height: 38px; padding: 0 14px; border-radius: var(--r-pill); background: var(--fill); border: 1px solid var(--fill-2); font-size: var(--fs-sm); color: var(--text-2); }
 .ag-apps button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 22%, var(--fill)); border-color: var(--accent); color: var(--text); }
 .ag-pz { display: flex; flex-direction: column; gap: 4px; }
-.ag-seg { display: flex; gap: 4px; padding: 3px; border-radius: var(--r-pill); background: var(--fill); overflow-x: auto; scrollbar-width: none; }
+.ag-seg { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px; border-radius: 18px; background: var(--fill); }
 .ag-seg button { flex: 1 0 auto; min-height: 34px; padding: 0 12px; border-radius: var(--r-pill); font-size: var(--fs-sm); color: var(--text-2); white-space: nowrap; }
 .ag-seg button[aria-checked="true"] { background: var(--fill-2); color: var(--text); font-weight: 600; }
 .ag-note { font-size: var(--fs-xs); color: var(--muted); margin: 4px 2px 0; }
@@ -187,6 +187,13 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
   // ---- the sheet: make or edit an agent
   let editing = null;
   const sheet = T.sheet("agent-edit", "New agent", () => render());
+  // T.agents.edit(agent or null) opens the sheet; T.agents.setup() opens Theta's for the intro and resolves true
+  // once it's saved, false if it's closed first
+  let setupDone = null;
+  new MutationObserver(() => { if (sheet.root.hidden && setupDone) { const d = setupDone; setupDone = null; d(false); } })
+    .observe(sheet.root, {attributes: true, attributeFilter: ["hidden"]});
+  T.agents.edit = a => editor(a || null);
+  T.agents.setup = () => new Promise(res => { setupDone = res; editor(T.agents.list().find(x => x.id === "theta") || {id: "theta", name: "Theta", builtin: true}); });
   async function editor(a) {
     editing = a; T.open("agent-edit");
     try { const j = await T.api("/api/bots?full=1"); if (j && j.apps) { APPS = j.apps; COLORS = j.colors || COLORS; } } catch (e) {}
@@ -205,7 +212,7 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
     const look = {accent: T.store("theta:accent") || "#4fd3ff", style: (window.ThetaOrb && ThetaOrb.style) || "urchin", dot: (window.ThetaOrb && ThetaOrb.shape) || "circle"};
     let acc = null; if (!T.state.demo) try { acc = await T.api("/api/account"); } catch (e) { acc = null; }
     const pz = (acc && acc.personalize) || {};
-    return {name: (T.state.settings && T.state.settings.bot_name) || "Theta", color: look.accent, style: look.style, dot: look.dot,
+    return {name: (T.state.settings && T.state.settings.bot_name) || "Theta", color: look.accent, style: look.style, dot: look.dot, opening: T.store("theta:opening") || "converge",
             about: "", instructions: (acc && acc.profile && acc.profile.instructions) || "", apps: null,
             personality: {style: pz.style || "default", warmth: pz.warmth || "default", enthusiasm: pz.enthusiasm || "default", emoji: pz.emoji || "default"}};
   }
@@ -220,7 +227,7 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
       about: a ? a.about || "" : "", instructions: a ? a.instructions || "" : "", apps: a ? a.apps : ["email", "calendar", "browser"],
       personality: Object.assign({style: "default", warmth: "default", enthusiasm: "default", emoji: "default"}, (a && a.personality) || {})};
     if (editing !== a) return;  // closed or switched while Theta's settings loaded
-    const form = el("form", "ag-form"), lookOf = () => ({accent: f.color, style: f.style, dot: f.dot, opening: "converge"});
+    const form = el("form", "ag-form"), lookOf = () => ({accent: f.color, style: f.style, dot: f.dot, opening: f.opening || "converge"});
     const card = (title, ...kids) => { const c = el("section", "ag-card"); if (title) c.append(el("h3", "ag-h", title)); c.append(...kids); return c; };
     const field = (label, node) => { const w = el("div", "ag-f"), l = el("label", null, label); node.id = "ag-" + label.toLowerCase().replace(/\W+/g, "-"); l.htmlFor = node.id; w.append(l, node); return w; };
 
@@ -255,6 +262,10 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
       rows = [shape, dots];
       dotsWrap.replaceChildren(el("span", "ag-l", "Dots"), dots); dotsWrap.hidden = T.styleFamily && T.styleFamily(f.style) !== "Default";
       lookBox.append(el("span", "ag-l", "Shape"), shape, el("span", "ag-l", "Color"), colors, dotsWrap);
+      if (primary) {  // only Theta opens the app: how it appears on the splash (a Marble or Form plays its own)
+        const op = T.lookRow("opening", f.opening, v => { f.opening = v; }, lookOf); rows.push(op);
+        lookBox.append(el("span", "ag-l", "Opening"), op);
+      }
     }
     const refresh = () => rows.forEach(r => r.refresh && r.refresh());
     form.append(card("Look", lookBox));
@@ -326,11 +337,15 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
       try {
         if (primary) {
           const nm = f.name.trim() || "Theta";
-          if (T.state.demo) { toast("Demo mode: nothing is saved."); T.close(); return; }
+          if (T.state.demo) {  // the demo shows the look on this phone, and saves nothing on a server
+            if (T.applyLook) T.applyLook({accent: f.color, style: f.style, dot: f.dot, opening: f.opening}, false);
+            if (setupDone) { const d = setupDone; setupDone = null; d(true); } toast("Demo mode: the look shows here; nothing else is saved."); T.close(); return; }
           if (nm !== ((T.state.settings && T.state.settings.bot_name) || "Theta")) { await T.post("/api/settings", {bot_name: nm}); if (T.state.settings) T.state.settings.bot_name = nm; if (T.applyName) T.applyName(nm); }
-          if (T.applyLook) T.applyLook({accent: f.color, style: f.style, dot: f.dot}, true);
+          if (T.applyLook) T.applyLook({accent: f.color, style: f.style, dot: f.dot, opening: f.opening}, true);
           await T.post("/api/account", {profile: {instructions: f.instructions.trim()}, personalize: f.personality});
-          await T.agents.reload(); T.agents.apply(); T.close(); toast("Saved. " + nm + "'s next reply uses it.");
+          await T.agents.reload(); T.agents.apply();
+          if (setupDone) { const d = setupDone; setupDone = null; d(true); }
+          T.close(); toast("Saved. " + nm + "'s next reply uses it.");
           return;
         }
         const payload = {name: f.name.trim(), color: f.color, about: (f.about || "").trim(), instructions: (f.instructions || "").trim(), apps: f.apps,

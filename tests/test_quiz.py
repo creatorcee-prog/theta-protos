@@ -35,8 +35,8 @@ def open_q():
 # ---------------------------------------------------------------- through the intro
 onboarding.start()
 onboarding.answer("hello", "Cee")
-onboarding.answer("me", "skip")
-for step in ("look", "style", "vibe", "contact", "instructions", "notify", "vantage"):
+onboarding.answer("theta", "skip")  # Theta's sheet replaced the me, look, style, vibe and instructions steps
+for step in ("contact", "notify", "vantage"):
     onboarding.answer(step, "skip")
 st, msgs = onboarding.answer("apps", "skip")
 check("after the setup steps, the quiz is offered (Gmail isn't set up here)", st["step"] == "quiz_offer"

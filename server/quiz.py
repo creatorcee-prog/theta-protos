@@ -226,8 +226,8 @@ def ideas(ans):
                     "prompt": "Plan my dinners for this week.",
                     "steps": ("1. Plan 5 weeknight dinners, 30 minutes or less, reusing ingredients across days."
                               + (f" Respect this: {food}." if food else "") +
-                              "\n2. One line per dinner.\n3. Then a grocery list grouped by store section.\n"
-                              "4. Save the plan with plan_update so they can check things off.")})
+                              "\n2. One line per dinner.\n3. Put each dinner's ingredients on the Shop list with shop_add (meal = the dish), "
+                              "so they can order everything at once.\n4. Save the plan with plan_update so they can check things off.")})
     if "news" in time_ or "news" in brief:
         topic = interests or "the topics they care about"
         out.append({"id": "news-digest", "name": "News digest", "icon": "📰",

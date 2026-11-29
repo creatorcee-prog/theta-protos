@@ -36,6 +36,7 @@
     <symbol id="i-image" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M5 17l4.5-4.5 3.5 3.5 2.5-2.5L20 18"/></g></symbol>
     <symbol id="i-camera" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8.5h3.2L9 6h6l1.8 2.5H20v10H4z"/><circle cx="12" cy="13.2" r="3.2"/></g></symbol>
     <symbol id="i-file" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 3.5h7l4 4V20.5H7z"/><path d="M14 3.5v4h4"/></g></symbol>
+    <symbol id="i-bag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M5 8h14l-1 12H6L5 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></g></symbol>
     <symbol id="i-pin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21s-6.5-6.1-6.5-11a6.5 6.5 0 0113 0c0 4.9-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></g></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 004 0"/></g></symbol>
     <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -156,32 +157,34 @@
           <span class="set-me-txt"><b id="set-me-name">Your profile</b><span id="set-me-sub">Name, photo, how Theta talks to you</span></span>
           <svg class="chev"><use href="#i-chev"/></svg>
         </button>
-        <h3 class="sec">Customize Theta</h3>
+        <h3 class="sec">Theta and agents</h3>
         <div class="group nav-group">
           <button type="button" class="nav-row" data-go="personalize"><svg><use href="#i-sliders"/></svg><span>Personalization</span><em id="nav-v-personalize"></em><svg class="chev"><use href="#i-chev"/></svg></button>
           <button type="button" class="nav-row" data-go="memory"><svg><use href="#i-book"/></svg><span>Memory</span><em id="nav-v-memory"></em><svg class="chev"><use href="#i-chev"/></svg></button>
           <button type="button" class="nav-row" data-go="chips"><svg><use href="#i-chip"/></svg><span>Chips</span><em id="nav-v-chips"></em><svg class="chev"><use href="#i-chev"/></svg></button>
           <button type="button" class="nav-row" data-go="agentwork"><svg><use href="#i-repeat"/></svg><span>Workers and routines</span><em></em><svg class="chev"><use href="#i-chev"/></svg></button>
         </div>
-        <h3 class="sec">Account</h3>
+        <h3 class="sec">You</h3>
         <div class="group nav-group">
           <button type="button" class="nav-row" data-go="profile"><svg><use href="#i-person"/></svg><span>Profile</span><em></em><svg class="chev"><use href="#i-chev"/></svg></button>
+          <button type="button" class="nav-row" data-go="places"><svg><use href="#i-pin"/></svg><span>Places</span><em id="nav-v-places"></em><svg class="chev"><use href="#i-chev"/></svg></button>
           <button type="button" class="nav-row" data-go="notifications"><svg><use href="#i-bell"/></svg><span>Notifications</span><em></em><svg class="chev"><use href="#i-chev"/></svg></button>
-          <button type="button" class="nav-row" data-go="usage"><svg><use href="#i-gauge"/></svg><span>Usage</span><em id="nav-v-usage"></em><svg class="chev"><use href="#i-chev"/></svg></button>
-          <button type="button" class="nav-row" data-go="data"><svg><use href="#i-db"/></svg><span>Data and storage</span><em id="nav-v-data"></em><svg class="chev"><use href="#i-chev"/></svg></button>
           <button type="button" class="nav-row" data-go="security"><svg><use href="#i-shield"/></svg><span>Privacy and security</span><em></em><svg class="chev"><use href="#i-chev"/></svg></button>
         </div>
         <h3 class="sec">App</h3>
         <div class="group nav-group">
           <button type="button" class="nav-row" data-go="connections"><svg><use href="#i-grid"/></svg><span>Apps</span><em id="nav-v-apps"></em><svg class="chev"><use href="#i-chev"/></svg></button>
           <button type="button" class="nav-row" data-go="general"><svg><use href="#i-gear"/></svg><span>General</span><em></em><svg class="chev"><use href="#i-chev"/></svg></button>
+          <button type="button" class="nav-row" data-go="usage"><svg><use href="#i-gauge"/></svg><span>Usage</span><em id="nav-v-usage"></em><svg class="chev"><use href="#i-chev"/></svg></button>
+          <button type="button" class="nav-row" data-go="data"><svg><use href="#i-db"/></svg><span>Data and storage</span><em id="nav-v-data"></em><svg class="chev"><use href="#i-chev"/></svg></button>
         </div>
         <div class="group nav-group set-out">
           <button type="button" class="nav-row danger" id="set-logout"><svg><use href="#i-logout"/></svg><span>Log out</span><em></em></button>
         </div>
       </div>
       <div class="tab-panel" id="tab-profile" hidden></div>
-      <div class="tab-panel" id="tab-personalize" hidden></div>
+      <div class="tab-panel" id="tab-personalize" hidden><div id="pz-main"></div></div>
+      <div class="tab-panel" id="tab-places" hidden></div>
       <div class="tab-panel" id="tab-memory" hidden></div>
       <div class="tab-panel" id="tab-chips" hidden></div>
       <div class="tab-panel" id="tab-agentwork" hidden></div>
@@ -205,10 +208,13 @@
             <label class="switch"><input type="checkbox" switch id="set-usage" aria-label="Show token use" checked><i></i></label>
           </div>
         </div>
+        <div id="set-lessons-wrap">
         <h3 class="sec">What Theta learned from your feedback</h3>
         <div class="group" id="set-lessons" aria-live="polite"></div>
         <p class="fine set-fine">Your likes and dislikes become short notes in Theta's instructions. Remove any you don't agree with.
           <a id="set-export" href="/api/feedback/export" download="feedback.jsonl" hidden>Export liked replies</a></p>
+        </div>
+        <div id="set-look-wrap" hidden>
         <h3 class="sec">Theta's look</h3>
         <div class="group">
           <div class="row-set">
@@ -224,6 +230,7 @@
             </select>
           </div>
           <div class="dot-preview"><canvas id="set-orb" aria-hidden="true"></canvas></div>
+        </div>
         </div>
       </div>
       <div class="tab-panel" id="tab-notifications" hidden>
@@ -264,13 +271,6 @@
             <button class="btn-dark" id="set-push-test">Test</button>
           </div>
         </div>
-        <h3 class="sec">Vantage</h3>
-        <div class="group">
-          <div class="row-set">
-            <div class="txt"><b>Share my location</b><span id="set-loc-note">Rounded to about 10 km. Used only for alerts near you.</span></div>
-            <label class="switch"><input type="checkbox" switch id="set-loc" aria-label="Share my location"><i></i></label>
-          </div>
-        </div>
       </div>
       <div class="tab-panel" id="tab-connections" hidden>
         <div class="conn-top">
@@ -281,7 +281,15 @@
         <div class="chips" id="connect-chips" role="tablist" aria-label="Filter apps"></div>
         <div id="connect-list"></div>
       </div>
-      <div class="tab-panel" id="tab-security" hidden></div>
+      <div class="tab-panel" id="tab-security" hidden>
+        <h3 class="sec">Location</h3>
+        <div class="group">
+          <div class="row-set">
+            <div class="txt"><b>Share my location</b><span id="set-loc-note">Rounded to about 10 km. Used only for alerts near you.</span></div>
+            <label class="switch"><input type="checkbox" switch id="set-loc" aria-label="Share my location"><i></i></label>
+          </div>
+        </div>
+      </div>
       <p class="fine" id="set-about"></p>
     </div>
   </section>

@@ -121,7 +121,7 @@
     };
     grp.prepend(box);
     let built = false;
-    T.on("settings-page", d => { if (d && d.page === "general" && !built) { built = true; build(); } });
+    // (Theta's look is in its own sheet now: Settings > Personalization. These rows are no longer built here.)
     document.addEventListener("theta:look", () => rows.forEach(r => r.refresh()));
   }
 

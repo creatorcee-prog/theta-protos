@@ -21,6 +21,13 @@
     .map(([title, c], i) => ({id: "demo" + (i + 1), title, w: 200, h: 150,
       preview: "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="150"><rect width="200" height="150" fill="${c}"/><text x="100" y="82" font-family="sans-serif" font-size="16" fill="#141414" text-anchor="middle">${title}</text></svg>`)}));
 
+  const demoShop = [
+    {id: "s1", kind: "pick", title: "Sony WH-1000XM6", price: "$348", why: "Best battery and noise canceling under $400", by: "money", url: "https://www.bestbuy.com/", have: false},
+    {id: "s2", kind: "ingredient", meal: "Chicken tikka masala", title: "Chicken thighs", qty: "2 lb", have: false},
+    {id: "s3", kind: "ingredient", meal: "Chicken tikka masala", title: "Garam masala", have: true},
+    {id: "s4", kind: "ingredient", meal: "Chicken tikka masala", title: "Basmati rice", qty: "2 cups", have: false},
+    {id: "s5", kind: "ingredient", meal: "Veggie tacos", title: "Corn tortillas", qty: "12", have: false},
+    {id: "s6", kind: "ingredient", meal: "Veggie tacos", title: "Black beans", qty: "2 cans", have: false}];
   // a little history, so the chat isn't empty
   const H = now() - 3600 * 20;
   const seed = [
@@ -170,6 +177,23 @@
       const m = msgs.find(x => x.id === Number(u.searchParams.get("id"))); if (!m || m.meta.silent) return json({text: ""});
       const a = (m.meta.actions || [])[0];
       return json({id: m.id, text: a ? a.label : /\?\s*$/.test(m.text) ? "Yes please" : /snow|weather|cold/i.test(m.text) ? "What about tomorrow?" : "Thanks!"});
+    }
+    // the Shop list and the spending and travel log (server/shop.py, server/habits.py)
+    if (p === "/api/shop") {
+      if (method === "POST" && body.order) return json({text: "Order these from " + ({instacart: "Instacart", walmart: "Walmart", amazon: "Amazon", target: "Target"}[body.order] || body.order) +
+        ". Fill the cart in your browser, show me the total, and wait for my OK before checkout:\n" + demoShop.filter(x => !x.have).map(x => "- " + x.title + (x.qty ? ` (${x.qty})` : "")).join("\n")});
+      if (method === "POST") { const x = demoShop.find(i => i.id === body.id); if (x) x.have = !!body.have; }
+      if (method === "DELETE") { const m = u.searchParams.get("meal"); for (let i = demoShop.length - 1; i >= 0; i--) if (m && demoShop[i].meal === m) demoShop.splice(i, 1); }
+      return json({items: demoShop, stores: [{key: "instacart", name: "Instacart"}, {key: "walmart", name: "Walmart"}, {key: "amazon", name: "Amazon"}, {key: "target", name: "Target"}]});
+    }
+    if (p === "/api/habits") {
+      const d = Math.round(Date.now() / 1000), m0 = new Date(), mk = k => { const x = new Date(m0.getFullYear(), m0.getMonth() - k, 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}`; };
+      return json({spending: {connected: true, months: [{month: mk(0), total: 1284.37, cats: {"Groceries": 412.18, "Eating out": 236.4, "Gas & transport": 148.2, "Subscriptions": 61.46, "Shopping": 290.13, "Other": 136}},
+        {month: mk(1), total: 1611.02, cats: {}}, {month: mk(2), total: 1398.5, cats: {}}],
+        top: [{who: "Smith's Food", amt: 288.4}, {who: "Amazon", amt: 190.13}, {who: "Maverik", amt: 96.2}, {who: "Dutch Bros Coffee", amt: 48.75}],
+        subs: [{who: "Netflix.Com", amt: 15.49, last: d - 3 * 86400}, {who: "Spotify", amt: 11.99, last: d - 9 * 86400}, {who: "Icloud", amt: 2.99, last: d - 12 * 86400}]},
+        travel: {points: 214, precise: true, away_days: 6, km: 2140, trips: [{start: d - 20 * 86400, end: d - 17 * 86400, km: 190, to: "Las Vegas, Nevada", days: 4}, {start: d - 52 * 86400, end: d - 51 * 86400, km: 480, to: "Salt Lake City, Utah", days: 2}],
+          places: [{label: "Work", visits: 18}, {label: "Home", visits: 26}, {label: "Gym", visits: 7}]}});
     }
     if (p === "/api/workers" && method === "GET") {  // two sample jobs: one finished, one working for its first 25 s
       const t0 = Math.round(started / 1000), run = Date.now() - started < 25000;

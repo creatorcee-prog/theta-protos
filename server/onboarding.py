@@ -34,9 +34,11 @@ from . import db
 
 STATE = "onboarding"
 DONE = "onboarding_done"
-STEPS = ("hello", "me", "look", "style", "vibe", "contact", "instructions", "notify", "vantage", "apps", "google",
-         "quiz_offer", "quiz", "chips", "first", "done")
-SETUP_STEPS = ("look", "vibe", "contact", "instructions", "vantage", "apps")  # server/intro_steps.py
+# "theta" is Theta's own setup sheet (web/features/agents.js): name, look, instructions and personality on one page.
+# It replaced five chat steps (me, look, style, vibe, instructions); an intro saved at one of those resumes at "theta".
+STEPS = ("hello", "theta", "contact", "notify", "vantage", "apps", "google", "quiz_offer", "quiz", "chips", "first", "done")
+OLD_STEPS = ("me", "look", "style", "vibe", "instructions")
+SETUP_STEPS = ("contact", "vantage", "apps")  # server/intro_steps.py
 STYLES = [("Short and to the point", "concise"), ("Detailed when it helps", "detailed"), ("Casual, like a friend", "casual"),
           ("Polished and professional", "professional")]
 DEFAULT_NAME = "Theta"
@@ -53,6 +55,8 @@ def _fresh(now=None):
 
 def state():
     s = db.get_setting(STATE)
+    if isinstance(s, dict) and s.get("step") in OLD_STEPS:
+        s["step"] = "theta"
     if not isinstance(s, dict) or s.get("step") not in STEPS:
         s = _fresh()
     for k in ("answers", "posted", "cards"):
@@ -139,6 +143,12 @@ def script(step, s):
         return [(f"Hi! I'm {me}, your new personal assistant. I can help with your work and everyday life, and "
                  "take things off your plate.", []),
                 ("First, what should I call you?", [_q("hello", None, [], hint="Answer in the chat below")])]
+    if step == "theta":
+        who = _who(s)
+        return [((f"Nice to meet you, {who}! " if who else "") + "Now let's set me up: my name, how I look, how I work and my "
+                 "personality. It's all on one page, and you can change any of it later in Settings > Personalization.",
+                 [_q("theta", None, [{"label": "Set me up", "do": "setup"}, {"label": f"Keep me as {me}", "answer": "skip"}],
+                     hint="Or just tell me a name in the chat", dismiss=False)])]
     if step == "me":
         who = _who(s)
         opts = [{"label": f"{DEFAULT_NAME} (keep it)", "answer": DEFAULT_NAME}] + \
@@ -360,6 +370,16 @@ def _apply(step, ans, s, now, typed_msg=None):
                 reactions.set(typed_msg["id"], "theta", "🎉")
             except Exception:  # noqa: BLE001
                 pass
+    elif step == "theta":
+        if ans not in ("done", "skip", None):  # typed: a name
+            name = _a_name(ans)
+            if not name:
+                raise Bad("tap Set me up, or type the name you'd like me to use")
+            db.set_setting("bot_name", name)
+            out.append(_say("theta", f"{name} it is! The rest is in Settings > Personalization whenever you want it.",
+                            [{"type": "onboarding_event", "text": f"Renamed to {name}", "icon": "pencil"}]))
+            ans = "named"
+        s["answers"]["theta"] = ans or "skip"
     elif step == "me":
         name = _a_name(ans)
         if not name:
@@ -521,7 +541,9 @@ def typed(text, user_msg, now=None):
     step = s["step"]
     if not s["posted"].get(step):
         return None
-    if step in ("hello", "me"):
+    if step == "theta" and re.match(r"(?i)^(skip|keep|defaults?|keep (the )?defaults?|no thanks)\b", text.strip()):
+        return answer("theta", "skip", now, typed_msg=user_msg)[1]
+    if step in ("hello", "me", "theta"):
         if not _a_name(text):
             return None
         try:

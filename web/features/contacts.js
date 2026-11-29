@@ -27,7 +27,7 @@
 `;
   document.head.append(style);
 
-  const g = T.settings("Contacts", "general");
+  const g = T.settings("Contacts", "connections");
   const fine = el("p", "fine set-fine", "Theta can text, call or email these people by name. Texts it isn't sure about wait for your tap.");
   let own = [], gstat = {connected: false, count: 0}, autoOn = true, matches = null;
   const ago = t => { if (!t) return "not yet"; const m = Math.round((Date.now() / 1000 - t) / 60); return m < 2 ? "just now" : m < 90 ? m + " min ago" : Math.round(m / 60) + " h ago"; };
