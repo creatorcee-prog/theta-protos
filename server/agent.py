@@ -17,6 +17,7 @@
 cost_usd, approvals [{"id", "tool", "preview"}], sources, ttft (monotonic time of first text), emitted.
 """
 
+import json
 import os
 import re
 import threading
@@ -311,7 +312,8 @@ class Stopped(Exception):
 
 NOTE_MAX = 160  # longest note kept from the text before tool calls
 HOLD_MAX = 220  # text held back while it might be a short note before tool calls (a note is at most NOTE_MAX); past that it streams
-MAX_NOTES = 2   # progress texts per turn: "On it, I'll..." and at most one update
+MAX_NOTES = 8   # short progress texts per turn: the opening line, then one per round of tools on a longer job
+# (evals/updates.py measures it: with 2 a turn, only 18% of a long task's rounds got an update; the bar is 80%)
 
 
 _CLAIM = re.compile(r"(?i)\b(done|set|all set|finished|sent|added|saved|created|booked|scheduled|fixed|archived|"
@@ -521,8 +523,26 @@ def run(route, messages, emit, info=None, ctx=None, on_tool_start=None, max_step
             note = ""
             if held.strip():
                 note = _note_of(persona.clean(held).strip())
-            elif streamed.strip():
-                note = _note_of(persona.clean(streamed).strip())
+            elif streamed.strip():  # a long text before a tool is usually the answer drafted early: only a line
+                first = _note_of(persona.clean(streamed).strip())  # that reads as doing ("Checking...") is an update
+                note = first if first and _DOING.match(first) else ""
+            if not note and info["steps"] >= 2 and on_note is not None:
+                # a round of tools with no line from the model: say in a few honest words what it's doing now,
+                # from the calls themselves (server/activity.py), so a long job never goes quiet
+                try:
+                    from . import activity as A
+                    def _a(v):
+                        try:
+                            return json.loads(v) if isinstance(v, str) else v
+                        except ValueError:
+                            return {}
+                    names = [A.describe(c.get("name"), _a(c.get("args")), ctx)[0] for c in calls[:2]]
+                    names = [n for n in names if n and not n.startswith("Using ")]
+                    if names:
+                        note = " and ".join(dict.fromkeys(names)) + "."
+                        note = note[0].upper() + note[1:]
+                except Exception:  # noqa: BLE001
+                    note = ""
             if note and on_note is not None and state["notes"] < MAX_NOTES:
                 key = " ".join(note.split()).lower()
                 if key not in state["seen_notes"]:

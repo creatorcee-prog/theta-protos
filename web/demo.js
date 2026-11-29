@@ -186,6 +186,23 @@
       if (method === "DELETE") { const m = u.searchParams.get("meal"); for (let i = demoShop.length - 1; i >= 0; i--) if (m && demoShop[i].meal === m) demoShop.splice(i, 1); }
       return json({items: demoShop, stores: [{key: "instacart", name: "Instacart"}, {key: "walmart", name: "Walmart"}, {key: "amazon", name: "Amazon"}, {key: "target", name: "Target"}]});
     }
+    if (p === "/api/network") {  // the network (server/network.py): a small life, dated
+      const dd = k => new Date(Date.now() - k * 86400000).toISOString().slice(0, 10);
+      const N = [["person-ana", "Ana", 6], ["person-mark", "Mark", 4], ["place-zion", "Zion", 5], ["place-little-valley", "Little Valley", 3], ["project-move", "Move to St. George", 7],
+        ["topic-hiking", "Hiking", 6], ["topic-travel", "Travel", 5], ["topic-sleep", "Sleep", 4], ["topic-housing", "Housing", 5], ["topic-running", "Running", 3], ["project-headphones", "Compare headphones", 2]]
+        .map(([id, label, count], i) => ({id, label, count, kind: id.split("-")[0], first: dd(120 - i * 5), last: dd(i * 3), months: []}));
+      const E = [["person-ana", "place-zion", 3], ["person-ana", "topic-hiking", 3], ["place-zion", "topic-hiking", 3], ["place-zion", "topic-travel", 2], ["person-ana", "topic-travel", 1],
+        ["person-mark", "topic-hiking", 1], ["person-mark", "topic-running", 2], ["person-mark", "topic-travel", 1], ["project-move", "place-little-valley", 3], ["project-move", "topic-housing", 4],
+        ["place-little-valley", "topic-housing", 2], ["topic-sleep", "topic-running", 1]].map(([a, b, n]) => ({a, b, n, w: n * 0.8, last: dd(n)}));
+      const node = u.searchParams.get("node");
+      if (node) { const x = N.find(n => n.id === node) || N[0]; return json({node: x, links: E.filter(e => e.a === x.id || e.b === x.id).map(e => { const o = N.find(n => n.id === (e.a === x.id ? e.b : e.a)); return {id: o.id, label: o.label, kind: o.kind, n: e.n, last: e.last}; }),
+        entries: [{id: 1, title: "Hiked Angels Landing with Ana", kind: "experience", date: dd(60)}, {id: 2, title: "Planning a December trip to Zion", kind: "info", date: dd(30)}], suggestions: []}); }
+      return json({nodes: N, edges: E, suggestions: [{type: "bridge", text: "Mark and Zion have never come up together, but both connect to Hiking and Travel."},
+        {type: "recurring", text: "Sleep keeps coming back: Aug, Sep, Oct, Nov."}, {type: "quiet", text: "Compare headphones has gone quiet since Oct 28."},
+        {type: "decision", text: "On " + new Date(Date.now() - 10 * 86400000).toLocaleDateString("en-US", {month: "short", day: "numeric"}) + " you decided: rent in Little Valley instead of buying."}],
+        timeline: [{id: 5, title: "Decided to rent in Little Valley instead of buying", kind: "decision", date: dd(10)}, {id: 4, title: "Ran 10k with Mark", kind: "experience", date: dd(2)},
+          {id: 2, title: "Planning a December trip to Zion", kind: "info", date: dd(30)}, {id: 1, title: "Hiked Angels Landing with Ana", kind: "experience", date: dd(60)}].sort((a, b) => b.date.localeCompare(a.date))});
+    }
     if (p === "/api/habits") {
       const d = Math.round(Date.now() / 1000), m0 = new Date(), mk = k => { const x = new Date(m0.getFullYear(), m0.getMonth() - k, 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}`; };
       return json({spending: {connected: true, months: [{month: mk(0), total: 1284.37, cats: {"Groceries": 412.18, "Eating out": 236.4, "Gas & transport": 148.2, "Subscriptions": 61.46, "Shopping": 290.13, "Other": 136}},

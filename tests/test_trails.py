@@ -51,7 +51,12 @@ out = tools.execute("file_away", {"title": "Standing desks under $500", "body": 
                                   "tags": ["desks", "Shopping!"], "how": "web_search: standing desk under 500"}, {"bot": "job-hunter"})
 e = trails.search("desks")[0]
 check("file_away files it, signed with the caller's address", e["author"] == "job-hunter@home" and "#%d" % e["id"] in str(out), out)
-check("every tag is signed too, and cleaned", [(t["tag"], t["by"]) for t in e["tags"]] == [("desks", "job-hunter@home"), ("shopping", "job-hunter@home")])
+# (every entry now also gets date tags, so the check looks at the tags that were given, then at the dates)
+check("every tag is signed too, and cleaned", [(t["tag"], t["by"]) for t in e["tags"] if not t["tag"][:2] in ("d-", "m-", "y-")] == [("desks", "job-hunter@home"), ("shopping", "job-hunter@home")])
+check("and dated: day, month and year tags, so agents remember when it happened", sum(t["tag"][:2] in ("d-", "m-", "y-") for t in e["tags"]) == 3
+      and any(t["tag"].startswith("d-20") for t in e["tags"]))
+old = trails.file("you@home", "Hiked Angels Landing", tags=["experience"], when=time.time() - 40 * 86400)
+check("something that happened earlier is dated when it happened", any(t["tag"] == trails.date_tags(time.time() - 40 * 86400)[0] for t in old["tags"]))
 check("how it was found is kept", e["how"] == "web_search: standing desk under 500")
 tools.execute("file_away", {"title": "Ergonomic chairs", "body": "Steelcase Leap", "tags": ["chairs"], "how": "a review"},
               {"bot": "theta", "worker": "j1", "address": "w1.theta@home"})

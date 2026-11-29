@@ -249,7 +249,26 @@ def test_loop():
     ev.clear(); notes.clear()
     SCRIPT[:] = [{"text": f"Step {k}.", "tool_calls": [tc("remind_me", {"text": f"n{k}", "in_minutes": 1}, f"m{k}")]} for k in range(4)] + [{"text": "All done."}]
     agent.run(route_for(), base_msgs("do four things"), emit, info={}, ctx={"bot": "theta"}, on_note=notes.append)
-    check("notes: at most two progress texts per turn", notes == ["Step 0.", "Step 1."], notes)
+    # (was "at most two a turn": the owner's bar is an update on 80% of a long task's rounds; now up to agent.MAX_NOTES)
+    check("notes: a short update for each round of tools on a longer job", notes == ["Step 0.", "Step 1.", "Step 2.", "Step 3."], notes)
+
+    # a round with no line from the model still gets a short update, written from the calls themselves
+    ev.clear(); notes.clear()
+    SCRIPT[:] = [{"text": "Checking two things.", "tool_calls": [tc("web_search", {"query": "zion weather"}, "q1")]},
+                 {"text": "", "tool_calls": [tc("web_search", {"query": "zion lodging"}, "q2")]},
+                 {"text": "Here's the plan."}]
+    agent.run(route_for(), base_msgs("plan zion"), emit, info={}, ctx={"bot": "theta"}, on_note=notes.append)
+    check("notes: a quiet round gets an honest line from its calls", notes[0] == "Checking two things." and len(notes) == 2
+          and "zion lodging" in notes[1].lower() and notes[1].startswith("Searching"), notes)
+
+    # an answer drafted before a last tool call isn't an update
+    ev.clear(); notes.clear()
+    draft = "Zion, Tue Dec 8 to Thu Dec 10. " + "The canyon shuttle stops in winter, so you drive in yourself. " * 5
+    SCRIPT[:] = [{"text": "Planning it now.", "tool_calls": [tc("web_search", {"query": "a"}, "d1")]},
+                 {"text": draft, "tool_calls": [tc("remind_me", {"text": "x", "in_minutes": 1}, "d2")]},
+                 {"text": "Done: the plan, and a reminder."}]
+    agent.run(route_for(), base_msgs("plan"), emit, info={}, ctx={"bot": "theta"}, on_note=notes.append)
+    check("notes: an answer written early is not posted as an update", not any(n.startswith("Zion, Tue") for n in notes), notes)
 
     # no tool call: the held opening still streams as the reply
     ev.clear(); notes.clear()

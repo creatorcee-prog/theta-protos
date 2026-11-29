@@ -770,7 +770,7 @@ async function waitUp(url) {
         await pa.evaluate(() => { const b = document.getElementById("chat-back"); if (b && !document.getElementById("chat").hidden) b.click(); }); await sleep(500);
         await pa.waitForSelector("#home .sp-launch .sp-app", {timeout: 5000}).catch(() => {});
         const apps = await pa.$$eval("#home .sp-launch .sp-app span", e => e.map(x => x.textContent));
-        check(apps.join() === "Shop,Spending & travel,Projects", "Home has a row of apps: Shop, Spending & travel, Projects: " + apps.join());
+        check(apps.join() === "Shop,Spending & travel,Network,Projects", "Home has a row of apps: Shop, Spending & travel, Network, Projects: " + apps.join());
         await pa.click("#home .sp-launch .sp-app >> nth=0"); await pa.waitForSelector("#shop:not([hidden]) .sp-card", {timeout: 4000}).catch(() => {});
         const sh = await pa.evaluate(() => ({cards: [...document.querySelectorAll("#shop .sp-card > b")].map(b => b.textContent), stores: document.querySelectorAll("#shop .sp-stores button").length,
           had: document.querySelectorAll("#shop .sp-it.have").length, links: [...document.querySelectorAll("#shop .sp-it a")].every(a => a.href.startsWith("https://"))}));

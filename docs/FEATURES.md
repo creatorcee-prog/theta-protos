@@ -512,4 +512,15 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
 - Spending & travel (server/habits.py, Home): spending by month and category from the bank, top merchants and
   subscriptions, months kept past the bank's 90-day window; trips away from home, days away, distance, and visits
   to your places (with the Shortcut's exact points). Tool habits_summary.
+- Updates during longer jobs (server/agent.py): a short line for each round of tools, up to MAX_NOTES (8) a turn; a
+  round the model leaves quiet gets an honest line written from its calls (server/activity.py); an answer drafted
+  before a last tool call is never posted as an update. evals/updates.py measures it live: the share of a long
+  task's tool rounds that got a short update (the bar is 80%).
+- The network (server/network.py, Home > Network): projects, people, places and topics as nodes, read from the
+  files and tags (kind-prefixed tags: person-ana, place-zion...); decisions and experiences link them; every filed
+  entry carries date tags (d-, m-, y-), dated when the thing happened. It grows from the conversation (one quick
+  model call after a few new messages, from the workers' budget) and from network_note; network_look gives a node's
+  links and dated timeline. It points out connections you might miss: two things that share links but never came
+  up together, what keeps coming back, projects gone quiet, an earlier decision on what's up now. The sheet: those,
+  a live map in Theta's dots (tap a dot for its links and timeline) and a timeline by month.
 

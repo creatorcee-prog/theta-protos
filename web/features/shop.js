@@ -60,6 +60,7 @@
       b.addEventListener("click", open); row.append(b); };
     app("i-bag", "Shop", () => T.open("shop"), shopCount);
     app("i-gauge", "Spending & travel", () => T.open("habits"));
+    app("i-grid", "Network", () => T.open("network"));
     app("i-book", "Projects", () => T.open("projects"));
   }
   async function countShop() {

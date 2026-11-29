@@ -96,21 +96,37 @@ def _row(r):
 
 def _clean_tags(tags, by, now):
     out = []
-    for t in (tags or [])[:12]:
+    for t in (tags or [])[:15]:
         name = re.sub(r"[^\w\- ]", "", str(t.get("tag") if isinstance(t, dict) else t)).strip().lower()[:32]
         if name:
             out.append({"tag": name, "by": by, "t": int(now)})
     return out
 
 
-def file(author, title, body="", tags=(), how="", source="", bot="theta", job="", now=None):
+def date_tags(t):
+    """The date tags every entry gets, so any agent can find what happened when: d-2026-11-29, m-2026-11, y-2026
+    (the user's time zone)."""
+    try:
+        from zoneinfo import ZoneInfo
+        tz = ZoneInfo(db.get_setting("tz") or "America/Denver")
+    except Exception:  # noqa: BLE001
+        tz = None
+    import datetime
+    d = datetime.datetime.fromtimestamp(t, tz)
+    return [f"d-{d:%Y-%m-%d}", f"m-{d:%Y-%m}", f"y-{d:%Y}"]
+
+
+def file(author, title, body="", tags=(), how="", source="", bot="theta", job="", now=None, when=None):
+    """Files an entry. `when` is when the thing itself happened (a trip last week), if not now: its date tags use it."""
     now = time.time() if now is None else now
     title = re.sub(r"\s+", " ", str(title or "")).strip()[:160]
     if not title:
         raise ValueError("an entry needs a title")
     cur = _c().execute("INSERT INTO trails (t, author, bot, title, body, tags, how, source, job, strength, last_used) "
                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)",
-                       (now, author, bot, title, str(body or "")[:6000], json.dumps(_clean_tags(tags, author, now)),
+                       (now, author, bot, title, str(body or "")[:6000],
+                        json.dumps(_clean_tags([t for t in tags or () if not re.match(r"^[dmy]-\d", str(t))][:12], author, now)
+                                   + _clean_tags(date_tags(when if when else now), author, now)),
                         str(how or "")[:400], str(source or "")[:400], str(job or ""), now))
     return get(cur.lastrowid)
 
