@@ -6,8 +6,9 @@
  *   show under the typing bubble, each with a small globe in its agent's color and a dot per step it has taken.
  * - A reaction instead of a reply: when Theta reacts to your message (server/quiet.py, the react tool), its dots fly
  *   from the header globe to the corner of your bubble and the tapback forms there.
- * - The suggested next message (server/suggest.py) is written in faint breathing dots in the empty box, with a small
- *   "Suggested" label; on send the dots fly up into your new blue bubble. Typing replaces it at once.
+ * - The suggested next message (server/suggest.py) is the box's plain placeholder, in muted text, with a small
+ *   "Suggested" label. It used to be drawn as breathing dots on a canvas; that read as corrupted text, so the
+ *   dots rendering is off and the placeholder shows instead. Typing replaces it at once.
  * - doneText(card, state): the one line a finished approval folds into ("Sent the email to Sam").
  * DOM nodes only, never innerHTML. Styles prefixed dt-. */
 (() => {
@@ -33,9 +34,8 @@
 .dt-wr .dt-steps { width: 64px; height: 10px; flex: none; }
 .dt-silent { align-self: center; font-size: var(--fs-xs); color: var(--im-meta, #8e8e93); margin-top: 4px; }
 .c-row { position: relative; }
-.dt-sg { position: absolute; left: 0; top: 0; pointer-events: none; }
+.dt-sg { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
 .dt-sgl { position: absolute; left: 4px; bottom: calc(100% + 13px); font-size: var(--fs-2xs); font-weight: 600; letter-spacing: .02em; color: var(--accent); pointer-events: none; opacity: .85; }
-.composer.dt-sug:not(.has-text) #c-text::placeholder { color: transparent; }
 .composer:not(.dt-sug) .dt-sg, .composer:not(.dt-sug) .dt-sgl, .composer.has-text .dt-sg, .composer.has-text .dt-sgl { display: none; }
 `;
   document.head.append(css);
@@ -134,30 +134,20 @@
     });
   });
 
-  // ---------------------------------------------------------------- the suggested next message, written in dots
+  // ---------------------------------------------------------------- the suggested next message, as plain placeholder text
   const form = document.getElementById("composer"), ta = document.getElementById("c-text"), crow = ta && ta.closest(".c-row");
   if (form && ta && crow) {
     const cv = el("canvas", "dt-sg"), lbl = el("span", "dt-sgl", "Suggested"); cv.setAttribute("aria-hidden", "true"); lbl.setAttribute("aria-hidden", "true");
     crow.append(cv, lbl);
-    let pts = [], key = "";
-    // the suggestion's words as points, drawn with the box's own font where the placeholder would be
+    let pts = [];
+    // the suggestion used to be sampled here into dots on the canvas; that rendered as dot-matrix text, so no
+    // points are sampled anymore and the box's own placeholder (muted, by the stylesheet) is what shows. The
+    // dt-sug class still marks "a suggestion is showing", for the Suggested label and the transcript's extra
+    // bottom room; the canvas stays empty. It is pinned to 0x0 in CSS: the shared Widget resizes a canvas's
+    // bitmap to its layout rect, and an unconstrained canvas feeds back into a runaway rect (white tile over
+    // the composer at dpr 2). With 0x0 the Widget's draw() returns early and nothing is ever painted.
     function sample() {
-      const text = form.classList.contains("has-suggest") ? ta.placeholder : "";
-      const r = ta.getBoundingClientRect(), k = `${text}|${Math.round(r.width)}|${Math.round(r.height)}`;
-      if (k === key) return; key = k; pts = [];
-      if (!text || !r.width) { form.classList.remove("dt-sug"); return; }
-      const cs = getComputedStyle(ta), c = document.createElement("canvas"), s = 2, W = Math.ceil(r.width), H = Math.ceil(Math.min(r.height, 60));
-      c.width = W * s; c.height = H * s; const g = c.getContext("2d"); g.scale(s, s);
-      g.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; g.textBaseline = "middle"; g.fillStyle = "#fff";
-      const padL = parseFloat(cs.paddingLeft) || 0, max = W - padL - 6; let t = text;
-      if (g.measureText(t).width > max) { while (t.length > 1 && g.measureText(t + "…").width > max) t = t.slice(0, -1); t += "…"; }
-      const lh = parseFloat(cs.lineHeight) || 22; g.fillText(t, padL, (parseFloat(cs.paddingTop) || 0) + lh / 2);
-      const d = g.getImageData(0, 0, c.width, c.height).data, step = 1.5;
-      for (let y = 0; y < H; y += step) for (let x = 0; x < W; x += step) { const i = (Math.round(y * s) * c.width + Math.round(x * s)) * 4; if (d[i + 3] > 110) pts.push({x, y}); }
-      const R = D.rng(6); while (pts.length > 700) pts.splice(Math.floor(R() * pts.length), 1);
-      cv.style.left = (r.left - crow.getBoundingClientRect().left) + "px"; cv.style.top = (r.top - crow.getBoundingClientRect().top) + "px";
-      cv.style.width = W + "px"; cv.style.height = H + "px";
-      form.classList.add("dt-sug"); w.kick();
+      form.classList.toggle("dt-sug", form.classList.contains("has-suggest") && !ta.value); pts = [];
     }
     const w = D.widget(cv, (g, t) => {
       if (!form.classList.contains("dt-sug")) return;
@@ -166,8 +156,9 @@
     });
     new MutationObserver(() => requestAnimationFrame(sample)).observe(form, {attributes: true, attributeFilter: ["class"]});
     new MutationObserver(() => requestAnimationFrame(sample)).observe(ta, {attributes: true, attributeFilter: ["placeholder"]});
-    addEventListener("resize", () => { key = ""; sample(); });
-    // sent as is: the dots fly up and become the new blue bubble
+    addEventListener("resize", () => sample());
+    // sent as is: nothing flies anymore (the dots rendering is off); the guard stays so a future
+    // suggestion effect has the hook
     T.on("suggest-sent", () => {
       const r = cv.getBoundingClientRect(), from = pts.filter((_, i) => i % 3 === 0).map(p => ({x: r.left + p.x, y: r.top + p.y}));
       requestAnimationFrame(() => { const us = document.querySelectorAll("#thread .msg.u"), b = us[us.length - 1]; if (b && from.length) D.fly(from, b, {toText: true, n: from.length, dur: .7, arc: 50, spread: .15, light: 78}); });

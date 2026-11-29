@@ -1,9 +1,11 @@
 /* Theta: the phone app. Dark, phone first, safe areas, no horizontal scroll. */
 :root {
-  --bg: #000;   /* black, like the chat (iMessage); was #141414 */
-  --card: #1c1c1e;
-  --card-2: #2c2c2e;
-  --line: #2c2c2e;
+  /* true black base (the Chat canvas was already #000): every screen shares it. Elevation is translucent
+     white over black, never muddy gray, with 1px rgba(255,255,255,0.08) hairlines. (UI polish pass, 2026-11-28.) */
+  --bg: #000000;
+  --card: rgba(255, 255, 255, 0.06);
+  --card-2: rgba(255, 255, 255, 0.08);
+  --line: rgba(255, 255, 255, 0.08);
   --text: #f2f2f2;
   --muted: #9a9a9a;
   --user: #4d4d4d;
@@ -11,10 +13,10 @@
   --accent-2: #5b7cff;
   --danger: #ff6a5c;
   /* the scale everything else uses (sizes were 29 different values, radii 20, greys a dozen near-copies) */
-  --raised: #2c2c2e;     /* a card on a card */
-  --fill: #2c2c2e;       /* controls, chips, inputs */
-  --fill-2: #3a3a3c;     /* their borders and pressed state */
-  --sunk: #111113;       /* wells, code, insets */
+  --raised: rgba(255, 255, 255, 0.06); /* a card on a card */
+  --fill: rgba(255, 255, 255, 0.07);   /* controls, chips, inputs */
+  --fill-2: rgba(255, 255, 255, 0.12); /* their borders and pressed state */
+  --sunk: rgba(255, 255, 255, 0.04);   /* wells, code, insets */
   --text-2: #cfcfcf;     /* secondary text that still has to read */
   --good: #4cd07d; --warn: #ffd54a; --bad-text: #ff8a80;
   /* type, in rem on the 17px body size (iOS: caption 2, caption, footnote, -, subhead, callout, body, title 3, title 2) */
@@ -59,7 +61,7 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 /* round buttons, like the stencil: dark disc, hairline ring */
 .round {
   width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; flex: none;
-  background: rgba(44, 44, 48, .5); border: 1px solid rgba(255, 255, 255, .1); color: var(--text);  /* glass, like the chat header */
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.08); color: var(--text);
   -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
   transition: transform .15s var(--ease), background .15s;
 }
@@ -85,7 +87,7 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 .login-box h1 { font-size: var(--fs-2xl); font-weight: 600; margin: 0 0 4px; }
 .login-box form { display: grid; gap: 12px; margin-top: 18px; }
 .pill-input { width: 100%; height: 52px; border-radius: var(--r-pill); border: 1px solid var(--fill-2); background: var(--sunk); padding: 0 20px; font-size: var(--fs-body); outline: none; }
-.pill-input:focus { border-color: #4a4a4a; }
+.pill-input:focus { border-color: rgba(255, 255, 255, 0.25); }
 .error { color: var(--danger); min-height: 1.2em; margin: 0; font-size: var(--fs-sm); }
 
 /* ---------- home ---------- */
@@ -95,9 +97,15 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 }
 .topbar .round { width: 52px; height: 52px; }
 #home-me { background: var(--fill); box-shadow: 0 0 0 4px var(--sunk); border-color: var(--fill-2); color: var(--text-2); }
+/* Home is a column: the feed scrolls in the middle and the bottom bar (banner + search) sits in-flow at the
+   bottom, so the banner pushes content instead of floating over it. (home.js's injected #home .home-mid rule
+   sets a bottom reserve for the old floating bar; this higher-specificity rule replaces it.) */
+#home.view { display: flex; flex-direction: column; }
+#home.view .home-mid { position: static; flex: 1 1 auto; min-height: 0; padding-top: calc(var(--sat) + 78px); padding-bottom: 16px; }
+#home.view .home-bottom { position: static; }
 .home-mid { position: absolute; left: 0; right: 0; top: calc(var(--sat) + 92px); display: grid; justify-items: center; }
-.home-bot { display: grid; justify-items: center; gap: 2px; padding: 8px 18px; border-radius: var(--r-xl); max-width: 92vw; }
-.home-orb-wrap { position: relative; width: 220px; height: 220px; margin: -30px 0 -34px; }
+.home-bot { display: grid; justify-items: center; gap: 2px; padding: 6px 18px; border-radius: var(--r-xl); max-width: 92vw; }
+.home-orb-wrap { position: relative; width: 232px; height: 232px; margin: -30px 0 -34px; }
 #home-orb { width: 100%; height: 100%; display: block; }
 .badge {
   position: absolute; right: 52px; bottom: 56px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: var(--r-s);
@@ -106,13 +114,15 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 }
 .home-name { font-size: var(--fs-lg); letter-spacing: .01em; }
 .home-sub {
-  font-size: var(--fs-sm); color: var(--muted); max-width: 300px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.3em;
+  font-size: var(--fs-sm); color: var(--muted); max-width: 300px; min-height: 1.3em;
+  /* the brief wraps to two lines instead of cutting off mid-word */
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35;
 }
 .home-bot:active .home-orb-wrap { transform: scale(.97); }
 .home-orb-wrap { transition: transform .2s var(--ease); }
 
 .home-results {
-  position: absolute; left: 0; right: 0; top: calc(var(--sat) + 76px); bottom: calc(var(--sab) + 92px); overflow-y: auto;
+  position: absolute; left: 0; right: 0; top: calc(var(--sat) + 76px); bottom: calc(var(--home-bottom-h, calc(var(--sab) + 92px)) + 8px); overflow-y: auto;
   padding: 8px calc(var(--sar) + 18px) 12px calc(var(--sal) + 18px); background: var(--bg); z-index: 3;
 }
 .result { display: block; width: 100%; text-align: left; padding: 12px 14px; border-radius: var(--r-l); background: var(--card); margin-bottom: 8px; }
@@ -126,18 +136,20 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
   display: grid; gap: 12px; z-index: 4;
 }
 .banner {
-  display: flex; align-items: center; gap: 12px; padding: 14px 14px 14px 16px; border-radius: var(--r-xl); border: 1px solid var(--fill);
-  background: rgba(27, 27, 29, .66); -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3);
+  display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 14px 14px 14px 16px; border-radius: var(--r-xl); border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.06); -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3);
   margin: 0 4px; animation: fadeUp .5s var(--ease);
 }
 .banner svg { color: var(--accent); width: 24px; height: 24px; }
 .banner .round svg { color: var(--muted); width: 18px; height: 18px; }
-.banner .b-txt { flex: 1; min-width: 0; font-size: var(--fs-m); line-height: 1.35; }
+.banner .b-txt { flex: 1 1 180px; min-width: 0; font-size: var(--fs-m); line-height: 1.35; }
+/* at large text the button drops below the copy instead of squeezing it */
+.banner .btn-white { flex: none; }
 .banner .b-txt small { display: block; color: var(--muted); font-size: var(--fs-s); }
-.banner .b-txt span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.banner .b-txt span { display: block; overflow-wrap: anywhere; }
 .home-bar { display: flex; gap: 12px; align-items: center; }
 .search-pill {
-  flex: 1; min-width: 0; height: 56px; border-radius: var(--r-pill); border: 1px solid var(--fill-2); background: rgba(30, 30, 32, .7);
+  flex: 1; min-width: 0; height: 56px; border-radius: var(--r-pill); border: 1px solid rgba(255, 255, 255, 0.08); background: rgba(255, 255, 255, 0.08);
   display: flex; align-items: center; gap: 12px; padding: 0 20px; color: var(--muted);
   -webkit-backdrop-filter: blur(22px) saturate(1.3); backdrop-filter: blur(22px) saturate(1.3);
 }
@@ -149,8 +161,13 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 /* ---------- chat ---------- */
 .scroller {
   position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
-  padding: calc(var(--sat) + 76px) calc(var(--sar) + 14px) calc(var(--composer-h, calc(var(--sab) + 84px)) + 12px) calc(var(--sal) + 14px);
+  /* top inset = the floating header pill's height (sat + 84px) plus clearance, so the transcript never slides
+     under it at 100% or 150% text; scroll-padding matches, so scrolling a message into view clears it too */
+  padding: calc(var(--sat) + 96px) calc(var(--sar) + 14px) calc(var(--composer-h, calc(var(--sab) + 84px)) + 12px) calc(var(--sal) + 14px);
+  scroll-padding-top: calc(var(--sat) + 96px);
 }
+/* a toast is showing: the transcript keeps the toast's height free above the composer, so it never covers a message */
+#app:has(#toast:not([hidden])) #chat .scroller { padding-bottom: calc(var(--composer-h, calc(var(--sab) + 84px)) + 68px); }
 /* a suggested next message is showing: its "Suggested" label floats above the composer (web/features/dotchat.js),
    so the transcript keeps that much more room and the label never covers the last message or its chips */
 #chat:has(.composer.dt-sug) .scroller { padding-bottom: calc(var(--composer-h, calc(var(--sab) + 84px)) + 56px); }
@@ -162,7 +179,7 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 .chat-head > * { pointer-events: auto; }
 .name-pill {
   display: flex; align-items: center; gap: 9px; height: 46px; padding: 0 18px 0 6px; border-radius: var(--r-pill); min-width: 0;
-  background: rgba(24, 24, 24, .82); border: 1px solid var(--fill-2); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.08); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
   font-size: var(--fs-body); font-weight: 500;
 }
 #head-orb { width: 36px; height: 36px; border-radius: 50%; background: radial-gradient(circle, #0d1d27 0, #101418 70%); flex: none; }
@@ -170,7 +187,7 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 .thread { display: flex; flex-direction: column; gap: 10px; }
 
 .item { display: flex; flex-direction: column; gap: 6px; }
-.msg pre { margin: 8px 0 0; padding: 10px 12px; background: #1a1a1a; border-radius: var(--r-m); overflow-x: auto; max-width: 100%; }
+.msg pre { margin: 8px 0 0; padding: 10px 12px; background: rgba(255, 255, 255, 0.05); border-radius: var(--r-m); overflow-x: auto; max-width: 100%; }
 .msg pre code { background: none; padding: 0; font-size: var(--fs-s); white-space: pre; }
 @media (hover: none) { .msg.a { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } }
 .msg { max-width: 82%; padding: 8px 14px 9px; border-radius: 19px; font-size: var(--fs-body); line-height: 1.32; overflow-wrap: anywhere; position: relative; }
@@ -188,7 +205,7 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 .msg strong { font-weight: 650; }
 .msg em { font-style: italic; }
 .msg a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
-.msg code { font: 0.8529rem/1.3 ui-monospace, "SF Mono", Menlo, monospace; background: #313131; border-radius: var(--r-xs); padding: 1px 5px; }
+.msg code { font: 0.8529rem/1.3 ui-monospace, "SF Mono", Menlo, monospace; background: rgba(255, 255, 255, 0.10); border-radius: var(--r-xs); padding: 1px 5px; }
 .msg h4 { margin: 0 0 4px; font-size: var(--fs-body); font-weight: 650; }
 
 /* proactive: "Theta texted you" */
@@ -214,10 +231,10 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 .actions.used .act.picked { opacity: 1; border-color: rgba(79, 211, 255, .6); }
 
 /* background task card */
-.task { align-self: flex-start; display: flex; align-items: center; gap: 10px; padding: 8px 16px 8px 8px; border-radius: var(--r-l); background: var(--sunk); border: 1px solid #2e2e2e; max-width: 86%; animation: fadeUp .3s var(--ease); }
+.task { align-self: flex-start; display: flex; align-items: center; gap: 10px; padding: 8px 16px 8px 8px; border-radius: var(--r-l); background: var(--sunk); border: 1px solid rgba(255, 255, 255, 0.08); max-width: 86%; animation: fadeUp .3s var(--ease); }
 .task canvas { width: 36px; height: 36px; flex: none; }
 .task .t-txt { min-width: 0; }
-.task b { display: block; font-weight: 500; font-size: var(--fs-m); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.task b { display: block; font-weight: 500; font-size: var(--fs-m); overflow-wrap: anywhere; }
 .task span { display: block; font-size: var(--fs-s); color: var(--muted); }
 .task.failed span { color: var(--danger); }
 .task.done span { color: #7fd8a8; }
@@ -240,7 +257,7 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
   display: flex; align-items: center; gap: 6px; padding: 8px 14px 8px 10px; border-radius: var(--r-pill); background: var(--fill); border: 1px solid var(--fill-2);
   font-size: var(--fs-sm); animation: fadeUp .25s var(--ease);
   /* a soft dark halo, so the text it floats over never reads through or collides with it */
-  box-shadow: 0 0 0 6px rgba(17,17,17,.55), 0 6px 22px 8px rgba(0,0,0,.6);
+  box-shadow: 0 0 0 6px rgba(0, 0, 0, .55), 0 6px 22px 8px rgba(0, 0, 0, .6);
 }
 .jump svg { width: 18px; height: 18px; }
 
@@ -251,8 +268,8 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
   background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, .9) 40%, var(--bg));
 }
 .composer {
-  display: flex; align-items: flex-end; gap: 8px; padding: 8px; border-radius: var(--r-xl); border: 1px solid var(--fill-2);
-  background: rgba(22, 22, 22, .92); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  display: flex; align-items: flex-end; gap: 8px; padding: 8px; border-radius: var(--r-xl); border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.06); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
 }
 .composer textarea {
   flex: 1; min-width: 0; border: 0; outline: 0; background: none; resize: none; font-size: var(--fs-body); line-height: 1.35;
@@ -261,17 +278,15 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 .composer textarea::placeholder { color: var(--muted); }
 .c-btn { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; flex: none; transition: transform .15s var(--ease), background .2s; }
 .c-btn:active { transform: scale(.92); }
-.c-btn.plus { background: #2f2f2f; }
-.c-btn.mic { background: #2f2f2f; color: var(--text-2); }
+.c-btn.plus { background: rgba(255, 255, 255, 0.12); }
+.c-btn.mic { background: rgba(255, 255, 255, 0.12); color: var(--text-2); }
 .c-btn.mic.on { background: var(--accent); color: #062430; animation: micPulse 1.4s infinite; }
 @keyframes micPulse { 50% { box-shadow: 0 0 0 6px rgba(79, 211, 255, .18); } }
 .c-btn.send { background: #fff; color: #111; }
 .c-btn.send .ic-up { display: none; }
 .composer.has-text .c-btn.send .ic-wave { display: none; }
 .composer.has-text .c-btn.send .ic-up { display: block; }
-/* a suggested next message is waiting (greyed in the box): the button sends it */
-.composer.has-suggest:not(.has-text):not(.is-busy) .c-btn.send .ic-wave { display: none; }
-.composer.has-suggest:not(.has-text):not(.is-busy) .c-btn.send .ic-up { display: block; }
+/* a suggested next message is waiting (greyed in the box): the button is voice mode, so it keeps the wave icon */
 .composer.has-suggest #c-text::placeholder { color: color-mix(in srgb, var(--text) 42%, transparent); }
 .c-btn.send .ic-stop { display: none; }
 .composer.is-busy:not(.has-text) .c-btn.send .ic-wave { display: none; }
@@ -289,13 +304,23 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 .sheet.full.closing { animation: sheetDown .26s ease forwards; }
 @keyframes sheetUp { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes sheetDown { to { transform: translateY(100%); } }
-.sheet-head { display: flex; align-items: center; gap: 14px; padding: 12px calc(var(--sar) + 16px) 8px calc(var(--sal) + 16px); flex: none; }
+/* short sheets (Connect app, Call history) are medium-detent bottom sheets, not full-screen voids:
+   auto height, capped at ~60vh, anchored at the bottom edge; the body scrolls when content is long */
+#appconn.sheet.full, #callhist.sheet.full {
+  top: auto; bottom: 0; height: auto; max-height: 62vh; padding-top: 8px;
+  border-radius: 28px 28px 0 0; border-top: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, .5);
+}
+#appconn.sheet.full .sheet-body, #callhist.sheet.full .sheet-body { padding-bottom: calc(var(--sab) + 16px); }
 /* long titles ("Routines & workflows" at large text sizes) wrap to a second line instead of ending in "…" */
 .sheet-head h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-xl); font-weight: 500; line-height: 1.2; text-wrap: balance; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .count-pill { border: 1px solid var(--fill-2); border-radius: var(--r-pill); padding: 10px 16px; font-size: var(--fs-callout); white-space: nowrap; }
 .count-pill:empty { display: none; }
-.chips { display: flex; gap: 8px; overflow-x: auto; padding: 12px calc(var(--sar) + 16px) 6px calc(var(--sal) + 16px); flex: none; scrollbar-width: none; }
+/* a filter row cut off at the right edge gets a scroll fade instead of a hard clip */
+.chips { display: flex; gap: 8px; overflow-x: auto; padding: 12px calc(var(--sar) + 16px) 6px calc(var(--sal) + 16px); flex: none; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%); }
 .chips::-webkit-scrollbar { display: none; }
 .chip { flex: none; padding: 9px 16px; border-radius: var(--r-pill); background: var(--fill); font-size: var(--fs-callout); white-space: nowrap; }
 .chip[aria-selected="true"] { background: #fff; color: #111; }
@@ -321,15 +346,15 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 .set-avatar { width: 56px; height: 56px; border-radius: 50%; flex: none; display: grid; place-items: center; background: #0b0b0b; border: 1px solid var(--fill);
   font-size: var(--fs-xl); font-weight: 600; color: #fff; background-size: cover; background-position: center; overflow: hidden; }
 .set-me-txt { flex: 1; min-width: 0; }
-.set-me-txt b { display: block; font-size: var(--fs-lg); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.set-me-txt span { display: block; color: var(--muted); font-size: var(--fs-sm); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.set-me-txt b { display: block; font-size: var(--fs-lg); font-weight: 600; overflow-wrap: anywhere; }
+.set-me-txt span { display: block; color: var(--muted); font-size: var(--fs-sm); margin-top: 2px; overflow-wrap: anywhere; }
 .chev { width: 18px; height: 18px; color: #77777c; flex: none; }
 .nav-group { padding: 0 0 0 16px !important; }
 .nav-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; padding: 0 16px 0 0; color: var(--text); text-align: left; position: relative; }
 .nav-row + .nav-row::before { content: ""; position: absolute; top: 0; left: 40px; right: 0; border-top: 1px solid var(--fill); }
 .nav-row > svg:first-child { width: 24px; height: 24px; flex: none; color: #d0d0d4; }
-.nav-row span { flex: 1; font-size: var(--fs-body); }
-.nav-row em { font-style: normal; color: var(--muted); font-size: var(--fs-m); white-space: nowrap; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+.nav-row span { flex: 1; min-width: 0; font-size: var(--fs-body); overflow-wrap: anywhere; }
+.nav-row em { font-style: normal; color: var(--muted); font-size: var(--fs-m); max-width: 45%; overflow-wrap: anywhere; text-align: right; }
 .nav-row.danger, .nav-row.danger > svg:first-child { color: var(--bad-text); }
 .set-out { margin-top: 22px; }
 .set-warn { background: #3a1616; border: 1px solid #6b2525; color: #ffd7d2; border-radius: var(--r-l); padding: 12px 14px; margin: 10px 0 4px; font-size: var(--fs-sm); line-height: 1.4; }
@@ -358,7 +383,7 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 .quiet { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-sm); flex: none; }
 .switch { position: relative; width: 52px; height: 32px; flex: none; }
 .switch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; z-index: 1; }
-.switch i { position: absolute; inset: 0; border-radius: var(--r-pill); background: var(--fill-2); transition: background .2s; }
+.switch i { position: absolute; inset: 0; border-radius: var(--r-pill); background: rgba(255, 255, 255, 0.22); transition: background .2s; }
 .switch i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; transition: transform .2s var(--ease); }
 .switch input:checked + i { background: #2aa9d6; }
 .switch input:checked + i::after { transform: translateX(20px); }
@@ -370,28 +395,31 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 .scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, .5); z-index: 19; animation: fade .2s; }
 @keyframes fade { from { opacity: 0; } }
 .sheet.bottom {
-  left: 0; right: 0; bottom: 0; border-radius: 28px 28px 0 0; background: var(--sunk); padding: 8px calc(var(--sar) + 18px) calc(var(--sab) + 18px) calc(var(--sal) + 18px);
+  left: 0; right: 0; bottom: 0; border-radius: 28px 28px 0 0; background: rgba(12, 12, 14, 0.96); border-top: 1px solid rgba(255, 255, 255, 0.08);
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  padding: 8px calc(var(--sar) + 18px) calc(var(--sab) + 18px) calc(var(--sal) + 18px);
   animation: sheetUp .3s var(--ease);
 }
-.grab { width: 40px; height: 5px; border-radius: var(--r-xs); background: #444; margin: 2px auto 16px; }
+.grab { width: 40px; height: 5px; border-radius: var(--r-xs); background: rgba(255, 255, 255, 0.25); margin: 2px auto 16px; }
 .attach-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .att { display: grid; justify-items: center; gap: 8px; padding: 14px 0; border-radius: var(--r-l); background: var(--raised); font-size: var(--fs-sm); cursor: pointer; }
 .att-ic { width: 46px; height: 46px; border-radius: 50%; background: var(--fill-2); display: grid; place-items: center; }
 
 .menu {
   position: absolute; z-index: 21; top: calc(var(--sat) + 62px); right: calc(var(--sar) + 14px); min-width: 220px;
-  background: #242424; border: 1px solid var(--fill-2); border-radius: var(--r-l); padding: 6px; box-shadow: 0 12px 40px rgba(0, 0, 0, .5);
+  background: rgba(20, 20, 22, 0.96); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: var(--r-l); padding: 6px; box-shadow: 0 12px 40px rgba(0, 0, 0, .5);
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
   animation: pop .18s var(--ease); transform-origin: top right;
 }
 .menu button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; border-radius: var(--r-m); font-size: var(--fs-callout); text-align: left; }
-.menu button:active { background: #2e2e2e; }
+.menu button:active { background: rgba(255, 255, 255, 0.08); }
 .menu svg { width: 20px; height: 20px; color: var(--text-2); }
 @keyframes pop { from { opacity: 0; transform: scale(.94); } }
 
 /* message actions: a compact bar from a long-press (or the "..." on a mouse); its Model line is the old route hint */
 .msgbar {
-  position: absolute; z-index: 22; padding: 6px; border-radius: var(--r-l); background: rgba(36, 36, 36, .97);
-  border: 1px solid var(--fill-2); box-shadow: 0 10px 30px rgba(0, 0, 0, .45); animation: pop .15s var(--ease);
+  position: absolute; z-index: 22; padding: 6px; border-radius: var(--r-l); background: rgba(24, 24, 26, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.08); box-shadow: 0 10px 30px rgba(0, 0, 0, .45); animation: pop .15s var(--ease);
   -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
 }
 .mb-acts { display: flex; gap: 2px; }
@@ -401,7 +429,7 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 .mb-btn:active, .mb-chip:active { background: var(--fill-2); }
 .mb-btn[aria-pressed="true"] { color: var(--accent); }
 .mb-btn:focus-visible, .mb-chip:focus-visible, .more-btn:focus-visible, .cite:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-@media (hover: hover) { .mb-btn:hover, .mb-chip:hover { background: #303030; } }
+@media (hover: hover) { .mb-btn:hover, .mb-chip:hover { background: rgba(255, 255, 255, 0.08); } }
 .mb-model { padding: 7px 8px 4px; margin-top: 4px; border-top: 1px solid var(--fill-2); font-size: var(--fs-xs); line-height: 1.35; color: #a8a8a8; }
 .mb-model b { color: #e6e6e6; font-weight: 600; }
 .mb-head { padding: 6px 8px 2px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
@@ -450,7 +478,10 @@ html.no-usage .usage.bare:not(:has(.voted)) { display: none; }
 .voted.up { color: var(--accent); }
 .voted.down { color: #c98b84; }
 .note { align-self: flex-start; max-width: 86%; margin: -2px 0 0 10px; font-size: var(--fs-xs); line-height: 1.35; color: #a59a7a; }
-.edit-chip { border-style: solid; border-color: rgba(79, 211, 255, .35); color: #cfe9f3; }
+/* the editing banner sits in the composer-wrap's flow (above the box) and wraps at large text, so it never
+   clips the message above it; --composer-h follows the wrap's real height, so the transcript keeps clear */
+.edit-chip { flex-wrap: wrap; row-gap: 2px; }
+.edit-chip span { overflow-wrap: anywhere; }
 .edit-chip svg { width: 16px; height: 16px; flex: none; color: var(--accent); }
 .edit-chip b { font-weight: 600; color: var(--text); }
 .edit-chip span { min-width: 0; color: var(--muted); }
@@ -461,15 +492,20 @@ html.no-usage .usage.bare:not(:has(.voted)) { display: none; }
 .set-fine a { color: var(--accent); display: inline-block; margin-top: 4px; }
 
 .toast {
-  /* above the message box and search bar, never over a page's title (it covered "Settings", "Usage", the chat name) */
+  /* docked in its own slot above the composer/safe area, never mid-transcript; the scroller keeps its height
+     free while it is visible (see the :has rule on .scroller) */
   position: absolute; z-index: 40; left: 50%; transform: translateX(-50%); bottom: calc(var(--composer-h, calc(var(--sab) + 84px)) + 14px); max-width: calc(100% - 32px);
   box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
-  padding: 10px 16px; border-radius: var(--r-pill); background: #2b2b2b; border: 1px solid var(--fill-2); font-size: var(--fs-sm); animation: fadeUp .25s var(--ease);
+  padding: 10px 16px; border-radius: var(--r-pill); background: rgba(255, 255, 255, 0.10); border: 1px solid rgba(255, 255, 255, 0.08); font-size: var(--fs-sm); animation: fadeUp .25s var(--ease);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
   text-align: center;
 }
 
+/* outside chat the composer height is stale, so a toast would sit mid-screen: dock it at the safe area instead */
+#app:has(#chat[hidden]) .toast { bottom: calc(var(--sab) + 14px); }
+
 /* voice mode */
-.voice { position: absolute; inset: 0; z-index: 25; background: rgba(12, 12, 12, .97); display: grid; place-items: center; grid-template-rows: 1fr auto auto; padding: calc(var(--sat) + 40px) 24px calc(var(--sab) + 30px); animation: fade .25s; }
+.voice { position: absolute; inset: 0; z-index: 25; background: rgba(0, 0, 0, .97); display: grid; place-items: center; grid-template-rows: 1fr auto auto; padding: calc(var(--sat) + 40px) 24px calc(var(--sab) + 30px); animation: fade .25s; }
 #voice-orb { width: min(320px, 80vw); height: min(320px, 80vw); align-self: center; }
 .voice-cap { margin: 0 0 24px; color: var(--text-2); font-size: var(--fs-body); text-align: center; min-height: 2.8em; max-width: 340px; }
 
@@ -478,15 +514,17 @@ html.no-usage .usage.bare:not(:has(.voted)) { display: none; }
 }
 @media (min-width: 600px) {
   /* on a big screen, keep the phone column */
-  #app { left: 50%; width: 430px; transform: translateX(-50%); border-left: 1px solid #1f1f1f; border-right: 1px solid #1f1f1f; }
+  #app { left: 50%; width: 430px; transform: translateX(-50%); border-left: 1px solid rgba(255, 255, 255, 0.08); border-right: 1px solid rgba(255, 255, 255, 0.08); }
 }
 /* a desktop window (html.wide, app.js): Home on the left, the chat beside it, each its phone width or a little more.
    Sheets still cover both, like a modal. */
 html.wide #app { width: min(1120px, 100vw - 48px); }
-html.wide #home { right: auto; width: 420px; border-right: 1px solid #1f1f1f; }
-html.wide #chat { left: 421px; }
+html.wide #home { right: auto; width: 460px; border-right: 1px solid rgba(255, 255, 255, 0.08); }
+html.wide #chat { left: 461px; }
 html.wide #chat-back { visibility: hidden; }
 html.wide #chat .thread, html.wide #chat .composer-wrap > * { max-width: 720px; margin-left: auto; margin-right: auto; }
+/* desktop Settings: a centered column, not rows stretched across the whole window */
+html.wide #settings .sheet-head, html.wide #settings .settings-body { max-width: 720px; margin-left: auto; margin-right: auto; }
 
 /* keyboard up (set by app.js): the home bar is hidden behind the keyboard, so its padding would only leave a gap */
 html.kb { --sab: 0px; }
@@ -503,7 +541,7 @@ html, body { position: fixed; inset: 0; width: 100%; }
 html.kb .composer-wrap { padding-top: 14px; padding-bottom: 8px; background: linear-gradient(rgba(0, 0, 0, 0), var(--bg) 45%); }
 html.kb .home-bottom { padding-bottom: 8px; }
 html.kb .composer, html.kb .search-pill {
-  background: rgba(30, 30, 32, .94); border-color: rgba(255, 255, 255, .16);
+  background: rgba(255, 255, 255, 0.10); border-color: rgba(255, 255, 255, 0.16);
   box-shadow: 0 0 0 .5px rgba(255, 255, 255, .06), 0 6px 24px rgba(0, 0, 0, .35);
 }
 html.kb #home .banner { display: none; }
@@ -531,7 +569,9 @@ html.kb #home .banner { display: none; }
 .msg.text.tail.a::before { left: -7px; width: 20px; background: var(--im-gray); border-bottom-right-radius: 16px 14px; }
 .msg.text.tail.a::after { left: -26px; width: 26px; background: var(--im-bg); border-bottom-right-radius: 10px; }
 /* swipe the thread left: every message's time slides in on the right */
-.thread .item { position: relative; transition: transform .28s cubic-bezier(.2, .9, .3, 1.2); }
+.thread .item { position: relative; transition: transform .28s cubic-bezier(.2, .9, .3, 1.2);
+  /* scrolling a message into view (e.g. before the action bar opens) clears the header and the composer */
+  scroll-margin-top: calc(var(--sat) + 96px); scroll-margin-bottom: calc(var(--composer-h, calc(var(--sab) + 84px)) + 16px); }
 .stamp { position: absolute; right: -64px; bottom: 6px; width: 58px; font-size: var(--fs-2xs); color: var(--muted);
   text-align: left; font-variant-numeric: tabular-nums; display: none; pointer-events: none; }
 .thread.peek .item { transform: translateX(-62px); }
@@ -573,12 +613,12 @@ html.kb #home .banner { display: none; }
 .msg.ink * { color: transparent !important; }
 #fx, .fx-canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 50; }
 /* the effect picker (long-press the send arrow) */
-.fxpick { position: fixed; inset: auto 0 0 0; z-index: 40; background: rgba(20, 20, 22, .97); -webkit-backdrop-filter: blur(20px);
+.fxpick { position: fixed; inset: auto 0 0 0; z-index: 40; background: rgba(12, 12, 14, .97); -webkit-backdrop-filter: blur(20px);
   backdrop-filter: blur(20px); border-radius: 24px 24px 0 0; padding: 14px 16px calc(var(--sab) + 16px); }
 .fx-title { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: var(--fs-callout); }
 .fx-list { display: grid; gap: 8px; }
 .fx-opt { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--r-l); }
-.fx-opt.on { background: #222226; }
+.fx-opt.on { background: rgba(255, 255, 255, 0.06); }
 .fx-name { text-align: left; display: grid; gap: 2px; }
 .fx-name b { font-size: var(--fs-m); } .fx-name span { font-size: var(--fs-xs); color: var(--muted); }
 .fx-prev { max-width: 140px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-sm); padding: 8px 12px; }
@@ -614,7 +654,7 @@ html.kb #home .banner { display: none; }
 .file-chip button { color: var(--muted); padding: 0 2px; }
 .file-chip button svg { width: 16px; height: 16px; }
 .msg.filemsg { background: none !important; padding: 0 !important; }
-.msg.filemsg .file-chip { background: #3a3a3c; margin: 0; }
+.msg.filemsg .file-chip { background: rgba(255, 255, 255, 0.12); margin: 0; }
 /* a lesson's self-improvement log: cause, why, predicted, observed, models, where */
 .row-set.lesson details.sim { margin-top: 6px; font-size: var(--fs-s); color: var(--muted); }
 .row-set.lesson details.sim summary { cursor: pointer; color: var(--accent); font-size: var(--fs-s); }
@@ -646,13 +686,11 @@ details > summary { min-height: 44px; display: flex; align-items: center; }
   -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - var(--fade-bot) - 6px), transparent calc(100% - var(--fade-bot) + 30px));
   mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - var(--fade-bot) - 6px), transparent calc(100% - var(--fade-bot) + 30px));
 }
-/* Home's vignettes are light: content shows through, softened, under the header and behind the frosted search bar
-   and banner (it used to fade to nothing, which read as two dark bands) */
+/* Home's vignettes are light: content shows through, softened, under the header (the bottom bar is in-flow now,
+   so the feed no longer fades out at the bottom) */
 #home .home-mid {
-  -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,.2) 0, #000 26px,
-    #000 calc(100% - var(--home-bottom-h, 150px) - 4px), rgba(0,0,0,.32) calc(100% - var(--home-bottom-h, 150px) + 44px), rgba(0,0,0,.2) 100%);
-  mask-image: linear-gradient(to bottom, rgba(0,0,0,.2) 0, #000 26px,
-    #000 calc(100% - var(--home-bottom-h, 150px) - 4px), rgba(0,0,0,.32) calc(100% - var(--home-bottom-h, 150px) + 44px), rgba(0,0,0,.2) 100%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,.2) 0, #000 26px, #000 100%);
+  mask-image: linear-gradient(to bottom, rgba(0,0,0,.2) 0, #000 26px, #000 100%);
 }
 
 /* replies: section titles, smaller headings, labels, rules and tables */
@@ -672,7 +710,7 @@ details > summary { min-height: 44px; display: flex; align-items: center; }
 
 /* empty states: the same calm block everywhere a list has nothing in it yet */
 .empty-state { display: grid; justify-items: center; gap: 6px; text-align: center; padding: 28px 24px 22px; color: var(--muted); }
-.empty-state .es-icon { width: 52px; height: 52px; border-radius: 50%; background: #222; display: grid; place-items: center; color: var(--accent); margin-bottom: 6px; }
+.empty-state .es-icon { width: 52px; height: 52px; border-radius: 50%; background: rgba(255, 255, 255, 0.06); display: grid; place-items: center; color: var(--accent); margin-bottom: 6px; }
 .empty-state .es-icon svg { width: 24px; height: 24px; }
 .empty-state b { color: var(--text); font-size: var(--fs-body); font-weight: 600; }
 .empty-state p { margin: 0; font-size: var(--fs-m); line-height: 1.4; max-width: 30ch; }
@@ -710,7 +748,7 @@ html.p3 { --im-blue: color(display-p3 0.0392 0.5176 1); }
 #chat { background: var(--im-bg); }
 .chat-head { align-items: flex-start; padding: calc(var(--sat) + 8px) calc(var(--sar) + 12px) 0 calc(var(--sal) + 12px); height: calc(var(--sat) + 84px);
   background: linear-gradient(rgba(0, 0, 0, .9), rgba(0, 0, 0, .55) 60%, rgba(0, 0, 0, 0)); }
-.chat-head .round, .chat-head .name-pill { background: rgba(44, 44, 48, .5); border: 1px solid rgba(255, 255, 255, .1);
+.chat-head .round, .chat-head .name-pill { background: rgba(255, 255, 255, 0.10); border: 1px solid rgba(255, 255, 255, 0.08);
   -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); }
 .chat-head .round { width: 44px; height: 44px; }
 .chat-head .round:active { background: rgba(70, 70, 76, .6); }
@@ -720,12 +758,12 @@ html.p3 { --im-blue: color(display-p3 0.0392 0.5176 1); }
 .thread .tsep { color: var(--im-meta); margin: 12px 0 4px; }
 .thread .tsep b { color: var(--im-meta); }
 #chat .composer-wrap { background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, .9) 40%, #000); }
-#chat .composer { background: rgba(0, 0, 0, .92); border-color: #3a3a3c; }
+#chat .composer { background: rgba(0, 0, 0, .92); border-color: rgba(255, 255, 255, 0.08); }
 #chat .chp-row { background: linear-gradient(rgba(0, 0, 0, .6), #000 45%); }
 .chat-head .name-pill { gap: 10px; }
 /* Theta's tapback on your message: a round gray bubble at its corner, with the two small dots of its tail */
-.tb { background: #3a3a3c; border: 2px solid var(--im-bg); border-radius: 50%; min-width: 30px; height: 30px; padding: 0 4px; position: relative; }
-.tb.theirs::after { content: ""; position: absolute; width: 7px; height: 7px; border-radius: 50%; background: #3a3a3c; bottom: -5px; right: 0; box-shadow: 4px 5px 0 -1.5px #3a3a3c; }
+.tb { background: rgba(255, 255, 255, 0.14); border: 2px solid var(--im-bg); border-radius: 50%; min-width: 30px; height: 30px; padding: 0 4px; position: relative; }
+.tb.theirs::after { content: ""; position: absolute; width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, 0.14); bottom: -5px; right: 0; box-shadow: 4px 5px 0 -1.5px rgba(255, 255, 255, 0.14); }
 .tb.mine { background: var(--im-blue); }
 .tb.mine::after { content: ""; position: absolute; width: 7px; height: 7px; border-radius: 50%; background: var(--im-blue); bottom: -5px; left: 0; box-shadow: -4px 5px 0 -1.5px var(--im-blue); }
 .tb.waiting { opacity: 0; }
@@ -735,6 +773,50 @@ html.p3 { --im-blue: color(display-p3 0.0392 0.5176 1); }
 .msg.dots-in > * { animation: dotsText .4s ease both; }
 @keyframes dotsText { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .msg.dots-in > * { animation: none; } }
+
+/* ---------------------------------------------------------------- UI polish pass (2026-11-28, review ~82/100)
+   CSS half only. These rules override the per-feature <style> blocks injected by web/features/*.js, so they use
+   higher specificity (never !important except where JS sets the value inline). Nothing here changes behavior. */
+
+/* Dots: the flying-dots overlay (web/features/dots.js) sits under every sheet, menu, toast and the voice view,
+   so a burst can never speckle a settings row, a card, or a modal — it still flies over the thread itself.
+   The typing globes and orbs are already clipped to their own bubbles/canvases. */
+.dots-overlay { z-index: 19 !important; pointer-events: none !important; }
+
+/* Chat worker rows (dotchat.js): translucent card, hairline, and titles that wrap instead of truncating. */
+#chat .dt-wr { background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08); }
+#chat .dt-wr b, #chat .dt-wr small { white-space: normal; overflow: visible; }
+
+/* Chips row above the composer (chips.js): true-black fade, a scroll fade at the right edge. */
+#chat .chp-row { background: linear-gradient(rgba(0, 0, 0, .6), #000 45%);
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%); }
+/* While a suggestion is showing, its "Suggested" label floats above the box (dotchat.js): give the chips row
+   real clearance below it, so the label never sits on a chip's bottom border at 100% or 150% text. The ghost
+   text itself is a canvas drawn by dotchat.js — its rendering is the JS half's job; the placeholder underneath
+   is already the app's standard font at muted 42% (see .composer.has-suggest #c-text::placeholder). */
+.composer-wrap:has(> .composer.dt-sug) .chp-row { margin-bottom: 1.75rem; }
+
+/* Home workers (agents.js): at large text the Stop button wraps below the title instead of covering it, and the
+   title and subtitle wrap instead of truncating; the Workers header and its budget label wrap the same way. */
+#home .wk-row { flex-wrap: wrap; }
+#home .wk-row .wk-t { flex: 1 1 200px; min-width: 0; }
+#home .wk-row .wk-t b { display: block; white-space: normal; overflow: visible; }
+#home .wk-row .wk-t small { white-space: normal; overflow: visible; }
+#home .wk-row .wk-stop { margin-left: auto; }
+#home .wk-h { flex-wrap: wrap; gap: 2px 10px; }
+
+/* Home feed cards (home.js, hardcoded greys): the same translucent surface + hairline as everywhere else.
+   .bad keeps its red tint. Section headers wrap; the feed sits a little tighter under the orb. */
+#home .hf-card:not(.bad), #home .hf-tile, #home .hx { background: rgba(255, 255, 255, 0.05); }
+#home .hf { margin-top: 8px; }
+#home .hf-sec { margin: 12px 4px 6px; flex-wrap: wrap; gap: 2px 10px; }
+#home #hf-sheet { background: rgba(12, 12, 14, 0.96); border-top: 1px solid rgba(255, 255, 255, 0.08); }
+#home #hf-sheet .hd { background: rgba(255, 255, 255, 0.25); }
+#home .hb .c { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.08); }
+#home .hx.soon::after { border-color: rgba(255, 255, 255, 0.25); }
+#home.has-feed .home-bottom { background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, .5) 40px); }
+
 /* the dropdown under a message: what it brought (events, weather, emails, links) and its sources, folded */
 .tray { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 6px 0 2px; max-width: 88%; }
 .tray-sum { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 34px; padding: 6px 12px 6px 14px; border: 0; border-radius: 999px;

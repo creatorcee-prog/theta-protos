@@ -314,6 +314,7 @@
   let stick = true, autoScroll = 0;
   const distBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
   function toBottom(smooth) {
+    closeBar(); // a jump to the bottom (jump button, chat title, new content) dismisses the bar, as scrolling used to
     autoScroll = performance.now() + (smooth ? 500 : 60);
     scroller.scrollTo({top: scroller.scrollHeight, behavior: smooth && !REDUCE.matches ? "smooth" : "auto"});
     jump.hidden = true; stick = true;
@@ -324,7 +325,7 @@
     if (scroller.scrollTop < 160) loadEarlier();
     hideHint();
   }, {passive: true});
-  for (const ev of ["touchstart", "wheel"]) scroller.addEventListener(ev, () => { autoScroll = 0; }, {passive: true});
+  for (const ev of ["touchstart", "touchmove", "wheel"]) scroller.addEventListener(ev, () => { autoScroll = 0; lastUserScroll = performance.now(); }, {passive: true});
   jump.addEventListener("click", () => toBottom(true));
 
   const fmtTime = t => new Date(t * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
@@ -1135,10 +1136,14 @@
     return ThetaOrb.mount(pcv, {dots: 140, scale: 1.55, dotK: 1.5, glow: 0.8, maxDpr: 3});
   }
   const typedFrom = porb => (porb && porb.points && view === "chat" ? porb.points() : null);
-  // the typing globes burst into dots that land on the reply's words while they fade in (under half a second)
+  // the typing globes burst into dots that land on the reply while it fades in (under half a second). The burst
+  // is confined to the bubble's leading edge (dots.js): never on the words, and never on a card, a receipt or
+  // an undo card, which are not .msg bubbles at all.
   function dotsLand(from, bubble) {
     if (!from || !bubble || !window.ThetaDots || REDUCE.matches) return;
-    bubble.classList.add("dots-in"); window.ThetaDots.burst(from, bubble);
+    const msg = bubble.classList && bubble.classList.contains("msg") ? bubble : bubble.querySelector && bubble.querySelector(".msg");
+    if (!msg || msg.closest(".card, .cards-ask, .dr, .dr-wrap, .dr-uc")) return;
+    msg.classList.add("dots-in"); window.ThetaDots.burst(from, msg);
   }
   // a finished short reply lands bubble by bubble, each after its typing beat; the typing bubble stays between them
   async function land(reply, prow, porb, o) {
@@ -1182,13 +1187,16 @@
     const has = !!ta.value.trim() || queue.length > 0;
     if (has && !form.classList.contains("has-text")) { const d = $("c-send").querySelector(".disc"); d.classList.remove("in"); void d.offsetWidth; d.classList.add("in"); }
     form.classList.toggle("has-text", has);
-    $("c-send").setAttribute("aria-label", has ? "Send" : S.streaming ? "Stop" : suggestion ? "Send: " + suggestion : "Voice mode");
+    $("c-send").setAttribute("aria-label", has ? "Send" : S.streaming ? "Stop" : "Voice mode");
   }
   // while Theta answers, the empty composer's button is Stop (typing turns it back into Send, which steers the turn)
   function busy(on) { form.classList.toggle("is-busy", !!on); sizeTa(); }
 
   // ---- the suggested next message (server/suggest.py), like Claude Code's: greyed in the empty box after a reply;
-  // the send button (or Enter) sends it as is, Tab or the right arrow puts it in the box to change, typing replaces it
+  // Enter sends it as is, Tab or the right arrow puts it in the box to change, typing replaces it. Tapping the
+  // send button does NOT send it: that button is the voice-mode button (the wave), so a tap opens voice mode
+  // instead — tapping it used to send the ghost suggestion ("Yes please") before voice mode ever ran. Real
+  // suggestion chips (an ask card's options, a Home chip) still send on one tap; they never go through here.
   let suggestion = "", suggestFor = null;
   function setSuggest(t) {
     suggestion = String(t || "").trim();
@@ -1225,12 +1233,17 @@
     const h = Math.ceil(hbot.getBoundingClientRect().height); if (h) document.documentElement.style.setProperty("--home-bottom-h", h + "px");
   }).observe(hbot);
   const cwrap = document.querySelector(".composer-wrap");
+  let cwrapH = 0;
   if (cwrap && window.ResizeObserver) {
     new ResizeObserver(() => {
       const h = Math.ceil(cwrap.getBoundingClientRect().height);
       if (!h) return; // hidden (another screen): keep the last real height
+      const d = cwrapH ? h - cwrapH : 0; cwrapH = h;
       document.documentElement.style.setProperty("--composer-h", h + "px");
       if (stick) requestAnimationFrame(() => toBottom(false)); // the newest message stays in view as the box grows
+      // scrolled up reading (the edit chip just appeared, say): the taller box would cover the lines it grew
+      // over, so move the thread up by the same amount and keep the same lines visible
+      else if (d) scroller.scrollTop = Math.max(0, scroller.scrollTop + d);
     }).observe(cwrap);
   }
   // files picked with the paperclip's File: uploaded at once (server/files.py), sent with the message as ids
@@ -1270,7 +1283,7 @@
     }
     chip.hidden = false;
   }
-  window.__thetaQueue = (f) => { if (queue.length >= 4) { toast("Up to 4 photos at a time."); return; } queue.push({blob: f, view: URL.createObjectURL(f), type: f.type}); renderQueue(); sizeTa(); };
+  window.__thetaQueue = (f, data) => { if (queue.length >= 4) { toast("Up to 4 photos at a time."); return; } queue.push({blob: f, view: URL.createObjectURL(f), type: f.type, data: data || undefined}); renderQueue(); sizeTa(); };
   function submit(effect) {
     const text = ta.value.trim();
     if (!text && !queue.length && !fileQueue.length && suggestion && !S.streaming && S.editing == null) {  // send the suggestion as is
@@ -1301,6 +1314,15 @@
   });
   for (const ev of ["pointerup", "pointerleave", "pointercancel"]) $("c-send").addEventListener(ev, () => clearTimeout(sendPress));
   $("c-send").addEventListener("click", e => { if (sendLong) { e.preventDefault(); e.stopPropagation(); sendLong = false; } }, true);
+  // a tap on the voice-mode button opens voice mode, even while a ghost suggestion is showing: the button's tap
+  // used to fall through to submit(), which sends the suggestion first, so the mic never got to voice mode.
+  // Enter still sends the suggestion as is (it submits the form without a click on this button), and a tap with
+  // text in the box, while streaming, or while editing is untouched.
+  $("c-send").addEventListener("click", e => {
+    if (!ta.value.trim() && !queue.length && !fileQueue.length && suggestion && !S.streaming && S.editing == null) {
+      e.preventDefault(); e.stopPropagation(); voiceMode();
+    }
+  });
   $("c-send").addEventListener("contextmenu", e => { if (ta.value.trim()) { e.preventDefault(); openFxPick(); } });
   let fxChoice = null;
   function openFxPick() {
@@ -1400,7 +1422,7 @@
   // ---------------------------------------------------------------- message actions: long-press (or "..." on a mouse)
   // A compact bar: Copy; on replies Copy with prompt, Like, Dislike, Sources; on your latest message Edit. Its small
   // "Model" line is the old route hint (which model answered), so long-press stays one gesture.
-  let pressT = 0, pressAt = null, barFor = null, barFrom = null;
+  let pressT = 0, pressAt = null, barFor = null, barFrom = null, barNudgeUntil = 0, lastUserScroll = 0;
   const bar = $("msgbar");
   const cleanCopy = t => String(t || "").replace(/\n*\[(image|voice):[^\]]+\]/g, "").trim();
   function copyText(text) {
@@ -1472,7 +1494,7 @@
     f.append(inp, go);
     f.addEventListener("submit", async e => { e.preventDefault(); const t = inp.value.trim(); closeBar(); if (!t) return; if (await vote(m, -1, t)) toast("Thanks. Theta will keep that in mind."); });
     bar.append(h, chips, f);
-    place();
+    place(); nudgeBarIntoView();
     const first = chips.querySelector("button"); if (first) first.focus({preventScroll: true});
   }
   function showSources(m) {
@@ -1483,7 +1505,7 @@
       a.append(el("span", "n", String(i + 1)), el("b", null, c[0].title), el("small", null, c[0].label)); list.append(a);
     }
     const old = bar.querySelector(".mb-srcs"); if (old) { old.replaceWith(); place(); return; }
-    bar.insertBefore(list, bar.querySelector(".mb-model")); place();
+    bar.insertBefore(list, bar.querySelector(".mb-model")); place(); nudgeBarIntoView();
   }
   function openBar(b, from) {
     const m = S.msgs.get(Number(b.dataset.id)); if (!m) return;
@@ -1523,7 +1545,7 @@
     }
     bar.replaceChildren(tbRow, acts, modelLine(m));
     bar.hidden = false; b.classList.add("held");
-    place();
+    place(); nudgeBarIntoView();
     if (navigator.vibrate && !from) try { navigator.vibrate(8); } catch (e) {}
     if (from) acts.querySelector("button").focus({preventScroll: true});
   }
@@ -1549,8 +1571,24 @@
     bar.style.width = w + "px";
     const left = b.classList.contains("u") ? rb.right - ra.left - w : rb.left - ra.left;
     bar.style.left = Math.max(16, Math.min(ra.width - w - 16, left)) + "px";
+    // below the message it annotates, so it never covers the message's own last line (above used to sit on the
+    // message over it); above only when there is no room below, and the nudge in openBar scrolls it into view
     const above = rb.top - ra.top - bar.offsetHeight - 8, below = rb.bottom - ra.top + 8;
-    bar.style.top = (above > 64 || below + bar.offsetHeight > ra.height - 80 ? Math.max(64, above) : below) + "px";
+    bar.style.top = (below + bar.offsetHeight <= ra.height - 80 || above < 64 ? below : above) + "px";
+  }
+  // the bar sits below its message: if either runs under the composer, scroll the thread up by the excess and
+  // re-anchor once (a scroll this code makes must not close the bar, so hideHint stands down while it runs)
+  function nudgeBarIntoView() {
+    for (let i = 0; i < 2; i++) {
+      const b = barFor != null && thread.querySelector(`.msg[data-id="${barFor}"]`); if (!b || bar.hidden) return;
+      const ctop = document.querySelector(".composer-wrap").getBoundingClientRect().top;
+      const bb = bar.getBoundingClientRect(), over = bb.bottom - ctop + 8, under = 64 - bb.top;
+      if (over <= 0 && under <= 0) return;
+      barNudgeUntil = performance.now() + 600;
+      if (over > 0) scroller.scrollTop += over;
+      else scroller.scrollTop = Math.max(0, scroller.scrollTop - under);
+      place();
+    }
   }
   function closeBar(restore) {
     if (bar.hidden) return;
@@ -1559,7 +1597,12 @@
     const from = barFrom; barFor = null; barFrom = null;
     if (restore && from && from.isConnected) from.focus({preventScroll: true});
   }
-  const hideHint = () => closeBar(); // scrolling closes it
+  // only the user's own scrolling closes the bar: the app scrolls the thread itself (the nudge that seats the bar,
+  // the toast slot opening/closing changing the scroller padding, the composer growing), and those programmatic
+  // scrolls must not dismiss what the user is looking at. A scroll counts as the user's when a touch/wheel gesture
+  // preceded it within 1.5s (covers momentum); keyboard/scrollbar scrolling on desktop does not close it, but
+  // tapping elsewhere, Escape, resize, and toBottom still do.
+  const hideHint = () => { if (performance.now() < barNudgeUntil) return; if (performance.now() - lastUserScroll > 1500) return; closeBar(); };
   thread.addEventListener("pointerdown", e => {
     if (e.target.closest(".more-btn, a, button")) return;
     const b = e.target.closest(".msg"); if (!b || !b.dataset.id) return;
@@ -1679,8 +1722,8 @@
   }));
 
   // attach (bottom sheet): photos are stubbed in v0
-  function openAttach() { $("attach").hidden = false; $("scrim").hidden = false; }
-  function closeAttach() { $("attach").hidden = true; $("scrim").hidden = true; }
+  function openAttach() { $("gifs").hidden = true; $("attach").hidden = false; $("scrim").hidden = false; }
+  function closeAttach() { $("attach").hidden = true; $("gifs").hidden = true; $("scrim").hidden = true; }
   $("c-plus").addEventListener("click", openAttach);
   $("scrim").addEventListener("click", closeAttach);
   for (const id of ["att-photo", "att-camera", "att-file"]) $(id).addEventListener("change", e => {
@@ -1689,6 +1732,56 @@
     if (/^image\/(jpeg|png|gif|webp|heic|heif)$/.test(f.type)) { window.__thetaQueue(f); return; } // a photo, from any picker
     addFile(f);
   });
+
+  // GIFs (bottom sheet): search GIPHY through the server (server/gifs.py); in demo mode demo.js answers
+  // /api/gifs with its own GIFs. The tile had no handler at all, so tapping it left the attach sheet unchanged.
+  // Picking one queues it in the composer like a photo; it sends with your message.
+  let gifTimer = 0;
+  function openGifs() {
+    $("attach").hidden = true; $("gifs").hidden = false; $("scrim").hidden = false;
+    $("gif-q").value = ""; loadGifs("");
+    setTimeout(() => { try { $("gif-q").focus({preventScroll: true}); } catch (e) {} }, 50);
+  }
+  function closeGifs() {
+    $("gifs").hidden = true;
+    if ($("attach").hidden && $("fxpick").hidden) $("scrim").hidden = true;
+  }
+  async function loadGifs(q) {
+    const grid = $("gif-grid"); grid.replaceChildren(el("p", "fine center", "Searching…"));
+    let j = null;
+    try { j = await api("/api/gifs" + (q ? "?q=" + encodeURIComponent(q) : "")); }
+    catch (e) { grid.replaceChildren(el("p", "fine center", "Couldn't reach Theta. Try again.")); return; }
+    grid.replaceChildren();
+    if (j && !j.configured) { grid.append(el("p", "fine center", (j.error || "GIFs need a GIPHY key.") + (j.fix ? " " + j.fix : ""))); return; }
+    if (j && j.error) grid.append(el("p", "fine center", j.error));
+    const list = (j && j.gifs) || [];
+    if (!list.length) { grid.append(el("p", "fine center", "No GIFs found. Try different words.")); return; }
+    for (const g of list) {
+      const b = el("button"); b.type = "button"; b.setAttribute("aria-label", "Send GIF: " + (g.title || "GIF"));
+      const img = el("img"); img.src = g.preview; img.alt = g.title || "GIF"; img.loading = "lazy"; img.decoding = "async";
+      b.append(img);
+      b.addEventListener("click", () => pickGif(g, b));
+      grid.append(b);
+    }
+    $("gif-credit").hidden = !(j && j.configured);
+  }
+  async function pickGif(g, btn) {
+    if (btn) btn.disabled = true;
+    try {
+      const j = await post("/api/gifs/pick", {id: g.id});
+      if (!j || !j.url) throw new Error("That GIF isn't available.");
+      const r = await fetch(j.url, {credentials: "same-origin"});
+      if (!r.ok) throw new Error("That GIF isn't available.");
+      const blob = await r.blob();
+      const data = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(null); fr.readAsDataURL(blob); });
+      const f = new File([blob], (g.title || "GIF").replace(/[^\w-]+/g, "-").slice(0, 40) + ".gif", {type: "image/gif"});
+      window.__thetaQueue(f, data); // the data: URL keeps the animation: prepImages skips a picture that already has one
+      closeGifs(); toast("GIF added. Send it with your message.");
+    } catch (e) { toast((e && e.message) || "Couldn't add that GIF."); if (btn) btn.disabled = false; }
+  }
+  $("att-gif").addEventListener("click", openGifs);
+  $("gif-close").addEventListener("click", closeGifs);
+  $("gif-q").addEventListener("input", () => { clearTimeout(gifTimer); gifTimer = setTimeout(() => loadGifs($("gif-q").value.trim()), 350); });
 
   // ---------------------------------------------------------------- Settings: a list of pages (like iOS Settings)
   // "root" is the list; each row opens a page (tab-<id>). Features fill pages with Theta.settings(title, page).

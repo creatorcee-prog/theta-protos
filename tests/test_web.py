@@ -94,7 +94,7 @@ class WebApp(unittest.TestCase):
 
     def test_phone_first_css(self):
         css = read("style.css")
-        for needle in ("env(safe-area-inset-top", "env(safe-area-inset-bottom", "100dvh", "prefers-reduced-motion", "#141414", "#222", "#f2f2f2"):
+        for needle in ("env(safe-area-inset-top", "env(safe-area-inset-bottom", "100dvh", "prefers-reduced-motion", "#000000", "rgba(255, 255, 255, 0.08)", "#f2f2f2"):
             self.assertIn(needle, css, needle)
         # Theta's typing bubble is three tiny globes of its dots (web/features/dotchat.js), never plain CSS typing dots
         self.assertNotIn(".typing", css, "no plain three-dot typing indicator: Theta types with its globes")
