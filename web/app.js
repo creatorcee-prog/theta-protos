@@ -1839,6 +1839,8 @@
     $("set-push").checked = pushOn();
     $("set-proactive").checked = st.proactive !== false;
     $("set-lookahead").checked = st.lookahead !== false;
+    $("set-initiative").checked = st.initiative_on !== false;
+    $("set-initiative-hours").value = String([2, 3, 6].includes(Number(st.initiative_hours)) ? st.initiative_hours : 3);
     const q = Array.isArray(st.quiet) ? st.quiet : [22, 7];
     $("set-quiet-from").value = q[0]; $("set-quiet-to").value = q[1];
     $("set-loc").checked = !!st.loc;
@@ -1936,6 +1938,8 @@
   });
   $("set-proactive").addEventListener("change", e => saveSetting({proactive: e.target.checked}));
   $("set-lookahead").addEventListener("change", e => saveSetting({lookahead: e.target.checked}));
+  $("set-initiative").addEventListener("change", e => saveSetting({initiative_on: e.target.checked}));
+  $("set-initiative-hours").addEventListener("change", e => saveSetting({initiative_hours: Number(e.target.value)}));
   for (const id of ["set-quiet-from", "set-quiet-to"]) $(id).addEventListener("change", () => saveSetting({quiet: [Number($("set-quiet-from").value), Number($("set-quiet-to").value)]}));
   $("set-loc").addEventListener("change", e => {
     if (!e.target.checked) { saveSetting({loc: null}); return; }

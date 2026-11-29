@@ -7,9 +7,9 @@ address like an email, `job-hunter@home`, and each job it starts runs as a worke
     agent_send {to, message}       hands a job to another agent by address; its answer comes back to both chats
     jobs {stop?}                   what's running and what finished (and stops one)
 
-Every worker runs on DeepSeek, and all of them share one budget: setting "subagent_daily_usd" (default 0.05, five
-cents a day), the same pool the research helpers draw on (server/subagents.py). A worker stops before any step
-that could take the day's total past it; what it found so far is still posted. The day is the user's local day.
+Every worker runs on DeepSeek, and all of them share one budget: setting "subagent_daily_usd" (default 0.25, twenty-five
+cents a day), the same pool the research helpers draw on (server/subagents.py) and the background tasks
+(server/bg_tasks.py). A worker stops before any step that could take the day's total past it; what it found so far is still posted. The day is the user's local day.
 
 A worker is an unattended turn, like a routine: its agent's apps only, and anything that sends, buys or deletes
 waits as an approval card, never runs on its own. Jobs live in the setting "worker_jobs" (last 40); a restart

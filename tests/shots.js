@@ -298,9 +298,9 @@ async function waitUp(url) {
         await shot("09m2-worker-chat");
         await page.click("#tab-agentwork .aw-back").catch(() => {}); await sleep(300);
       }
-      if (pg === "usage") { // the workers' daily budget is set here, 5 cents to start
+      if (pg === "usage") { // the workers' daily budget is set here, 25 cents to start
         const v = await page.$eval("#set-worker-budget", e => e.selectedOptions[0].textContent).catch(() => "");
-        check(v === "5¢", "Settings > Usage has the workers' daily budget, at 5¢: " + v);
+        check(v === "25¢", "Settings > Usage has the workers' daily budget, at 25¢: " + v);
         check(await page.isChecked("#set-helpers").catch(() => false), "and the helpers-on-every-message switch, on");
         check(await page.$("#set-drafts") !== null && !(await page.isChecked("#set-drafts")), "and the two-drafts switch, off to start");
       }

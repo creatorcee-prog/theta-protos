@@ -151,6 +151,9 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
   position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
   padding: calc(var(--sat) + 76px) calc(var(--sar) + 14px) calc(var(--composer-h, calc(var(--sab) + 84px)) + 12px) calc(var(--sal) + 14px);
 }
+/* a suggested next message is showing: its "Suggested" label floats above the composer (web/features/dotchat.js),
+   so the transcript keeps that much more room and the label never covers the last message or its chips */
+#chat:has(.composer.dt-sug) .scroller { padding-bottom: calc(var(--composer-h, calc(var(--sab) + 84px)) + 56px); }
 .chat-head {
   position: absolute; left: 0; right: 0; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: calc(var(--sat) + 8px) calc(var(--sar) + 14px) 30px calc(var(--sal) + 14px);
