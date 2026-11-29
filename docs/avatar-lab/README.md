@@ -48,3 +48,13 @@ band should wrap the inside of the glass with thickness and light the lower half
 and a thinner white core; a smaller, crisper highlight; Ribbons should read as smooth translucent sheets, not brushed
 strokes, and its happy mood breaks into a hard block; moments (success, working) should be light inside the glass, not
 a thin ring on the rim.
+
+## Generation 9 (Forms, for agents)
+
+`gen9-lab.html` is the Gen 9 lab: the five shapes the owner picked from the agent-shapes drafts (Lattice, Crystal,
+Swarm, Wave, Orbits), two styles each (9.1a Grid, 9.1b Rain, 9.2a Facet, 9.2b Shards, 9.3a Flock, 9.3b Fireflies,
+9.4a Field, 9.4b Strings, 9.5a Atom, 9.5b Orrery). Each style has its own idle, listening, thinking and speaking forms,
+blended by the eased state weights, with the same moods and moments as Gen 8. One engine draws them all as light:
+every point springs toward its style's target at its own pace, points on one line (an edge, a string, an orbit) are
+joined into a continuous filament so nothing reads as beads, then a haze and a bloom pass. Picks go to the db
+document `feedback/gen9`. `?only=9.1,9.4` draws just those cards.
