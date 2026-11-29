@@ -16,7 +16,7 @@
 #home .home-mid { bottom: 0; overflow-y: auto; overflow-x: hidden; align-content: start; -webkit-overflow-scrolling: touch;
   padding-bottom: calc(var(--home-bottom-h, calc(var(--sab) + 150px)) + 16px); scrollbar-width: none; }
 #home .home-mid::-webkit-scrollbar { display: none; }
-#home.has-feed .home-bottom { padding-top: 30px; background: linear-gradient(to bottom, transparent, rgba(20, 20, 20, .5) 40px); }
+#home.has-feed .home-bottom { padding-top: 30px; background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, .5) 40px); }
 #home.has-feed .home-orb-wrap { width: 170px; height: 170px; margin: -22px 0 -26px; }
 #home.lay-dock .home-orb-wrap { width: 205px; height: 205px; margin: -26px 0 -30px; }
 #home.lay-bento .home-orb-wrap { width: 165px; height: 165px; }
@@ -302,9 +302,11 @@
     return kids;
   }
   function satellites(d, size) {
-    const sats = d.order.filter(k => BUTTONS.includes(k)).slice(0, 4);
-    const next = d.order.filter(k => !BUTTONS.includes(k));
-    const list = el("div", "hlist"); cards(d, next, size === "l" ? 2 : 1, false).forEach(c => list.append(c));
+    // a calendar with events today is a card, not a button (8 events hid behind a small Calendar button)
+    const busy = ((d.today || {}).events || []).length > 0;
+    const sats = d.order.filter(k => BUTTONS.includes(k) && !(k === "calendar" && busy)).slice(0, 4);
+    const next = d.order.filter(k => !sats.includes(k));
+    const list = el("div", "hlist"); cards(d, next, size === "l" ? 5 : size === "s" ? 2 : 3, size !== "s").forEach(c => list.append(c));
     requestAnimationFrame(() => place(sats, d));
     return [list, ...why(d)];
   }
@@ -358,6 +360,7 @@
     const hello = el("div", "hf-hello"); hello.append(el("small", null, d.date), el("b", null, d.hello));
     const kids = name === "classic" ? [hello, ...classic(d)] : [...(name === "sheet" ? [] : [hello]), ...LAYOUTS[name](d, lay.size || "m")];
     feed.replaceChildren(...kids);
+    T.emit("home-rendered", {layout: name});
   }
   T.homeRender = render;
   function demoChips() { return [{name: "Morning brief", icon: "☀️", prompt: "Give me my morning brief.", on: true}, {name: "Best price", icon: "🏷️", prompt: "Find me the best price on ", on: true}]; }

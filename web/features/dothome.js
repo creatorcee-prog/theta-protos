@@ -57,7 +57,13 @@
     const n = Math.min(done.length, 14), sp = Math.min(20, (W - 8) / 14);
     for (let i = 0; i < 14; i++) { const x = 6 + i * sp; if (i < n) { g.fillStyle = col(D.hexHue(done[i].color), 75, 62, .7 + .25 * breath(t - i * .2)); dot(g, x, H / 2, 4, 0); } else { g.strokeStyle = "rgba(255,255,255,.12)"; g.lineWidth = 1; g.beginPath(); g.arc(x, H / 2, 4, 0, TAU); g.stroke(); } }
   });
-  function placeToday() { if (today.isConnected) return; const after = document.querySelector("#home .wk") || document.querySelector("#home .ag-row") || $("home-bot"); if (after) after.after(today); }
+  // in the feed, under the greeting (placed above it, the feed's own background covered half of it)
+  function placeToday() {
+    const hello = document.querySelector("#home .hf-hello");
+    if (hello) { if (hello.nextSibling !== today) hello.after(today); return; }
+    if (today.isConnected) return; const after = document.querySelector("#home .wk") || document.querySelector("#home .ag-row") || $("home-bot"); if (after) after.after(today);
+  }
+  T.on("home-rendered", () => { if (!today.hidden) placeToday(); });
   async function loadToday() {
     const start = new Date(); start.setHours(0, 0, 0, 0); const t0 = start.getTime() / 1000, list = [];
     try { const w = await T.api("/api/workers"); for (const j of (w && w.jobs) || []) if (j.state === "done" && (j.ended || 0) >= t0) { const a = T.agents.list().find(x => x.id === j.agent) || {}; list.push({t: j.ended, text: `${j.title} · ${j.address}`, color: a.color}); } } catch (e) {}

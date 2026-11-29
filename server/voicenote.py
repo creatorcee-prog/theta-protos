@@ -148,8 +148,9 @@ def route(req, start):
 
 TOOLS = [
     {"name": "voice_note", "risk": "write", "run": _t_voice_note, "timeout": 75,
-     "description": ("Send a short voice message in your own voice (the one they picked for calls). Use it when they ask "
-                     "for a voice note or to hear something, or when they sent you one. Returns a marker [voice:<id>]; "
+     "description": ("Send a short voice message in your own voice (the one they picked for calls). Use it when they ask, "
+                     "and on your own when hearing it beats reading it (they're driving or used the mic, a warm short moment, a "
+                     "heads-up to catch from a pocket); not for lists, links or numbers to copy. Returns a marker [voice:<id>]; "
                      "put it on its own line in your reply. Keep it under 700 characters, spoken style. "
                      "Example: {\"text\": \"Morning! Quick one: your 3:00 moved to 4:30, and it's snowing, so leave a bit early.\"}"),
      "params": {"type": "object", "properties": {"text": {"type": "string", "description": "What to say, as you'd say it."}},

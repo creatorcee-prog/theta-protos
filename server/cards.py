@@ -232,9 +232,11 @@ def _event(d):
             if mins < 5:
                 raise _err("end must be after start")
         add["duration"] = max(5, min(1440, mins))
+    cal = _s(d.get("calendar"), 60)
+    # an event that's already on one of their calendars has nothing to add (the button offered to add it twice)
     return {"title": title, "start": st.isoformat(), "end": en.isoformat() if en else "",
-            "all_day": not isinstance(st, datetime.datetime), "location": loc, "calendar": _s(d.get("calendar"), 60),
-            "url": https_url(d.get("url")), "add": add}
+            "all_day": not isinstance(st, datetime.datetime), "location": loc, "calendar": cal,
+            "url": https_url(d.get("url")), **({} if cal else {"add": add})}
 
 
 def _email(d):

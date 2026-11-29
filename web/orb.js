@@ -32,7 +32,9 @@
   try { const c = localStorage.getItem("theta:accent"); if (c) Object.assign(LOOK, lookFor(c)); } catch (e) { /* no storage */ }
 
   // ---- dot shapes
-  const SHAPES = ["circle", "triangle", "square", "diamond", "pentagon", "hexagon", "star"];
+  // node: points of light in the glass globes' colors (pink to blue, each with a glow); binary: a 0 or a 1;
+  // circuit: a solder pad with a short trace
+  const SHAPES = ["circle", "triangle", "square", "diamond", "pentagon", "hexagon", "star", "node", "binary", "circuit"];
   const SIDES = {triangle: 3, square: 4, diamond: 4, pentagon: 5, hexagon: 6};
   let shape = store("theta:dot") || "circle";
   if (SHAPES.indexOf(shape) < 0) shape = "circle";
@@ -58,7 +60,20 @@
   // one dot added to the current path (many dots of one color are filled together: see draw)
   function addDot(g, x, y, r, rot, sh) {
     sh = sh || shape;
-    if (sh === "circle" || r < 0.9) { g.moveTo(x + r, y); g.arc(x, y, r, 0, TAU); return; }
+    if (sh === "circle" || sh === "node" || r < 0.9) { g.moveTo(x + r, y); g.arc(x, y, r, 0, TAU); return; }
+    if (sh === "binary") {  // a one (a bar) or a zero (a ring: the inner circle runs the other way, so it's a hole)
+      const one = Math.floor(Math.abs(rot || 0) * 97) % 2 === 1, h = r * 1.6, w = r * 0.55;
+      if (one) { g.rect(x - w / 2, y - h, w, 2 * h); return; }
+      g.moveTo(x + r * 1.05, y); g.ellipse(x, y, r * 1.05, h, 0, 0, TAU); g.moveTo(x + r * 0.45, y); g.ellipse(x, y, r * 0.45, h * 0.62, 0, TAU, 0, true);
+      return;
+    }
+    if (sh === "circuit") {  // a square pad and a trace leaving it in one of four directions
+      const p = r * 0.95, dir = Math.floor(Math.abs(rot || 0) * 13) % 4, len = r * 2.6, t = Math.max(0.5, r * 0.32);
+      g.rect(x - p, y - p, 2 * p, 2 * p);
+      if (dir === 0) g.rect(x + p, y - t / 2, len, t); else if (dir === 1) g.rect(x - t / 2, y + p, t, len);
+      else if (dir === 2) g.rect(x - p - len, y - t / 2, len, t); else g.rect(x - t / 2, y - p - len, t, len);
+      return;
+    }
     if (sh === "star") {
       const R = r * 1.5, ri = R * 0.45;
       for (let i = 0; i < 10; i++) { const a = (rot || 0) + i * Math.PI / 5 - Math.PI / 2, rr = i % 2 ? ri : R;
@@ -70,6 +85,14 @@
     for (let i = 0; i < n; i++) { const a = off + i * TAU / n;
       if (i) g.lineTo(x + Math.cos(a) * R, y + Math.sin(a) * R); else g.moveTo(x + Math.cos(a) * R, y + Math.sin(a) * R); }
     g.closePath();
+  }
+
+  // Nodes: each point of light gets the glass globes' palette (blue through violet to pink, by its hue) and a glow
+  // in the next color along, like the light inside the Siri-like styles. Set before the fill; cleared after a frame.
+  function nodeLight(g, h, l, a, dpr) {
+    const t = ((h % 360) + 360) % 360 / 360, nh = 205 + 120 * (0.5 + 0.5 * Math.sin(t * TAU * 3));
+    g.fillStyle = col(nh, 100, Math.min(92, l + 14), Math.min(1, a * 1.25));
+    g.shadowColor = col(nh + 55, 100, 62, Math.min(1, a * 1.8)); g.shadowBlur = 7 * (dpr || 1);
   }
 
   // colors in Display P3 where the screen has it (web/hdr.js): the same hues, more vivid
@@ -315,7 +338,7 @@
       // the picture; it was 520 separate color strings and fills a frame (most of the globe's CPU, measured)
       const batch = op ? null : [new Map(), new Map()];
       for (const [px, py, z, pr, s, v, home, vis, d] of pts) {
-        if (!batch && !coreDone && z < 0) { this._core(cx, cy, R, lv, coreK * fadeA); coreDone = true; }
+        if (!batch && !coreDone && z < 0) { g.shadowBlur = 0; this._core(cx, cy, R, lv, coreK * fadeA); coreDone = true; }
         const fog = Math.max(0.12, Math.min(1, 0.62 - z * 0.55));
         const hue = LOOK.hue + s * 18 - 9 + Math.max(0, z) * (LOOK.edgeHue - LOOK.hue) + 25 * this.sw.thinking * Math.sin(s * 9 + t * 2)
           + (LOOK.waitHue - LOOK.hue) * this.sw.waiting * (0.6 + 0.4 * s);
@@ -333,19 +356,23 @@
           list.push(px, py, Math.max(0.5, r), s * TAU);
           continue;
         } else g.fillStyle = col(hue, LOOK.sat, light, a);
-        dotPath(g, px, py, Math.max(0.5, r), s * TAU, shp); g.fill();
+        dotPath(g, px, py, Math.max(0.5, r), s * TAU, shp);
+        if (shp === "node") nodeLight(g, hue, light, a, this.dpr);
+        g.fill();
       }
       if (batch) {
         for (let half = 0; half < 2; half++) {
-          if (half === 1) { this._core(cx, cy, R, lv, coreK * fadeA); coreDone = true; }
+          if (half === 1) { g.shadowBlur = 0; this._core(cx, cy, R, lv, coreK * fadeA); coreDone = true; }
           for (const [key, list] of batch[half]) {
             const [h, l, a30] = key.split("|");
             g.fillStyle = col(+h, LOOK.sat, +l, a30 / 30); g.beginPath();
             for (let i = 0; i < list.length; i += 4) addDot(g, list[i], list[i + 1], list[i + 2], list[i + 3], shp);
+            if (shp === "node") nodeLight(g, +h, +l, a30 / 30, this.dpr);
             g.fill();
           }
         }
       }
+      g.shadowBlur = 0;  // a Nodes glow ends with the dots
       if (!coreDone) this._core(cx, cy, R, lv, coreK * fadeA);
       for (let i = this.rings.length - 1; i >= 0; i--) { // ack / done: a ring opens and fades
         const rg = this.rings[i], u = (t - rg.t0) / 0.9; if (u >= 1 || u < 0) { this.rings.splice(i, 1); continue; }

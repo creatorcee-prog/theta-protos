@@ -45,7 +45,7 @@
 #calendar .cal-form { background: var(--sunk); border-radius: var(--r-l); padding: 14px; margin: 6px 0 14px; display: grid; gap: 10px; }
 #calendar .cal-form .cal-row { display: flex; gap: 8px; flex-wrap: wrap; }
 #calendar .cal-form input, #calendar .cal-form select { flex: 1 1 120px; min-width: 0; height: 44px; border-radius: var(--r-m); border: 1px solid var(--fill-2);
-  background: #141414; padding: 0 12px; font-size: var(--fs-callout); color: var(--text); color-scheme: dark; }
+  background: #000000; padding: 0 12px; font-size: var(--fs-callout); color: var(--text); color-scheme: dark; }
 #calendar .cal-form .cal-btns { display: flex; gap: 8px; justify-content: flex-end; }
 #calendar .cal-primary { background: #f2f2f2; color: #111; border-radius: var(--r-pill); padding: 9px 18px; font-size: var(--fs-m); }
 #calendar .cal-sub { display: flex; align-items: center; gap: 10px; padding: 10px 2px; border-top: 1px solid var(--raised); }

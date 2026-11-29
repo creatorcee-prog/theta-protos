@@ -1,9 +1,9 @@
 /* Theta: the phone app. Dark, phone first, safe areas, no horizontal scroll. */
 :root {
-  --bg: #141414;
-  --card: #222;
-  --card-2: #2b2b2b;
-  --line: #2e2e2e;
+  --bg: #000;   /* black, like the chat (iMessage); was #141414 */
+  --card: #1c1c1e;
+  --card-2: #2c2c2e;
+  --line: #2c2c2e;
   --text: #f2f2f2;
   --muted: #9a9a9a;
   --user: #4d4d4d;
@@ -11,10 +11,10 @@
   --accent-2: #5b7cff;
   --danger: #ff6a5c;
   /* the scale everything else uses (sizes were 29 different values, radii 20, greys a dozen near-copies) */
-  --raised: #262628;     /* a card on a card */
-  --fill: #2a2a2c;       /* controls, chips, inputs */
-  --fill-2: #363638;     /* their borders and pressed state */
-  --sunk: #1b1b1d;       /* wells, code, insets */
+  --raised: #2c2c2e;     /* a card on a card */
+  --fill: #2c2c2e;       /* controls, chips, inputs */
+  --fill-2: #3a3a3c;     /* their borders and pressed state */
+  --sunk: #111113;       /* wells, code, insets */
   --text-2: #cfcfcf;     /* secondary text that still has to read */
   --good: #4cd07d; --warn: #ffd54a; --bad-text: #ff8a80;
   /* type, in rem on the 17px body size (iOS: caption 2, caption, footnote, -, subhead, callout, body, title 3, title 2) */
@@ -59,7 +59,7 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 /* round buttons, like the stencil: dark disc, hairline ring */
 .round {
   width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; flex: none;
-  background: rgba(24, 24, 24, .82); border: 1px solid var(--fill-2); color: var(--text);
+  background: rgba(44, 44, 48, .5); border: 1px solid rgba(255, 255, 255, .1); color: var(--text);  /* glass, like the chat header */
   -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
   transition: transform .15s var(--ease), background .15s;
 }
@@ -245,7 +245,7 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 .composer-wrap {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 5;
   padding: 18px calc(var(--sar) + 14px) calc(var(--sab) + 10px) calc(var(--sal) + 14px);
-  background: linear-gradient(rgba(20, 20, 20, 0), rgba(20, 20, 20, .9) 40%, var(--bg));
+  background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, .9) 40%, var(--bg));
 }
 .composer {
   display: flex; align-items: flex-end; gap: 8px; padding: 8px; border-radius: var(--r-xl); border: 1px solid var(--fill-2);
@@ -297,7 +297,7 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 .chip { flex: none; padding: 9px 16px; border-radius: var(--r-pill); background: var(--fill); font-size: var(--fs-callout); white-space: nowrap; }
 .chip[aria-selected="true"] { background: #fff; color: #111; }
 .sheet-body { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 4px calc(var(--sar) + 16px) calc(var(--sab) + 100px) calc(var(--sal) + 16px); }
-.sheet-foot { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px calc(var(--sar) + 20px) calc(var(--sab) + 12px) calc(var(--sal) + 20px); background: linear-gradient(rgba(20, 20, 20, 0), var(--bg) 45%); }
+.sheet-foot { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px calc(var(--sar) + 20px) calc(var(--sab) + 12px) calc(var(--sal) + 20px); background: linear-gradient(rgba(0, 0, 0, 0), var(--bg) 45%); }
 .sec { font-size: var(--fs-lg); font-weight: 500; margin: 20px 2px 8px; display: flex; align-items: center; gap: 4px; }
 .sec svg { width: 18px; height: 18px; color: #aaa; }
 .app-row { display: flex; align-items: center; gap: 14px; padding: 12px 0; }
@@ -309,7 +309,7 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 
 .settings-body .group { background: var(--sunk); border-radius: var(--r-l); padding: 2px 16px; }
 /* Settings tabs: a segmented control under the header */
-.seg { display: flex; gap: 2px; margin: 4px calc(var(--sar) + 16px) 6px calc(var(--sal) + 16px); padding: 3px; border-radius: var(--r-m); background: #222; flex: none; }
+.seg { display: flex; gap: 2px; margin: 4px calc(var(--sar) + 16px) 6px calc(var(--sal) + 16px); padding: 3px; border-radius: var(--r-m); background: var(--card); flex: none; }
 .seg button { flex: 1 1 0; min-width: 0; padding: 8px 4px; border-radius: var(--r-s); font-size: var(--fs-sm); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .seg button[aria-selected="true"] { background: var(--fill-2); color: #fff; font-weight: 500; }
 .tab-panel > .sec:first-child { margin-top: 12px; }
@@ -497,7 +497,7 @@ html, body { position: fixed; inset: 0; width: 100%; }
 /* keyboard up (html.kb, set by app.js): the message box sits right on top of iOS's own keyboard bar (the
    arrows-and-check capsule), with the same small gap iOS leaves between that bar and the keys, and takes on that
    bar's look, so the two read as one stack attached to the keyboard */
-html.kb .composer-wrap { padding-top: 14px; padding-bottom: 8px; background: linear-gradient(rgba(20, 20, 20, 0), var(--bg) 45%); }
+html.kb .composer-wrap { padding-top: 14px; padding-bottom: 8px; background: linear-gradient(rgba(0, 0, 0, 0), var(--bg) 45%); }
 html.kb .home-bottom { padding-bottom: 8px; }
 html.kb .composer, html.kb .search-pill {
   background: rgba(30, 30, 32, .94); border-color: rgba(255, 255, 255, .16);
@@ -583,7 +583,7 @@ html.kb #home .banner { display: none; }
 .fx-send svg { width: 18px; height: 18px; }
 /* photos in bubbles, and full screen */
 .msg.photo { padding: 3px; background: none; overflow: hidden; }
-.msg.photo img { display: block; max-width: min(240px, 62vw); max-height: 320px; border-radius: var(--r-l); background: #222; }
+.msg.photo img { display: block; max-width: min(240px, 62vw); max-height: 320px; border-radius: var(--r-l); background: var(--card); }
 .msg.photo.broken img { min-width: 120px; min-height: 90px; }
 .msg.photo-gone { opacity: .5; }
 .viewer { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .94); display: grid; place-items: center; }
@@ -732,3 +732,18 @@ html.p3 { --im-blue: color(display-p3 0.0392 0.5176 1); }
 .msg.dots-in > * { animation: dotsText .4s ease both; }
 @keyframes dotsText { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .msg.dots-in > * { animation: none; } }
+/* the dropdown under a message: what it brought (events, weather, emails, links) and its sources, folded */
+.tray { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 6px 0 2px; max-width: 88%; }
+.tray-sum { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 34px; padding: 6px 12px 6px 14px; border: 0; border-radius: 999px;
+  background: #1c1c1e; color: var(--text-2); font: inherit; font-size: var(--fs-sm); }
+.tray-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tray-chev { width: 14px; height: 14px; flex: none; transform: rotate(90deg); transition: transform .2s var(--ease); opacity: .7; }
+.tray.open .tray-chev { transform: rotate(-90deg); }
+.tray-list { width: min(100vw - 48px, 340px); background: #1c1c1e; border-radius: 18px; overflow: hidden; display: flex; flex-direction: column; }
+.tray-list > .tray-row { margin: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; max-width: none !important; width: 100%; }
+.tray-list > .tray-row + .tray-row { border-top: 1px solid rgba(255, 255, 255, .07); }
+.tray-src { display: grid; grid-template-columns: 22px 1fr; column-gap: 10px; padding: 9px 14px; color: inherit; text-decoration: none; }
+.tray-n { grid-row: span 2; align-self: center; width: 22px; height: 22px; border-radius: 50%; background: var(--fill-2); display: grid; place-items: center; font-size: var(--fs-2xs); color: var(--text-2); }
+.tray-st { font-size: var(--fs-sm); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tray-site { font-size: var(--fs-xs); color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .tray-chev { transition: none; } }

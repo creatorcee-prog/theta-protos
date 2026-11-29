@@ -35,6 +35,10 @@
   }
   function dot(g, x, y, r, rot) {
     if (window.ThetaOrb && ThetaOrb.dotPath) ThetaOrb.dotPath(g, x, y, r, rot || 0); else { g.beginPath(); g.arc(x, y, r, 0, TAU); }
+    if (window.ThetaOrb && ThetaOrb.shape === "node") {  // Nodes: a point of light with a glow in the next color along
+      g.shadowColor = typeof g.fillStyle === "string" && /hsla?\(/.test(g.fillStyle) ? g.fillStyle.replace(/hsla?\(\s*([\d.]+)/, (m, h) => m.replace(h, String(+h + 60))) : g.fillStyle;
+      g.shadowBlur = Math.max(4, r * 5); g.fill(); g.shadowBlur = 0; return;
+    }
     g.fill();
   }
   // ---- a small globe: a Fibonacci sphere of dots, depth sorted, breathing with the clock (from the design's orb())

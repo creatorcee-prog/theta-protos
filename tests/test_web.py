@@ -39,7 +39,7 @@ class WebApp(unittest.TestCase):
         m = json.loads(read("manifest.webmanifest"))
         self.assertEqual(m["display"], "standalone")
         self.assertEqual(m["name"], "Theta")
-        self.assertEqual(m["background_color"].lower(), "#141414")
+        self.assertEqual(m["background_color"].lower(), "#000000")  # black, like the chat
         sizes = {i["sizes"] for i in m["icons"]}
         self.assertTrue({"192x192", "512x512"} <= sizes)
         for icon in m["icons"]:  # served from /static/ by server/app.py

@@ -10,7 +10,7 @@
   const css = document.createElement("style");
   css.textContent = `
 .chp-row { display: flex; gap: 8px; overflow-x: auto; margin: -12px -14px 6px; padding: 12px 14px 4px; scrollbar-width: none;
-  -webkit-overflow-scrolling: touch; background: linear-gradient(rgba(20, 20, 20, .6), var(--bg) 45%); }
+  -webkit-overflow-scrolling: touch; background: linear-gradient(rgba(0, 0, 0, .6), var(--bg) 45%); }
 .chp-row::-webkit-scrollbar { display: none; }
 .chp-row[hidden] { display: none; }
 .chp-pill { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 8px 13px; border-radius: var(--r-pill); background: var(--raised);

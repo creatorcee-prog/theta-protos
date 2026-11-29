@@ -559,18 +559,24 @@
     if (tbs) { all[0].append(tbs); row.classList.add("has-tb"); }
     // cards sit right under the words that brought them, before the status, sources and token lines (a link Theta
     // shared showed up below all of those, apart from the message it belonged to)
+    // cards you act on (approvals, questions, checklists...) stay in full; the ones that only tell you something
+    // (events, weather, emails, links, places) and the sources fold into one dropdown, so they don't crowd the words
+    const infoCards = [];
     if (Array.isArray(meta.cards) && m.role === "assistant") {
       for (const c of meta.cards) {
         const fn = c && cardKinds[c.type];
         if (!fn) continue;
+        if (TRAY.has(c.type)) { infoCards.push(c); continue; }
         try { const node = fn(c, m); if (node) { node.classList.add("card"); row.append(node); } } catch (err) { console.error(err); }
       }
     }
+    const trayNode = m.role === "assistant" && !meta.ack && !meta.task ? tray(infoCards, Array.isArray(meta.sources) ? meta.sources : [], m) : null;
+    if (trayNode) row.append(trayNode);
     if (Array.isArray(meta.actions) && meta.actions.length && m.role === "assistant") row.append(actionChips(meta.actions, m));
     if (m.role === "assistant" && !meta.ack && !meta.task && !(meta.silent && !(meta.tools || []).length)) {  // a silent read shows nothing; a silent act shows what it did
       const after = afterText(meta, opts.measuredMs);
       if (after) row.append(activityLine(after, m, false));
-      const src = Array.isArray(meta.sources) && meta.sources.length ? sourcesRow(meta.sources) : null;
+      const src = !trayNode && Array.isArray(meta.sources) && meta.sources.length ? sourcesRow(meta.sources) : null;
       if (src) row.append(src);
       if (meta.note) row.append(el("div", "note", String(meta.note)));
       const hasUse = meta.usage && typeof meta.usage === "object" && (meta.usage.in || meta.usage.out);
@@ -594,6 +600,50 @@
     b.append(el("span", "al-txt", text));
     b.setAttribute("aria-label", (live ? "Theta is " : "What Theta did: ") + text);
     return b;
+  }
+  // ---- the dropdown under a message: "3 events · 70° clear · 4 sources ⌄", opening to one compact row each
+  const TRAY = new Set(["event", "weather", "email", "link", "place", "stock", "quote"]);
+  const compactKinds = {};  // one-line renderers (cards.js): Theta.compact(type, fn)
+  function tray(cards, sources, m) {
+    const uniq = [], seen = new Set();
+    sources.forEach((s, i) => { const c = s && citeParts(`[${i + 1}]`, sources); if (c && !seen.has(c[0].url)) { seen.add(c[0].url); uniq.push(c[0]); } });
+    if (!cards.length && !uniq.length) return null;
+    const n = t => cards.filter(c => c.type === t).length, plural = (k, w, ws) => k === 1 ? `1 ${w}` : `${k} ${ws}`;
+    const parts = [];
+    const ev = cards.filter(c => c.type === "event");
+    if (ev.length === 1) parts.push(ev[0].title); else if (ev.length) parts.push(plural(ev.length, "event", "events"));
+    const wx = cards.find(c => c.type === "weather"); if (wx) parts.push(`${Math.round(Number(wx.temp) || 0)}° ${wx.condition || ""}`.trim());
+    if (n("email")) parts.push(plural(n("email"), "email", "emails"));
+    const links = cards.filter(c => c.type === "link");
+    if (links.length === 1 && !parts.length) parts.push(links[0].title || links[0].site || "1 link"); else if (links.length) parts.push(plural(links.length, "link", "links"));
+    if (n("place")) parts.push(plural(n("place"), "place", "places"));
+    for (const t of ["stock", "quote"]) if (n(t)) parts.push(plural(n(t), t, t + "s"));
+    if (uniq.length) parts.push(plural(uniq.length, "source", "sources"));
+    const box = el("div", "tray"), sum = el("button", "tray-sum"), list = el("div", "tray-list");
+    sum.type = "button"; sum.setAttribute("aria-expanded", "false");
+    const chev = svg("i-chev"); chev.classList.add("tray-chev");
+    sum.append(el("span", "tray-txt", parts.join(" · ")), chev);
+    list.hidden = true;
+    let built = false;
+    const build = () => {
+      for (const c of cards) {
+        const fn = compactKinds[c.type] || cardKinds[c.type];
+        try { const node = fn && fn(c, m); if (node) { node.classList.add("tray-row"); list.append(node); } } catch (err) { console.error(err); }
+      }
+      for (const s of uniq) {
+        const a = el("a", "tray-row tray-src"); a.href = s.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+        a.append(el("span", "tray-n", String(s.n)), el("span", "tray-st", s.title || s.label), el("span", "tray-site", s.label));
+        list.append(a);
+      }
+      built = true;
+    };
+    sum.addEventListener("click", () => {
+      if (!built) build();
+      list.hidden = !list.hidden; sum.setAttribute("aria-expanded", String(!list.hidden)); box.classList.toggle("open", !list.hidden);
+      if (!list.hidden) requestAnimationFrame(() => list.scrollIntoView({block: "nearest", behavior: REDUCE.matches ? "auto" : "smooth"}));
+    });
+    box.append(sum, list);
+    return box;
   }
   const decorators = []; // features add things to a message (images, call transcripts): Theta.decorate(fn)
   const cardKinds = {};  // meta.cards [{type, ...}] -> Theta.card(type, fn(card, message) -> element)
@@ -1781,7 +1831,8 @@
   }
   for (const id of ["set-quiet-from", "set-quiet-to"]) for (let h = 0; h < 24; h++) {
     const o = el("option", null, new Date(2000, 0, 1, h).toLocaleTimeString([], {hour: "numeric"})); o.value = h; $(id).append(o); }
-  for (const s of ThetaOrb.shapes) { const o = el("option", null, s[0].toUpperCase() + s.slice(1) + "s"); o.value = s; $("set-dot").append(o); }
+  const DOT_NAMES = {node: "Nodes", binary: "Binary", circuit: "Circuitry"};
+  for (const s of ThetaOrb.shapes) { const o = el("option", null, DOT_NAMES[s] || s[0].toUpperCase() + s.slice(1) + "s"); o.value = s; $("set-dot").append(o); }
   let setOrb = null;
   function syncSettingsUi() {
     const st = S.settings || {};
@@ -2048,6 +2099,8 @@
     decorate(fn) { decorators.push(fn); },
     // a renderer for one kind of card in meta.cards (weather, link, event, connect...): fn(card, msg) -> element
     card(type, fn) { cardKinds[type] = fn; },
+    // a one-line version of a card kind, for the dropdown under a message: fn(card, msg) -> element
+    compact(type, fn) { compactKinds[type] = fn; },
     // listen to the reply stream while Theta answers: fn(data, {text}) for "tool", "activity", "delta", "done"...
     on(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
     // tell features about something that isn't a stream event ("settings-page" when a Settings page opens)

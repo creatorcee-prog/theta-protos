@@ -85,6 +85,13 @@
 /* link and file: a compact row under the message (they were full-width previews) */
 .card:has(> .cards-mini), .card.cards-mini { width: auto; max-width: min(100%, 280px); border-radius: var(--r-m); background: var(--fill); }
 .cards-mini { flex-direction: row; align-items: center; gap: 10px; padding: 7px 12px 7px 7px; }
+.cards-crow { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; padding: 9px 14px; }
+.cards-date-s { width: 34px; min-width: 34px; height: 36px; border-radius: 8px; font-size: .7rem; }
+.cards-date-s i { font-size: .5rem; padding: 1px 0; } .cards-date-s b { font-size: .95rem; }
+.cards-cwx { width: 34px; display: grid; place-items: center; } .cards-cwx svg { width: 26px; height: 26px; }
+.cards-av-s { width: 34px; height: 34px; font-size: .9rem; }
+.cards-cadd { flex: none; border: 0; border-radius: 999px; padding: 6px 12px; background: var(--im-blue, #0a84ff); color: #fff; font: inherit; font-size: var(--fs-sm); font-weight: 600; }
+.cards-cadd:disabled { background: var(--fill-2); color: var(--text-2); }
 .cards-lthumb { width: 34px; height: 34px; flex: none; border-radius: var(--r-s); background: var(--fill-2); color: var(--text-2); display: grid; place-items: center;
   font-size: var(--fs-sm); font-weight: 700; overflow: hidden; position: relative; }
 .cards-lthumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -661,6 +668,45 @@
   };
 
   for (const [type, fn] of Object.entries(R)) T.card(type, fn);
+
+  // ---------------------------------------------------------------- one-line versions, for the dropdown under a
+  // message (app.js tray): an event, the weather or an email as a single row, like a link
+  const C = {};
+  const row = (lead, title, sub, extra, onTap) => {
+    const r = el(onTap ? "button" : "div", "cards-in cards-mini cards-crow"); if (onTap) { r.type = "button"; r.addEventListener("click", onTap); }
+    const t = el("div", "cards-grow"); t.append(el("div", "cards-ltitle", title)); if (sub) t.append(el("div", "cards-lsite", sub));
+    r.append(lead, t); if (extra) r.append(extra); return r;
+  };
+  C.event = (c, m) => {
+    const w = when(c), tile = el("div", "cards-date cards-date-s"); tile.append(el("i", null, w.month), el("b", null, w.day));
+    let add = null;
+    if (c.add) {  // only events that aren't on a calendar yet
+      const key = "cards:added:" + (m && m.id) + ":" + c.title + c.start;
+      add = el("button", "cards-cadd", T.store(key) ? "Added" : "Add"); add.type = "button"; add.disabled = !!T.store(key);
+      add.addEventListener("click", async e => {
+        e.stopPropagation(); if (add.disabled) return;
+        if (T.state.demo) { demoNote(); add.textContent = "Added"; add.disabled = true; return; }
+        add.disabled = true;
+        try { await T.post("/api/calendar/events", c.add); T.store(key, "1"); add.textContent = "Added"; T.toast("Added to your calendar."); }
+        catch (err) { add.disabled = false; T.toast("Couldn't add it: " + (err.message || err)); }
+      });
+    }
+    return row(tile, c.title, [w.text, c.location].filter(Boolean).join(" · "), add, c.url ? () => window.open(c.url, "_blank", "noopener") : null);
+  };
+  C.weather = c => {
+    const kind = wkind(c.condition), lead = el("div", "cards-cwx"); lead.append(wicon(kind));
+    const hl = [c.hi != null ? "H " + Math.round(c.hi) + "°" : "", c.lo != null ? "L " + Math.round(c.lo) + "°" : ""].filter(Boolean).join(" · ");
+    return row(lead, `${Math.round(num(c.temp, 0))}° ${c.condition || ""}`.trim(), [c.place, hl].filter(Boolean).join(" · "));
+  };
+  C.email = c => {
+    const who = (c.from || c.to || "?").replace(/<.*?>/, "").replace(/"/g, "").trim() || "?";
+    const av = el("div", "cards-av cards-av-s", who.slice(0, 1).toUpperCase());
+    av.style.background = `linear-gradient(140deg, hsl(${hue(who)} 70% 52%), hsl(${hue(who) + 30} 65% 42%))`;
+    const desc = `the email from ${who} about "${c.subject}"`;
+    return row(av, c.subject || "(no subject)", who + (c.date ? " · " + c.date : ""), null,
+      () => (c.url ? window.open(c.url, "_blank", "noopener") : sendText(`Open ${desc}${c.id ? " (id " + c.id + ")" : ""} and show me all of it.`, "Open the email")));
+  };
+  if (T.compact) for (const [type, fn] of Object.entries(C)) T.compact(type, fn);
 
   // ---------------------------------------------------------------- demo: one reply per card type
   // Adds messages to the demo backend's list (ThetaDemo.add when demo.js offers it; otherwise its own ids) and

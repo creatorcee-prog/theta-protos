@@ -196,10 +196,13 @@ async function waitUp(url) {
     const cites = await page.evaluate(() => {
       const it = [...document.querySelectorAll("#thread .item")].pop(), a = [...it.querySelectorAll(".msg a.cite")];
       return {inline: a.map(x => x.textContent), ok: a.every(x => x.href.startsWith("https://") && x.target === "_blank" && /noopener/.test(x.rel)),
-        row: [...it.querySelectorAll(".srcs a.cite")].map(x => x.textContent), raw: /\[\d\]/.test(it.querySelector(".msg").textContent)};
+        tray: (it.querySelector(".tray-sum") || {}).textContent || "", raw: /\[\d\]/.test(it.querySelector(".msg").textContent)};
     });
     check(cites.inline.join(",") === "weather.gov,cotrip.org,reuters.com" && cites.ok && !cites.raw, "citations render as https pills by the claim: " + cites.inline.join(", "));
-    check(cites.row.length === 3, "a Sources row under the reply");
+    // the sources fold into the dropdown under the reply (with any events, weather, links), and open to one row each
+    check(/3 sources/.test(cites.tray), "the sources are in the dropdown under the reply: " + cites.tray);
+    await page.evaluate(() => [...document.querySelectorAll("#thread .item")].pop().querySelector(".tray-sum").click());
+    check(await page.evaluate(() => [...document.querySelectorAll("#thread .item")].pop().querySelectorAll(".tray-list .tray-src").length) === 3, "and open to a row per source");
     await shot("09-source-pills");
     barNow = await openBarOn(() => { const m = [...document.querySelectorAll("#thread .msg.a[data-id]")].pop(); m.scrollIntoView({block: "center"}); return m; });
     check(!!barNow && barNow.labels.some(l => /^Sources/.test(l)), "the bar offers Sources when there are some");
@@ -323,7 +326,7 @@ async function waitUp(url) {
     { // Theta's look: live globes to swipe through for color, style, dots and opening (not menus of names)
       await page.waitForSelector("#tab-general .lk-row .lk-tile canvas", {timeout: 4000}).catch(() => {});
       const n = await page.$$eval("#tab-general .lk-row", rs => rs.map(r => r.querySelectorAll(".lk-tile canvas").length));
-      check(n.join(",") === "6,11,7,2", "look: color, style (11, with the glass ones), dots and opening each show live previews: " + n.join(","));
+      check(n.join(",") === "6,11,10,2", "look: color, style (11, with the glass ones), dots (10, with Nodes, Binary and Circuitry) and opening each show live previews: " + n.join(","));
       { // a glass style (Generation 8) draws light in its preview tile
         const lit = await page.evaluate(() => { const cv = [...document.querySelectorAll("#tab-general .lk-row")][1].querySelectorAll("canvas")[6];
           const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let s = 0; for (let i = 3; i < d.length; i += 4) s += d[i]; return s / (d.length / 4); });

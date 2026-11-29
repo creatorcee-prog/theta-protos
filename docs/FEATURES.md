@@ -438,3 +438,12 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   when shared (og:image), looked up in the background; every Home picture goes through GET /api/img (public https
   only, cached on disk). Found, Top story and the new "From your apps" cards show them; connected apps put tiles on
   Home (now playing with album art, tasks today, lights on, reviews waiting, this week's miles).
+- The dropdown under a message (`tray()` in web/app.js, one-line renderers in cards.js via Theta.compact): cards that
+  only tell you something (events, weather, emails, links, places, stocks, quotes) and the sources fold into one row
+  ("3 events · 70° clear · 4 sources ⌄") that opens to a compact line each; cards you act on stay in full. An event
+  that's already on a calendar has no Add button (server/cards.py drops `add` when it names its calendar).
+- The default look is the chat's: black background, Apple's dark grays for cards and fills, glass round buttons.
+  Home's "Today" strip sits under the greeting; with events today the calendar is a card, not a globe button.
+- Dot styles Nodes (points of light in the glass globes' pink-to-blue, with a glow), Binary (0s and 1s) and
+  Circuitry (pads and traces), in web/orb.js and the dots engine; Settings > General > Theta's look.
+- Theta can send a voice note on its own (voice_note is always offered; persona.STYLE says when it beats text).
