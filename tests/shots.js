@@ -326,17 +326,30 @@ async function waitUp(url) {
     { // Theta's look: live globes to swipe through for color, style, dots and opening (not menus of names)
       await page.waitForSelector("#tab-general .lk-row .lk-tile canvas", {timeout: 4000}).catch(() => {});
       const n = await page.$$eval("#tab-general .lk-row", rs => rs.map(r => r.querySelectorAll(".lk-tile canvas").length));
-      check(n.join(",") === "6,11,10,2", "look: color, style (11, with the glass ones), dots (10, with Nodes, Binary and Circuitry) and opening each show live previews: " + n.join(","));
+      check(n.join(",") === "6,6,5,11,3", "look: color, style in two rows (Default 6, Marble 5), dots (11, with Nodes, Motes, Binary and Circuitry) and opening (3, with Sweep) each show live previews: " + n.join(","));
+      check(await page.$$eval("#tab-general .lk-fam", e => e.map(x => x.textContent).join(",")) === "Default,Marble", "the styles are grouped as Default and Marble");
       { // a glass style (Generation 8) draws light in its preview tile
-        const lit = await page.evaluate(() => { const cv = [...document.querySelectorAll("#tab-general .lk-row")][1].querySelectorAll("canvas")[6];
+        const lit = await page.evaluate(() => { const cv = [...document.querySelectorAll("#tab-general .lk-row")][2].querySelectorAll("canvas")[0];
           const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let s = 0; for (let i = 3; i < d.length; i += 4) s += d[i]; return s / (d.length / 4); });
         check(lit > 8, "the Ribbons preview draws light (mean alpha " + Math.round(lit) + ")");
       }
-      await page.click("#tab-general .lk-row:nth-of-type(2) .lk-tile:nth-child(3)");
+      await page.click("#tab-general .lk-groups .lk-row >> nth=0 >> .lk-tile >> nth=2");
       check(await page.evaluate(() => ThetaOrb.style === "lumen" && localStorage.getItem("theta:style") === "lumen"), "tapping a style applies it");
       await page.evaluate(() => document.querySelector("#tab-general .lk-row").scrollIntoView({block: "start"})); await sleep(700);
       await shot("09k-look");
-      await page.click("#tab-general .lk-row:nth-of-type(2) .lk-tile:nth-child(1)");
+      await page.click("#tab-general .lk-groups .lk-row >> nth=0 >> .lk-tile >> nth=0");
+      { // Sweep: light sweeps across the whole canvas first, then the globe takes over and the opening ends
+        const r = await page.evaluate(() => new Promise(res => {
+          const cv = document.createElement("canvas"); cv.style.cssText = "position:fixed;left:0;top:0;width:300px;height:300px"; document.body.append(cv);
+          const o = ThetaOrb.mount(cv, {dots: 200, style: "ribbons"}); let done = false;
+          o.opening("sweep", () => { done = true; }, 1.5);
+          setTimeout(() => { const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let s = 0, edge = 0;
+            for (let i = 3; i < d.length; i += 4) { s += d[i]; const px = (i - 3) / 4, x = px % cv.width; if (x < cv.width * 0.15) edge += d[i]; }
+            setTimeout(() => { res({lit: s / (d.length / 4), edge, done}); cv.remove(); }, 2600);
+          }, 500);
+        }));
+        check(r.lit > 4 && r.edge > 0 && r.done, "Sweep: light reaches the edges of the screen, then the globe takes over and it ends: " + JSON.stringify(r));
+      }
     }
     check((await page.textContent("#set-loc-note")).includes("10 km"), "location note says rounded to about 10 km");
     check(await page.isChecked("#set-usage"), "Show token use is on by default");

@@ -457,6 +457,12 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   Home's "Today" strip sits under the greeting; with events today the calendar is a card, not a globe button.
 - Dot styles Nodes (points of light in the glass globes' pink-to-blue, with a glow), Binary (0s and 1s) and
   Circuitry (pads and traces), in web/orb.js and the dots engine; Settings > General > Theta's look.
+- Motes: soft specks in the same Siri-like light (a pale core in a wide glow).
+- Globe styles come in two families, each its own row of previews: Default (Urchin, Precision, Lumen, Flow, Signal,
+  Rings) and Marble (Ribbons, Horizon, Plasma, Liquid, Nebula: light in glass, web/orb8.js).
+- Opening "Sweep" (orb.js `_sweep`): a fly-through in the Siri-like light (rings of light and streaks rush past as
+  the camera banks, a band of light crosses the screen), everything gathers into one point and flashes, then a Marble
+  globe ignites from it (a Default globe fades in). Reduce Motion skips straight to the plain fade.
 - Theta can send a voice note on its own (voice_note is always offered; persona.STYLE says when it beats text).
 - Watches (`server/watches.py`, tools watch_add/list/stop, GET/DELETE /api/watches): news and topic watches read
   Google News' public RSS, price watches read the product page's own price (JSON-LD, product/og price meta). A check

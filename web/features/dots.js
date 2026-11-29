@@ -35,9 +35,9 @@
   }
   function dot(g, x, y, r, rot) {
     if (window.ThetaOrb && ThetaOrb.dotPath) ThetaOrb.dotPath(g, x, y, r, rot || 0); else { g.beginPath(); g.arc(x, y, r, 0, TAU); }
-    if (window.ThetaOrb && ThetaOrb.shape === "node") {  // Nodes: a point of light with a glow in the next color along
+    if (window.ThetaOrb && (ThetaOrb.shape === "node" || ThetaOrb.shape === "mote")) {  // Nodes: a point of light with a glow in the next color along
       g.shadowColor = typeof g.fillStyle === "string" && /hsla?\(/.test(g.fillStyle) ? g.fillStyle.replace(/hsla?\(\s*([\d.]+)/, (m, h) => m.replace(h, String(+h + 60))) : g.fillStyle;
-      g.shadowBlur = Math.max(4, r * 5); g.fill(); g.shadowBlur = 0; return;
+      g.shadowBlur = Math.max(4, r * (ThetaOrb.shape === "mote" ? 9 : 5)); g.fill(); g.shadowBlur = 0; return;
     }
     g.fill();
   }

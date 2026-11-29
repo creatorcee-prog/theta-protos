@@ -1847,7 +1847,7 @@
   }
   for (const id of ["set-quiet-from", "set-quiet-to"]) for (let h = 0; h < 24; h++) {
     const o = el("option", null, new Date(2000, 0, 1, h).toLocaleTimeString([], {hour: "numeric"})); o.value = h; $(id).append(o); }
-  const DOT_NAMES = {node: "Nodes", binary: "Binary", circuit: "Circuitry"};
+  const DOT_NAMES = {node: "Nodes", mote: "Motes", binary: "Binary", circuit: "Circuitry"};
   for (const s of ThetaOrb.shapes) { const o = el("option", null, DOT_NAMES[s] || s[0].toUpperCase() + s.slice(1) + "s"); o.value = s; $("set-dot").append(o); }
   let setOrb = null;
   function syncSettingsUi() {

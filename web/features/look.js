@@ -13,8 +13,8 @@
     style: [["Urchin", "urchin"], ["Precision", "precision"], ["Lumen", "lumen"], ["Flow", "flow"], ["Signal", "signal"], ["Rings", "rings"],
       ["Ribbons", "ribbons"], ["Horizon", "horizon"], ["Plasma", "plasma"], ["Liquid", "liquid"], ["Nebula", "nebula"]],  // the last five: light in glass (orb8.js)
     dot: [["Circles", "circle"], ["Stars", "star"], ["Diamonds", "diamond"], ["Hexagons", "hexagon"], ["Triangles", "triangle"], ["Squares", "square"], ["Pentagons", "pentagon"],
-      ["Nodes", "node"], ["Binary", "binary"], ["Circuitry", "circuit"]],
-    opening: [["Converge", "converge"], ["Signal", "signal"]],
+      ["Nodes", "node"], ["Motes", "mote"], ["Binary", "binary"], ["Circuitry", "circuit"]],
+    opening: [["Converge", "converge"], ["Signal", "signal"], ["Sweep", "sweep"]],
   };
   const css = document.createElement("style");
   css.textContent = `
@@ -29,6 +29,8 @@
 .lk-tile.on { border-color: var(--accent); color: var(--text); }
 .lk-tile canvas { width: 70px; height: 70px; display: block; }
 .lk-tile .lk-dot { width: 46px; height: 46px; border-radius: 50%; margin: 12px; }
+.lk-groups { display: grid; gap: 2px; }
+.lk-fam { display: block; color: var(--text-2, var(--muted)); font-size: var(--fs-s); margin: 4px 2px 4px; }
 .lk-sec { display: block; color: var(--muted); font-size: var(--fs-s); margin: 12px 2px 6px; text-transform: uppercase; letter-spacing: .03em; }
 `;
   document.head.append(css);
@@ -36,34 +38,49 @@
   const cur = () => ({accent: T.store("theta:accent") || "#4fd3ff", style: (window.ThetaOrb && ThetaOrb.style) || "urchin",
                       dot: (window.ThetaOrb && ThetaOrb.shape) || "circle", opening: T.store("theta:opening") || "converge"});
 
+  // the styles come in two families: Default (dots) and Marble (light in glass, web/orb8.js); each gets its own row
+  const GROUPS = {style: [["Default", ["urchin", "precision", "lumen", "flow", "signal", "rings"]], ["Marble", ["ribbons", "horizon", "plasma", "liquid", "nebula"]]]};
+  T.styleFamily = v => ((GROUPS.style.find(([, vs]) => vs.includes(v)) || ["Default"])[0]);
+
   // one live preview per option; the other three choices come from get() so every tile shows the whole look
   function lookRow(key, value, onPick, get) {
-    const row = el("div", "lk-row"); row.setAttribute("role", "radiogroup");
-    const tiles = [];
-    for (const [label, v] of OPTS[key] || []) {
-      const b = el("button", "lk-tile" + (v === value ? " on" : "")); b.type = "button";
-      b.setAttribute("role", "radio"); b.setAttribute("aria-checked", String(v === value)); b.setAttribute("aria-label", label);
-      const cv = el("canvas"); cv.setAttribute("aria-hidden", "true");
-      b.append(cv, el("span", null, label)); row.append(b);
-      let orb = null;
-      const opt = () => { const l = Object.assign({}, get ? get() : cur(), {[key]: v}); return {color: l.accent, style: l.style, shape: l.dot}; };
-      if (window.ThetaOrb) orb = ThetaOrb.mount(cv, Object.assign({dots: 160, scale: 1.3, glow: 0.9, maxDpr: 2}, opt()));
-      if (orb && key === "opening") {  // play the opening over and over while it's on screen
-        const play = () => { if (!cv.isConnected) { clearInterval(iv); return; } if (cv.getBoundingClientRect().width) orb.opening(v, null, 1.2); };
-        const iv = setInterval(play, 4200); setTimeout(play, 200);
-      }
-      b.addEventListener("click", () => {
-        tiles.forEach(t => { t.b.classList.toggle("on", t.b === b); t.b.setAttribute("aria-checked", String(t.b === b)); });
-        onPick(v);
-      });
-      tiles.push({b, orb, opt});
-    }
-    row.refresh = () => { for (const t of tiles) if (t.orb) { Object.assign(t.orb.opt, t.opt()); t.orb._lk = null; } };
-    const edges = () => { const max = row.scrollWidth - row.clientWidth;
+    const tiles = [], rows = [];
+    const edgesOf = row => () => { const max = row.scrollWidth - row.clientWidth;
       row.classList.toggle("more-l", row.scrollLeft > 2); row.classList.toggle("more-r", max > 2 && row.scrollLeft < max - 2); };
-    row.addEventListener("scroll", edges, {passive: true});
-    if (window.ResizeObserver) new ResizeObserver(edges).observe(row); else requestAnimationFrame(edges);
-    return row;
+    const newRow = () => {
+      const row = el("div", "lk-row"); row.setAttribute("role", "radiogroup"); rows.push(row);
+      const edges = edgesOf(row); row.addEventListener("scroll", edges, {passive: true});
+      if (window.ResizeObserver) new ResizeObserver(edges).observe(row); else requestAnimationFrame(edges);
+      return row;
+    };
+    const groups = GROUPS[key] ? GROUPS[key].map(([name, vs]) => [name, (OPTS[key] || []).filter(([, v]) => vs.includes(v))])
+      : [[null, OPTS[key] || []]];
+    const out = groups.length > 1 ? el("div", "lk-groups") : null;
+    for (const [name, opts] of groups) {
+      const row = newRow();
+      if (out) { out.append(el("span", "lk-fam", name), row); row.setAttribute("aria-label", name); }
+      for (const [label, v] of opts) {
+        const b = el("button", "lk-tile" + (v === value ? " on" : "")); b.type = "button";
+        b.setAttribute("role", "radio"); b.setAttribute("aria-checked", String(v === value)); b.setAttribute("aria-label", label);
+        const cv = el("canvas"); cv.setAttribute("aria-hidden", "true");
+        b.append(cv, el("span", null, label)); row.append(b);
+        let orb = null;
+        const opt = () => { const l = Object.assign({}, get ? get() : cur(), {[key]: v}); return {color: l.accent, style: l.style, shape: l.dot}; };
+        if (window.ThetaOrb) orb = ThetaOrb.mount(cv, Object.assign({dots: 160, scale: 1.3, glow: 0.9, maxDpr: 2}, opt()));
+        if (orb && key === "opening") {  // play the opening over and over while it's on screen
+          const play = () => { if (!cv.isConnected) { clearInterval(iv); return; } if (cv.getBoundingClientRect().width) orb.opening(v, null, 1.2); };
+          const iv = setInterval(play, 4200); setTimeout(play, 200);
+        }
+        b.addEventListener("click", () => {
+          tiles.forEach(t => { t.b.classList.toggle("on", t.b === b); t.b.setAttribute("aria-checked", String(t.b === b)); });
+          onPick(v);
+        });
+        tiles.push({b, orb, opt});
+      }
+    }
+    const top = out || rows[0];
+    top.refresh = () => { for (const t of tiles) if (t.orb) { Object.assign(t.orb.opt, t.opt()); t.orb._lk = null; } };
+    return top;
   }
   T.lookRow = lookRow;
   T.lookOptions = OPTS;

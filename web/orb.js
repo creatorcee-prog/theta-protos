@@ -32,9 +32,10 @@
   try { const c = localStorage.getItem("theta:accent"); if (c) Object.assign(LOOK, lookFor(c)); } catch (e) { /* no storage */ }
 
   // ---- dot shapes
+  const SWEEP_S = 2.15;  // the "sweep" opening's length before the globe takes over (seconds at speed 1)
   // node: points of light in the glass globes' colors (pink to blue, each with a glow); binary: a 0 or a 1;
-  // circuit: a solder pad with a short trace
-  const SHAPES = ["circle", "triangle", "square", "diamond", "pentagon", "hexagon", "star", "node", "binary", "circuit"];
+  // circuit: a solder pad with a short trace; mote: a soft speck of the same light, small and blurred, like dust in a beam
+  const SHAPES = ["circle", "triangle", "square", "diamond", "pentagon", "hexagon", "star", "node", "mote", "binary", "circuit"];
   const SIDES = {triangle: 3, square: 4, diamond: 4, pentagon: 5, hexagon: 6};
   let shape = store("theta:dot") || "circle";
   if (SHAPES.indexOf(shape) < 0) shape = "circle";
@@ -60,6 +61,7 @@
   // one dot added to the current path (many dots of one color are filled together: see draw)
   function addDot(g, x, y, r, rot, sh) {
     sh = sh || shape;
+    if (sh === "mote") { const m = Math.max(0.5, r * 0.6); g.moveTo(x + m, y); g.arc(x, y, m, 0, TAU); return; }
     if (sh === "circle" || sh === "node" || r < 0.9) { g.moveTo(x + r, y); g.arc(x, y, r, 0, TAU); return; }
     if (sh === "binary") {  // a one (a bar) or a zero (a ring: the inner circle runs the other way, so it's a hole)
       const one = Math.floor(Math.abs(rot || 0) * 97) % 2 === 1, h = r * 1.6, w = r * 0.55;
@@ -94,6 +96,14 @@
     g.fillStyle = col(nh, 100, Math.min(92, l + 14), Math.min(1, a * 1.25));
     g.shadowColor = col(nh + 55, 100, 62, Math.min(1, a * 1.8)); g.shadowBlur = 7 * (dpr || 1);
   }
+
+  // Motes: the same palette, but each speck is mostly glow: a pale core inside a wide soft halo
+  function moteLight(g, h, l, a, dpr) {
+    const t = ((h % 360) + 360) % 360 / 360, nh = 205 + 120 * (0.5 + 0.5 * Math.sin(t * TAU * 3 + 1.3));
+    g.fillStyle = col(nh, 70, Math.min(95, l + 26), Math.min(1, a * 0.9));
+    g.shadowColor = col(nh + 30, 100, 64, Math.min(1, a * 1.5)); g.shadowBlur = 14 * (dpr || 1);
+  }
+  const lightFor = sh => sh === "node" ? nodeLight : sh === "mote" ? moteLight : null;
 
   // colors in Display P3 where the screen has it (web/hdr.js): the same hues, more vivid
   const HDR = window.ThetaHDR || null;
@@ -147,6 +157,9 @@
     }
     // ---- openings
     opening(kind, done, speed) {
+      if (kind === "sweep" && !reduceQ.matches) {  // the cinematic: light sweeps past, gathers, flashes, then the globe
+        this.fade = 0; this.open = {kind: "sweep", t0: performance.now(), done, speed: speed > 0 ? speed : 1}; this._size(); kick(); return;
+      }
       kind = kind === "signal" ? "signal" : "converge";
       if (this._st().g8) {  // glass styles ignite (a fade with Reduce Motion)
         const ig = !reduceQ.matches;
@@ -232,9 +245,56 @@
       if (this.hdr) {
         const S = Math.min(this.W, this.H), R = this.opt.radiusPx ? this.opt.radiusPx * this.dpr : S * 0.24 * this.opt.scale;
         const op = this.open, ot = op ? (performance.now() - op.t0) / 1000 * (op.speed || 1) : 0;
-        const a = (op ? Math.min(1, Math.max(0, (ot - 0.4) / 1.2)) : 1) * (this.fade == null ? 1 : this.fade) * Math.min(1.2, this.opt.glow || 1);
+        const a = (op && op.kind === "sweep" ? 0 : op ? Math.min(1, Math.max(0, (ot - 0.4) / 1.2)) : 1) * (this.fade == null ? 1 : this.fade) * Math.min(1.2, this.opt.glow || 1);
         this.hdr.draw({cx: this.W / 2, cy: this.H / 2, R, hue: this._L().hue, level: Math.min(1, this.level + this.burst * 0.5 + this.sw.speaking * 0.2), a});
       }
+    }
+    // the opening "sweep", in the glass globes' light (pink, violet, blue, cyan), like a console's boot film: the camera
+    // flies forward through rings of light that sweep past on either side, a band of light crosses the screen, the
+    // rings wheel inward and gather into one point, it flashes, and the globe takes over (draw: ignite or fade).
+    _sweep(g, ot) {
+      const W = this.W, H = this.H, cx = W / 2, cy = H / 2, S = Math.min(W, H), D = Math.hypot(W, H), dpr = this.dpr || 1;
+      const HUES = [330, 285, 222, 195], gather = Math.max(0, Math.min(1, (ot - 1.35) / 0.75)), ge = gather * gather * (3 - 2 * gather);
+      g.save();
+      const fog = g.createRadialGradient(cx, cy, 0, cx, cy, D * 0.6);  // a faint colored haze that brightens as the light gathers
+      fog.addColorStop(0, col(285, 80, 30, 0.18 + 0.35 * ge)); fog.addColorStop(1, col(222, 80, 10, 0));
+      g.fillStyle = fog; g.fillRect(0, 0, W, H);
+      g.globalCompositeOperation = "lighter"; g.lineCap = "round";
+      const roll = 0.35 + 0.22 * ot;  // the camera banks slowly as it flies
+      for (let i = 0; i < 90; i++) {  // streaks of light rushing past (they thin out as everything gathers)
+        const ang = i * 2.39996 + roll, z0 = 0.12 + (((i * 0.071 + 3 - ot * 1.9) % 3) + 3) % 3, z1 = z0 + 0.22, k = (1 - ge) * Math.min(1, (z0 - 0.12) / 0.3) * Math.min(1, (3 - z0) / 1);
+        if (k <= 0.02) continue;
+        const rr = S * (0.18 + (i % 7) * 0.05), c = Math.cos(ang), s2 = Math.sin(ang);
+        g.strokeStyle = col(HUES[i % 4], 100, 72, 0.55 * k); g.lineWidth = Math.max(dpr * 0.7, S * 0.004 / z0);
+        g.beginPath(); g.moveTo(cx + c * rr / z1, cy + s2 * rr / z1 * 0.8); g.lineTo(cx + c * rr / z0, cy + s2 * rr / z0 * 0.8); g.stroke();
+      }
+      for (let i = 0; i < 16; i++) {
+        const z = 0.15 + ((i * 0.31 + 4.2 - ot * 2.2) % 5 + 5) % 5;  // depth: the rings come at the camera and pass it
+        const r = S * 0.5 / z * (1 - 0.94 * ge), a = Math.min(1, (z - 0.15) / 0.3) * Math.min(1, (5 - z) / 1.5) * (0.6 + 0.4 * ge);
+        if (a <= 0.01 || r < 0.5) continue;
+        const hue = HUES[i % 4], spin = i * 0.9 + ot * (0.7 + 2.6 * ge) * (i % 2 ? -1 : 1), span = 1.4 + (i % 3) * 0.7;
+        g.save(); g.translate(cx, cy); g.rotate(roll + 0.25 * Math.sin(i)); g.scale(1, 0.45 + 0.4 * ge);
+        g.lineWidth = Math.max(dpr, S * 0.014 / z); g.shadowBlur = 16 * dpr; g.shadowColor = col(hue, 100, 60, a);
+        g.strokeStyle = col(hue, 100, 70, a); g.beginPath(); g.arc(0, 0, r, spin, spin + span); g.stroke();
+        g.lineWidth = Math.max(dpr * 0.6, S * 0.004 / z); g.shadowBlur = 0; g.strokeStyle = `rgba(255,255,255,${0.7 * a})`;
+        g.beginPath(); g.arc(0, 0, r, spin + span * 0.35, spin + span * 0.75); g.stroke();
+        g.restore();
+      }
+      const bq = (ot - 0.55) / 0.85;  // the band of light that sweeps across, corner to corner
+      if (bq > 0 && bq < 1) {
+        g.save(); g.translate(cx, cy); g.rotate(-0.5); const x = (bq * 2 - 1) * D * 0.7, w = S * 0.5, band = g.createLinearGradient(x - w, 0, x + w, 0);
+        band.addColorStop(0, "rgba(0,0,0,0)"); band.addColorStop(0.42, col(330, 100, 65, 0.16)); band.addColorStop(0.5, "rgba(255,255,255,.28)");
+        band.addColorStop(0.58, col(195, 100, 65, 0.16)); band.addColorStop(1, "rgba(0,0,0,0)");
+        g.fillStyle = band; g.fillRect(x - w, -D, 2 * w, 2 * D); g.restore();
+      }
+      if (ge > 0) {  // the point where it all gathers, and the flash
+        const pr = S * (0.02 + 0.1 * ge), cg = g.createRadialGradient(cx, cy, 0, cx, cy, pr * 3);
+        cg.addColorStop(0, `rgba(255,255,255,${0.9 * ge})`); cg.addColorStop(0.3, col(285, 100, 70, 0.6 * ge)); cg.addColorStop(1, col(222, 100, 60, 0));
+        g.fillStyle = cg; g.beginPath(); g.arc(cx, cy, pr * 3, 0, TAU); g.fill();
+      }
+      const fl = Math.max(0, 1 - Math.abs(ot - (SWEEP_S - 0.05)) / 0.16);
+      if (fl > 0) { const fg = g.createRadialGradient(cx, cy, 0, cx, cy, D * 0.55); fg.addColorStop(0, `rgba(255,255,255,${0.85 * fl})`); fg.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = fg; g.fillRect(0, 0, W, H); }
+      g.restore();
     }
     // the glass styles' opening, "ignite": a pinpoint of light sparks in the middle, the glass sphere blooms out of it
     // on a spring (a touch past full size, then back) while it unwinds a quarter turn and the light inside spins up and
@@ -275,10 +335,17 @@
       let op = this.open, ot = 0, out = 1, end = 0;
       if (op) {
         ot = (performance.now() - op.t0) / 1000 * (op.speed || 1);
-        end = op.kind === "signal" ? 2.9 : op.kind === "converge" ? 2.7 : op.kind === "ignite" ? 1.45 : 0.5;
+        end = op.kind === "sweep" ? 99 : op.kind === "signal" ? 2.9 : op.kind === "converge" ? 2.7 : op.kind === "ignite" ? 1.45 : 0.5;
         if (op.kind === "fade") this.fade = Math.min(1, ot / 0.5);
         out = Math.max(0, Math.min(1, (ot - end) / 0.4)); // how far the globe has taken over
         if (ot > end + 0.45) { const d = op.done; this.open = null; op = null; this.fade = 1; if (d) setTimeout(d, 0); }
+      }
+      if (op && op.kind === "sweep") {
+        if (ot < SWEEP_S) { this._sweep(g, ot); return; }
+        // the light has gathered into a point: the Marble (glass) globes ignite from it; a dot globe fades in from the flash
+        const d = op.done, sp = op.speed;
+        this.open = st.g8 && window.ThetaOrb8 ? {kind: "ignite", t0: performance.now(), done: d, speed: sp} : {kind: "fade", t0: performance.now(), done: d, speed: sp};
+        this.fade = st.g8 ? 1 : 0; this._sweep(g, SWEEP_S); return;
       }
       const fadeA = this.fade;
       if (st.g8 && window.ThetaOrb8 && op && op.kind === "ignite") { this._ignite(g, ot, t, lv, o.style && STYLES[o.style] ? o.style : style); return; }
@@ -357,7 +424,7 @@
           continue;
         } else g.fillStyle = col(hue, LOOK.sat, light, a);
         dotPath(g, px, py, Math.max(0.5, r), s * TAU, shp);
-        if (shp === "node") nodeLight(g, hue, light, a, this.dpr);
+        if (lightFor(shp)) lightFor(shp)(g, hue, light, a, this.dpr);
         g.fill();
       }
       if (batch) {
@@ -367,12 +434,12 @@
             const [h, l, a30] = key.split("|");
             g.fillStyle = col(+h, LOOK.sat, +l, a30 / 30); g.beginPath();
             for (let i = 0; i < list.length; i += 4) addDot(g, list[i], list[i + 1], list[i + 2], list[i + 3], shp);
-            if (shp === "node") nodeLight(g, +h, +l, a30 / 30, this.dpr);
+            if (lightFor(shp)) lightFor(shp)(g, +h, +l, a30 / 30, this.dpr);
             g.fill();
           }
         }
       }
-      g.shadowBlur = 0;  // a Nodes glow ends with the dots
+      g.shadowBlur = 0;  // a Nodes or Motes glow ends with the dots
       if (!coreDone) this._core(cx, cy, R, lv, coreK * fadeA);
       for (let i = this.rings.length - 1; i >= 0; i--) { // ack / done: a ring opens and fades
         const rg = this.rings[i], u = (t - rg.t0) / 0.9; if (u >= 1 || u < 0) { this.rings.splice(i, 1); continue; }

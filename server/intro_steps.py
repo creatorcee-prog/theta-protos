@@ -18,8 +18,8 @@ from . import db
 ACCENTS = [("Sky", "#4fd3ff"), ("Violet", "#a78bfa"), ("Mint", "#4ade80"), ("Amber", "#fbbf24"), ("Rose", "#fb7185"),
            ("White", "#f4f4f5")]
 DOTS = [("Circles", "circle"), ("Stars", "star"), ("Diamonds", "diamond"), ("Hexagons", "hexagon"), ("Triangles", "triangle"),
-        ("Squares", "square"), ("Pentagons", "pentagon"), ("Nodes", "node"), ("Binary", "binary"), ("Circuitry", "circuit")]
-OPENINGS = [("Converge", "converge"), ("Signal", "signal")]
+        ("Squares", "square"), ("Pentagons", "pentagon"), ("Nodes", "node"), ("Motes", "mote"), ("Binary", "binary"), ("Circuitry", "circuit")]
+OPENINGS = [("Converge", "converge"), ("Signal", "signal"), ("Sweep", "sweep")]
 STYLES = [("Urchin", "urchin"), ("Precision", "precision"), ("Lumen", "lumen"), ("Flow", "flow"), ("Signal", "signal"),
           ("Rings", "rings"), ("Ribbons", "ribbons"), ("Horizon", "horizon"), ("Plasma", "plasma"), ("Liquid", "liquid"),
           ("Nebula", "nebula")]  # theta-app's avatar styles (web/orb.js draws them)
