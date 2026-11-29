@@ -49,6 +49,9 @@
 .hf-row::-webkit-scrollbar { display: none; }
 .hf-tile { flex: 0 0 210px; text-align: left; background: #1b1b1d; border-radius: var(--r-l); overflow: hidden; color: var(--text); text-decoration: none;
   display: flex; flex-direction: column; position: relative; }
+.hx.has-img { position: relative; padding-right: 86px; min-height: 86px; }
+.hx .thumb { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); width: 62px; height: 62px; border-radius: 12px;
+  background: #26262a center/cover no-repeat; }
 .hf-tile .img { height: 112px; background: #26262a center/cover no-repeat; }
 .hf-tile .img.none { display: grid; place-items: center; color: var(--muted);
   background: radial-gradient(120% 90% at 30% 20%, color-mix(in srgb, var(--accent) 16%, #26262a), #1e1e21); }
@@ -135,8 +138,10 @@
     const a = el(it.url ? "a" : "div", "hf-tile");
     if (it.url) { a.href = it.url; a.target = "_blank"; a.rel = "noopener noreferrer"; }
     const img = el("div", "img" + (it.image ? "" : " none"));
-    if (it.image) img.style.backgroundImage = `url("${it.image.replace(/"/g, "%22")}")`; else img.append(icon(PATHS[kind] ? kind : "found"));
-    const tx = el("div", "tx"), sm = el("small", null, (it.source || host(it.url) || kind) + (kind && kind !== "news" ? " · " + kind : ""));
+    if (it.image) img.style.backgroundImage = `url("${it.image.replace(/"/g, "%22")}")`;
+    else if (kind === "app" && it.app && T.logo) img.append(T.logo({id: it.app, name: it.source || it.app}));  // the app's own mark
+    else img.append(icon(PATHS[kind] ? kind : "found"));
+    const tx = el("div", "tx"), sm = el("small", null, (it.source || host(it.url) || kind) + (kind && kind !== "news" && kind !== "app" ? " · " + kind : ""));
     if (it.match) sm.append(el("span", "tag", "· for you"));
     tx.append(sm, el("b", null, it.title)); if (it.price) tx.append(el("span", "price", it.price));
     a.append(img, tx);
@@ -145,6 +150,8 @@
   }
 
   // ---- one extra as a card (the same in every layout); null when it has nothing to show
+  // a card's picture (a story's, a deal's, the album playing), on the right
+  const thumb = (b, src) => { if (!src) return b; const i = el("i", "thumb"); i.style.backgroundImage = `url("${String(src).replace(/"/g, "%22")}")`; i.setAttribute("aria-hidden", "true"); b.classList.add("has-img"); b.append(i); return b; };
   function card(k, d, big) {
     const btn = (cls, on) => { const b = el("button", "hx" + (cls ? " " + cls : "")); b.type = "button"; if (on) b.addEventListener("click", on); return b; };
     const t = d.today || {events: [], reminders: []}, rec = d.recommended || {items: [], done: 0, total: 0};
@@ -190,11 +197,19 @@
     if (k === "found") {
       const f = (d.found || [])[0]; if (!f) return null;
       const b = btn("", () => act(f.url || "chat:")); b.append(el("small", null, "Found for you"), el("b", null, f.title));
-      if (f.price) { const p = el("span", null, f.price); p.style.color = "var(--accent)"; b.append(p); } return b;
+      if (f.price) { const p = el("span", null, f.price); p.style.color = "var(--accent)"; b.append(p); } return thumb(b, f.image);
+    }
+    if (k === "apps") {
+      const list = d.apps || []; if (!list.length) return null;
+      const a = list.find(x => x.image) || list[0];
+      const b = btn("", () => act(a.url || "settings:connections")); b.append(el("small", null, a.name || "Your apps"), el("b", null, a.title));
+      if (a.sub) b.append(el("span", null, a.sub));
+      if (big) for (const x of list.filter(x => x !== a).slice(0, 2)) b.append(el("span", null, `${x.name}: ${x.title}`));
+      return thumb(b, a.image);
     }
     if (k === "stories") {
       const n = (d.news || [])[0]; if (!n) return null;
-      const b = btn("", () => act(n.url)); b.append(el("small", null, "Top story" + (n.match ? " · for you" : "")), el("b", null, n.title), el("span", null, n.source || "")); return b;
+      const b = btn("", () => act(n.url)); b.append(el("small", null, "Top story" + (n.match ? " · for you" : "")), el("b", null, n.title), el("span", null, n.source || "")); return thumb(b, n.image);
     }
     if (k === "weather") {
       const w = d.weather; if (!w) return null;
@@ -238,6 +253,10 @@
       for (const f of d.found) r.append(tile(f, f.kind, async () => { if (!T.state.demo) { try { await T.http("/api/home?id=" + encodeURIComponent(f.id), {method: "DELETE"}); } catch (e) {} } render(); }));
       kids.push(r);
     } else kids.push(el("p", "hf-empty", "Try a chip like Best price or News digest, and Theta saves what it finds here."));
+    if ((d.apps || []).length) {
+      kids.push(sec("From your apps"));
+      const r = el("div", "hf-row"); for (const a of d.apps) r.append(tile({title: a.title, url: a.url, image: a.image, source: a.name, app: a.app}, "app")); kids.push(r);
+    }
     const on = (d.chips || []).filter(c => c.on).slice(0, 8);
     if (on.length) {
       kids.push(sec("Your chips"));
@@ -342,19 +361,25 @@
   }
   T.homeRender = render;
   function demoChips() { return [{name: "Morning brief", icon: "☀️", prompt: "Give me my morning brief.", on: true}, {name: "Best price", icon: "🏷️", prompt: "Find me the best price on ", on: true}]; }
+  // pictures for the demo's cards (made here, no network): a gradient and a mark
+  const pic = (a, b, mark) => "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="160" height="120" fill="url(#g)"/><text x="80" y="76" font-size="44" text-anchor="middle">${mark}</text></svg>`);
   function demo() {
     return {hello: "Good evening, Sam", date: new Date().toLocaleDateString(undefined, {weekday: "long", month: "long", day: "numeric"}),
       stack: [{kind: "approve", eyebrow: "Waiting for your OK", title: "1 thing ready to go", sub: "Book a showroom visit, Fri 1 PM", action: "chat:"},
         {kind: "calendar", eyebrow: "Up next", title: "Dentist", sub: "3:30 PM · 12 Main St", action: "chat:", tone: "warn"}],
-      found: [{id: "a", kind: "deal", title: "Arc floor lamp, lowest of 4 stores", price: "$89", source: "Lamp Shop"},
-        {id: "b", kind: "news", title: "Jazz win in overtime behind 41 from Markkanen", source: "ESPN"}],
-      news: [{title: "Storms expected across the Mountain West this weekend", source: "NPR", match: true}, {title: "Markets close higher on rate hopes", source: "BBC"}],
+      found: [{id: "a", kind: "deal", title: "Arc floor lamp, lowest of 4 stores", price: "$89", source: "Lamp Shop", image: pic("#f6d365", "#fda085", "💡")},
+        {id: "b", kind: "news", title: "Jazz win in overtime behind 41 from Markkanen", source: "ESPN", image: pic("#2c3e50", "#4ca1af", "🏀")}],
+      news: [{title: "Storms expected across the Mountain West this weekend", source: "NPR", match: true, image: pic("#3a6073", "#16222a", "🌨️")},
+        {title: "Markets close higher on rate hopes", source: "BBC", image: pic("#0f9b0f", "#000000", "📈")}],
+      apps: [{app: "spotify", name: "Spotify", title: "Pink + White", sub: "Frank Ocean", image: pic("#1db954", "#191414", "🎧")},
+        {app: "todoist", name: "Todoist", title: "3 tasks today", sub: "Call the landlord · Return the boots"},
+        {app: "homeassistant", name: "Home Assistant", title: "2 lights on", sub: "Kitchen, Porch"}],
       today: (() => { const at = h => { const x = new Date(); x.setHours(h, h % 1 * 60, 0, 0); return x.getTime() / 1000; };
         return {events: [{title: "Dentist", when: "3:30 PM", t: at(15.5)}, {title: "Call with Sam", when: "5:00 PM", t: at(17)}],
           reminders: [{text: "Trash goes out", when: "8:00 PM", t: at(20)}, {text: "Take vitamins", when: "9:00 AM", t: at(9)}]}; })(),
       weather: {temp: 34, condition: "light snow", hi: 38, lo: 21, unit: "F"},
       recommended: {items: [{key: "backups", title: "Turn on Drive backups", sub: "A copy every 3 hours", action: "settings:connections"}, {key: "push", title: "Let Theta text you", sub: "Reminders on your phone", action: "settings:notifications"}], done: 5, total: 7},
-      order: ["approvals", "calendar", "today", "weather", "found", "recommended", "stories", "vantage"],
+      order: ["approvals", "calendar", "today", "weather", "found", "apps", "recommended", "stories", "vantage"],
       why: "First: something is waiting for your OK; you have 2 events today; light snow today.", layout: {layout: "classic", size: "m", off: []}};
   }
   new MutationObserver(() => { if (!$("home").hidden) render(); }).observe($("home"), {attributes: true, attributeFilter: ["hidden"]});
@@ -365,7 +390,7 @@
   const pane = el("div"); pane.style.padding = "6px 14px 12px"; g.append(pane);
   const LAYS = [["classic", "Classic"], ["dock", "Dock"], ["bento", "Bento"], ["sheet", "Sheet"], ["satellites", "Satellites"], ["today", "Today line"]];
   const XS = [["calendar", "Calendar"], ["vantage", "Vantage"], ["recommended", "Recommended settings"], ["today", "Today & reminders"], ["approvals", "Approvals"],
-    ["chips", "Chips"], ["found", "Found for you"], ["stories", "Top stories"], ["weather", "Weather"]];
+    ["chips", "Chips"], ["found", "Found for you"], ["apps", "From your apps"], ["stories", "Top stories"], ["weather", "Weather"]];
   async function save(patch) {
     const cur = Object.assign({layout: "classic", size: "m", off: []}, local() || (last && last.layout) || {}, patch);
     try { T.store("theta:home", JSON.stringify(cur)); } catch (e) {}

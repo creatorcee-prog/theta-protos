@@ -247,12 +247,15 @@ async function waitUp(url) {
       secs: [...document.querySelectorAll("#connect-list .sec")].map(h => h.textContent),
       wide: document.documentElement.scrollWidth > innerWidth}));
     check(conn.logos >= 5, "apps show brand logos: " + conn.logos);
-    check(conn.soon.length > 0 && conn.soon.every(t => t === "Soon"), "apps not built yet say Soon");
-    check(conn.secs.includes("Coming soon"), "a Coming soon section: " + conn.secs.join(" | "));
+    // every app is built now (server/connectors.py): none says Soon, and an app's button opens its connect sheet
+    check(conn.soon.length === 0 && !conn.secs.includes("Coming soon"), "no app is left as Soon: " + conn.secs.join(" | "));
     check(!conn.wide, "no sideways scroll on the Connections tab");
-    await page.evaluate(() => document.querySelector("#connect-list .app-row.soon").scrollIntoView({block: "center"}));
-    await sleep(200);
-    await shot("08b-connections-soon");
+    await page.evaluate(() => { const r = [...document.querySelectorAll("#connect-list .app-row")].find(x => /Notion/.test(x.textContent)); r.scrollIntoView({block: "center"}); r.querySelector("button").click(); });
+    await page.waitForSelector("#appconn:not([hidden]) .ac-field input[type=password]", {timeout: 4000}).catch(() => {});
+    check(await page.evaluate(() => !!document.querySelector("#appconn:not([hidden]) .ac-field input[type=password]") && /Connect/.test(document.querySelector("#appconn .ac-go").textContent)),
+          "an app's button opens its sheet: how to make the key, a hidden field, Connect");
+    await shot("08b-connect-app");
+    await page.evaluate(() => window.Theta.close()); await sleep(300);
     await page.click("#settings-back");
     await page.waitForSelector("#tab-root:not([hidden])");
     check(await page.isHidden("#tab-connections") && await page.textContent("#settings-title") === "Settings", "back goes to the Settings list");

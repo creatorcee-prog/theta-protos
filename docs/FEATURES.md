@@ -422,3 +422,19 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
 - The dots with Reduce Motion (tests/shots.js): nothing flies or breathes, a receipt reads at once, and a dot canvas
   made while its page was hidden draws once it shows (each widget watches its size). On a P3 screen the dots'
   colors are Display P3.
+- Apps (`server/connectors.py` + `server/app_*.py`, `web/features/appconnect.js`; tests/test_connectors.py): every
+  app in the catalog is built; tapping one in Settings > Apps opens its sheet. Four ways in:
+  - a key the user makes (checked before it's saved, never sent back): GitHub, Vercel, Linear, Figma, Notion,
+    Todoist, Obsidian (a vault folder in Google Drive), Home Assistant (+ Philips Hue through it), Plex, Discord and
+    Telegram (bots), Reddit (just the subreddits), iCloud Calendar (CalDAV, an app-specific password);
+  - the user's sign-in (developer app once: <ID>_CLIENT_ID/_SECRET, redirect /api/apps/<id>/callback, which is public
+    and checks a one-time state; tokens refresh): Slack, Spotify, Strava, Fitbit, Zoom, Dropbox;
+  - the Google sign-in: Google Sheets and YouTube (new scopes; one reconnect), Maps on OpenStreetMap (no key);
+  - Theta's browser, for apps with no API for people: Uber, DoorDash, Instacart, Airbnb, Venmo, PayPal, Garmin,
+    Evernote, Netflix, WhatsApp (Web). Connected once the browser holds the site's cookies.
+  Sending (Slack, Discord, Telegram) and locks/garage/alarm (home_secure) wait for a tap (Settings > Security >
+  Approvals); Todoist done, lights and thermostat (home_control) and iCloud events offer Undo.
+- Pictures on Home (`server/ogimage.py`): stories, deals and finds without a picture get the one their page shows
+  when shared (og:image), looked up in the background; every Home picture goes through GET /api/img (public https
+  only, cached on disk). Found, Top story and the new "From your apps" cards show them; connected apps put tiles on
+  Home (now playing with album art, tasks today, lights on, reviews waiting, this week's miles).

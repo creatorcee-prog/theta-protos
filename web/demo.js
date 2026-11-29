@@ -54,12 +54,12 @@
     {id: "vantage", name: "Vantage", cat: "Theta", connected: true, what: "Events near you and in the world"},
     {id: "search", name: "Web search", cat: "Web", connected: true, what: "Live facts, news and prices, with sources"},
     {id: "phone", name: "Phone calls", cat: "Messaging", connected: false, what: "Theta calls you, and calls others for you with your OK"},
-    {id: "slack", name: "Slack", cat: "Messaging", connected: false, soon: true, what: "Read channels, catch you up and draft replies"},
-    {id: "notion", name: "Notion", cat: "Productivity", connected: false, soon: true, what: "Search, read and add to your pages"},
-    {id: "obsidian", name: "Obsidian", cat: "Productivity", connected: false, soon: true, what: "Read and add to your vault"},
-    {id: "homeassistant", name: "Home Assistant", cat: "Home", connected: false, soon: true, what: "Lights, locks and the thermostat"},
-    {id: "spotify", name: "Spotify", cat: "Media", connected: false, soon: true, what: "Play, queue and find music"},
-    {id: "github", name: "GitHub", cat: "Developer", connected: false, soon: true, what: "Issues, pull requests and builds"},
+    {id: "slack", name: "Slack", cat: "Messaging", connected: false, what: "Read channels, catch you up and draft replies", setup: "oauth", kind: "oauth"},
+    {id: "notion", name: "Notion", cat: "Productivity", connected: false, what: "Search, read and add to your pages", setup: "key", kind: "key"},
+    {id: "obsidian", name: "Obsidian", cat: "Productivity", connected: false, what: "Read and add to your vault", setup: "key", kind: "key"},
+    {id: "homeassistant", name: "Home Assistant", cat: "Home", connected: false, what: "Lights, locks and the thermostat", setup: "key", kind: "key"},
+    {id: "spotify", name: "Spotify", cat: "Media", connected: false, what: "Play, queue and find music", setup: "oauth", kind: "oauth"},
+    {id: "github", name: "GitHub", cat: "Developer", connected: false, what: "Issues, pull requests and builds", setup: "key", kind: "key"},
   ];
 
 
@@ -233,6 +233,12 @@
     if (p === "/api/push/key") return json({key: ""});
     if (p === "/api/push/subscribe" || p === "/api/push/test") return json({ok: true, demo: true});
     if (p === "/api/connections") return json(connections);
+    if (p.startsWith("/api/apps/")) {  // an app's connect sheet (server/connectors.py), with made-up steps
+      const c = connections.find(x => x.id === p.split("/")[3]) || {}, k = c.kind || "key";
+      return json(Object.assign({id: c.id, name: c.name, what: c.what, kind: k, connected: !!c.connected, account: c.connected ? "demo" : "",
+        how: k === "key" ? `Make a key in ${c.name}'s settings and paste it here. (Demo: nothing is sent.)` : k === "oauth" ? `Sign in with ${c.name}; Theta gets read access and asks before sending.` : "",
+        link: "https://example.com/", ready: true}, k === "key" ? {fields: [{key: "token", label: "Access token", secret: true}]} : {}));
+    }
     if (p.startsWith("/api/connections/") && method === "POST") {
       const c = connections.find(x => x.id === p.split("/").pop()); if (c) c.connected = !c.connected; return json(c || {}, c ? 200 : 404);
     }

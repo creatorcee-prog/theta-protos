@@ -56,7 +56,25 @@ def post(item, now=None):
     with _lock:
         items = [i for i in found(now) if not (it["url"] and i.get("url") == it["url"]) and i.get("title") != it["title"]]
         db.set_setting("home_found", ([it] + items)[:FOUND_MAX])
+    if it["url"] and not it["image"]:  # a deal or story without a picture: the one its page shows when shared
+        threading.Thread(target=_picture_for, args=(it["id"], it["url"]), name="find-image", daemon=True).start()
     return it
+
+
+def _picture_for(item_id, url):
+    try:
+        from . import ogimage
+        img = ogimage.find(url)
+    except Exception:  # noqa: BLE001
+        return
+    if not img:
+        return
+    with _lock:
+        items = db.get_setting("home_found") or []
+        for i in items:
+            if i.get("id") == item_id and not i.get("image"):
+                i["image"] = img
+        db.set_setting("home_found", items)
 
 
 def remove(fid):
@@ -133,6 +151,12 @@ def refresh_news(now=None):
                 items += parse_feed(r.read(3_000_000), name)[:8]
         except Exception:  # noqa: BLE001  one outlet down: the others still show
             continue
+    try:  # stories without a picture in the feed (NPR's, CBS's): the one the article shows when shared
+        from . import ogimage
+        for it in [i for i in items if not i.get("image")][:24]:
+            it["image"] = ogimage.find(it["url"])
+    except Exception:  # noqa: BLE001
+        pass
     if items:
         db.set_setting("home_news", {"t": now or time.time(), "items": items})
     return items
@@ -195,6 +219,9 @@ def tick(now):
     cached = db.get_setting("home_news") or {}
     if now - float(cached.get("t") or 0) > NEWS_EVERY:
         threading.Thread(target=refresh_news, args=(now,), name="news", daemon=True).start()
+    if now - float((db.get_setting("home_apps") or {}).get("t") or 0) > 300:
+        db.set_setting("home_apps", dict(db.get_setting("home_apps") or {}, t=now))
+        threading.Thread(target=refresh_apps, args=(now,), name="home-apps", daemon=True).start()
     if now - float(db.get_setting("home_next_t") or 0) > 600:
         db.set_setting("home_next_t", now)
         threading.Thread(target=_next_event, args=(now,), name="next-event", daemon=True).start()
@@ -275,10 +302,32 @@ def route(req, start):
     except Exception:  # noqa: BLE001
         pass
     from . import home_extras
-    stk, fnd, nws = stack(), found()[:12], news()
+    stk, fnd, nws, apps = stack(), found()[:12], news(), app_tiles()
+    try:  # every picture through Theta's own image proxy (server/ogimage.py)
+        from . import ogimage
+        ogimage.fill(fnd)
+        for it in fnd + nws + apps:
+            if it.get("image"):
+                it["image"] = ogimage.proxied(it["image"])
+    except Exception:  # noqa: BLE001
+        pass
     return respond_json(start, {"hello": hello + (f", {name}" if name else ""), "date": t.strftime("%A, %B ") + str(t.day),
-                                "stack": stk, "found": fnd, "news": nws, "layout": home_extras.layout(),
-                                **home_extras.extras(stack=stk, found_=fnd, news_=nws)})
+                                "stack": stk, "found": fnd, "news": nws, "apps": apps, "layout": home_extras.layout(),
+                                **home_extras.extras(stack=stk, found_=fnd, news_=nws, apps_=apps)})
+
+
+def app_tiles():
+    """What connected apps put on Home (now playing, tasks today, lights on...), refreshed in the background."""
+    v = db.get_setting("home_apps") or {}
+    return [dict(t) for t in v.get("tiles") or []]
+
+
+def refresh_apps(now=None):
+    try:
+        from . import connectors
+        db.set_setting("home_apps", {"t": now or time.time(), "tiles": connectors.home(now or time.time())})
+    except Exception:  # noqa: BLE001
+        pass
 
 
 ROUTES = {"/api/home": route}

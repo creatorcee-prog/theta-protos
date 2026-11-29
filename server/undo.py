@@ -20,7 +20,7 @@ from . import db
 
 KEEP = 30 * 86400
 UNDO_TOOLS = ("gmail_restore", "gmail_filter_delete", "drive_restore", "drive_rename", "drive_move",
-              "calendar_delete", "calendar_move")
+              "calendar_delete", "calendar_move", "home_control", "todoist_reopen", "icloud_event_delete")
 _lock = threading.Lock()
 
 

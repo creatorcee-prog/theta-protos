@@ -18,7 +18,7 @@ from . import db
 
 LAYOUTS = ("classic", "dock", "bento", "sheet", "satellites", "today")
 SIZES = ("s", "m", "l")
-EXTRAS = ("calendar", "vantage", "recommended", "today", "approvals", "chips", "found", "stories", "weather")
+EXTRAS = ("calendar", "vantage", "recommended", "today", "approvals", "chips", "found", "apps", "stories", "weather")
 WEATHER_EVERY = 1800
 _BAD = ("snow", "rain", "storm", "thunder", "sleet", "hail", "freezing", "drizzle", "shower", "fog")
 
@@ -152,6 +152,7 @@ def order(have, rec, events, weather_, pending):
     score["calendar"] = 80 if len(events) >= 2 else 55 if events else 30
     score["today"] = 75
     score["found"] = 60
+    score["apps"] = 58
     score["chips"] = 70 if new else 50
     bad = bool(weather_ and any(b in str(weather_.get("condition") or "").lower() for b in _BAD))
     score["weather"] = 72 if bad else 45
@@ -169,14 +170,14 @@ def order(have, rec, events, weather_, pending):
     return ranked, ("First: " + "; ".join(why) + ".") if why else "Ordered by what's useful now."
 
 
-def extras(now=None, stack=None, found_=None, news_=None):
+def extras(now=None, stack=None, found_=None, news_=None, apps_=None):
     now = now or time.time()
     rec, events, w = recommended(), today_events(), weather()
     pending = [c for c in (stack or []) if c.get("kind") == "approve"]
     rems = reminders_today(now)
     have = {"calendar", "vantage", "chips", "stories" if news_ else None, "found" if found_ else None,
             "weather" if w else None, "approvals" if pending else None, "today" if (rems or events) else None,
-            "recommended" if rec["items"] else None} - {None}
+            "recommended" if rec["items"] else None, "apps" if apps_ else None} - {None}
     off = set(layout()["off"])
     ranked, why = order(have - off, rec, events, w, pending)
     return {"today": {"events": events, "reminders": rems}, "weather": w, "recommended": rec, "order": ranked, "why": why}

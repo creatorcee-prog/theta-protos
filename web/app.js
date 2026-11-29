@@ -1731,6 +1731,7 @@
     b.setAttribute("aria-label", `${label}: ${c.name}`);
     b.addEventListener("click", async () => {
       if (c.soon) { toast(`${c.name} isn't built yet. It's on the list.`, 3200); return; }
+      if (c.setup && window.ThetaApps) { window.ThetaApps.open(c); return; }  // key, sign-in or browser apps (features/appconnect.js)
       if (S.demo) { try { await post("/api/connections/" + encodeURIComponent(c.id), {}); c.connected = !c.connected; renderConnections(); } catch (e) {} return; }
       if (c.connect_url && !c.connected && /^\/api\//.test(c.connect_url)) { location.href = c.connect_url; return; }
       if (c.note && !c.connected) { toast(c.note, 5000); return; }
@@ -1740,6 +1741,7 @@
     return row;
   }
   $("connect-search").addEventListener("input", renderConnections);
+  window.addEventListener("protos:connections", () => { S.connections = null; loadConnections(); });
 
   // ---------------------------------------------------------------- Settings
   const pushOn = () => store("protos:push") === "1";
