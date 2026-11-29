@@ -15,6 +15,7 @@
   FEATURES.push("agents"); // the agents beside Theta: Home's row, making and editing one
   FEATURES.push("desktop"); // a mouse can scroll the sideways rows (wheel and drag)
   FEATURES.push("dots", "dotchat", "dothead", "dothome"); // Theta's dots: the engine, the chat (typing, suggestion, reactions), the header, Home and the rest
+  FEATURES.push("tabbar"); // the tab bar under the message box and Home's search
   FEATURES.push("projects"); // the menu's Projects & watches (server/projects.py, server/watches.py)
   FEATURES.push("appconnect"); // Settings > Apps: connecting an app with a key, a sign-in or Theta's browser (server/connectors.py)
   FEATURES.push("voicenote"); // Theta's voice messages in the chat, the waveform in its dots (server/voicenote.py)

@@ -648,7 +648,8 @@ async function waitUp(url) {
         const opts = await pa.$$eval(".mn-pop:not([hidden]) .mn-t b", e => e.map(x => x.textContent));
         await pa.keyboard.press("Enter"); await sleep(200);
         const v = await pa.inputValue("#c-text"), marks = await pa.$$eval(".hl-mirror mark", e => e.map(x => x.textContent));
-        const pos = await pa.evaluate(() => ({box: Math.round(document.getElementById("composer").getBoundingClientRect().bottom), vh: innerHeight}));
+        // the bottom stack (message box, then the tab bar under it) stays docked at the bottom of the screen
+        const pos = await pa.evaluate(() => ({box: Math.round(document.querySelector("#chat .composer-wrap").getBoundingClientRect().bottom), vh: innerHeight}));
         check(opts.includes("Job hunter") && /^ask job-hunter[\w-]*@home $/.test(v) && marks.some(m => /@home$/.test(m)),
               "'@' suggests the app's names; Enter puts in the agent's address, highlighted: " + JSON.stringify({opts, v, marks}));
         check(pos.vh - pos.box < 40, "the message box stays at the bottom of the screen: " + JSON.stringify(pos));

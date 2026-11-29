@@ -469,3 +469,6 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
 - Workers get used: start_job and trail_search are always offered (they came only with words like "job" or
   "worker"), persona.STYLE says to hand off long jobs, one worker per independent part, and to check the team's
   files first; up to 5 workers at once. Workers can tag what they file (`workers.start(tags=...)`).
+- Tab bar (`web/features/tabbar.js`): under the message box and under Home's search, like the Claude and Grok apps:
+  Home, Chat, Projects (projects and watches), Today (the calendar) and Apps (connections). Hidden while the keyboard
+  is up; Home's grid button is gone (Apps is a tab).
