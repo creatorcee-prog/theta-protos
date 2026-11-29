@@ -199,7 +199,8 @@
       const name = String(body.name || "").trim(); if (!name) return json({error: "a name is 1 to 24 letters"}, 400);
       const id = name.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + (agents.length + 1);
       const a = {id, address: id + "@home", name, color: body.color || "#4cd07d", about: body.about || "",
-                 instructions: body.instructions || "", apps: body.apps === undefined ? null : body.apps, builtin: false};
+                 instructions: body.instructions || "", apps: body.apps === undefined ? null : body.apps, builtin: false,
+                 look: body.look || {style: "urchin", dot: "circle"}, personality: body.personality || {}};
       agents.push(a); return json(a);
     }
     if (p.startsWith("/api/bots/")) {

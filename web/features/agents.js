@@ -1,7 +1,7 @@
 /* agents: the assistants beside Theta (server/agents.py). On Home, a row under Theta's globe: one button per agent
-   (its color, its name, a count of replies waiting) and "New agent". A sheet makes or edits one: a name, a color,
-   what it's for, instructions in the user's own words, and which apps it may use, with a few ready-made starts.
-   In an agent's chat, the ... menu has "Edit this agent". Uses window.Theta (app.js). DOM only. */
+   (a small globe in its own look, its name, a count of replies waiting) and "New agent". One sheet makes or edits
+   any of them, Theta included: name (and job), look (shape, color, dots), instructions (and apps), personality.
+   In a chat, the ... menu has "Edit <name>". Uses window.Theta (app.js). DOM only. */
 (() => {
   "use strict";
   const T = window.Theta;
@@ -42,25 +42,45 @@
 .ag-dot { width: 26px; height: 26px; border-radius: 50%; flex: none;
   background: radial-gradient(circle at 38% 34%, #fff 0 8%, color-mix(in srgb, var(--ag) 85%, #fff) 22%, var(--ag) 48%, color-mix(in srgb, var(--ag) 30%, #000) 100%);
   box-shadow: 0 0 12px color-mix(in srgb, var(--ag) 55%, transparent); }
+.ag-mini { width: 32px; height: 32px; flex: none; display: block; margin: -3px 0; }
 .ag-new .ag-dot { background: var(--fill-2); box-shadow: none; display: grid; place-items: center; color: var(--text-2); }
 .ag-new .ag-dot svg { width: 14px; height: 14px; }
 .ag-badge { position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-pill);
   background: var(--danger); color: #fff; font-size: var(--fs-2xs); font-weight: 700; display: grid; place-items: center; }
-.ag-form { display: flex; flex-direction: column; gap: 14px; padding-bottom: 8px; }
+.ag-form { display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; }
+.ag-hero { display: grid; justify-items: center; gap: 6px; padding: 4px 0 6px; }
+.ag-pv { width: 150px; height: 150px; display: block; margin: -6px 0; }
+/* the look rows are compact here: smaller tiles, so a family fits four or five across */
+#agent-edit .sheet-body { padding-bottom: 0; }  /* the Save bar sits at the very bottom, nothing shows under it */
+#agent-edit .lk-tile { width: 70px; padding: 4px 2px 6px; font-size: var(--fs-xs); }
+#agent-edit .lk-tile canvas { width: 54px; height: 54px; }
+#agent-edit .lk-fam { margin: 2px 2px 2px; font-size: var(--fs-xs); }
+.ag-hero input { width: 100%; max-width: 360px; text-align: center; background: transparent; border: 0; border-bottom: 1px solid var(--fill-2); color: var(--text); padding: 8px 6px; }
+.ag-hero input:focus { outline: none; border-bottom-color: var(--accent); }
+.ag-hero .ag-name { font-size: var(--fs-xl); font-weight: 600; }
+.ag-hero .ag-job { font-size: var(--fs-sm); color: var(--text-2); }
+.ag-card { background: var(--card); border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ag-h { margin: 0 2px; font-size: var(--fs-callout); font-weight: 600; }
+.ag-look { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ag-sub { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .ag-starts { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -2px; padding: 2px; }
 .ag-starts button { flex: none; min-height: 40px; padding: 0 14px; border-radius: var(--r-pill); background: var(--fill); border: 1px solid var(--fill-2); font-size: var(--fs-sm); }
-.ag-f label, .ag-f .ag-l { display: block; font-size: var(--fs-xs); color: var(--muted); margin: 0 2px 6px; text-transform: uppercase; letter-spacing: .04em; }
+.ag-f label, .ag-l { display: block; font-size: var(--fs-xs); color: var(--muted); margin: 4px 2px 2px; text-transform: uppercase; letter-spacing: .04em; }
 .ag-f input, .ag-f textarea { width: 100%; background: var(--fill); border: 1px solid var(--fill-2); border-radius: var(--r-m); padding: 12px 14px; font-size: var(--fs-body); color: var(--text); }
-.ag-f textarea { min-height: 120px; resize: vertical; line-height: 1.4; }
-.ag-colors { display: flex; gap: 10px; flex-wrap: wrap; }
-.ag-colors button { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; }
-.ag-colors button span { width: 30px; height: 30px; border-radius: 50%; background: var(--ag); }
+.ag-f textarea { min-height: 110px; resize: vertical; line-height: 1.4; }
+.ag-colors { display: flex; gap: 8px; flex-wrap: wrap; }
+.ag-colors button { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; }
+.ag-colors button span { width: 28px; height: 28px; border-radius: 50%; background: var(--ag); }
 .ag-colors button[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--ag); }
 .ag-apps { display: flex; flex-wrap: wrap; gap: 8px; }
-.ag-apps button { min-height: 40px; padding: 0 14px; border-radius: var(--r-pill); background: var(--fill); border: 1px solid var(--fill-2); font-size: var(--fs-sm); color: var(--text-2); }
+.ag-apps button { min-height: 38px; padding: 0 14px; border-radius: var(--r-pill); background: var(--fill); border: 1px solid var(--fill-2); font-size: var(--fs-sm); color: var(--text-2); }
 .ag-apps button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 22%, var(--fill)); border-color: var(--accent); color: var(--text); }
-.ag-note { font-size: var(--fs-xs); color: var(--muted); margin: 6px 2px 0; }
-.ag-actions { display: flex; gap: 10px; }
+.ag-pz { display: flex; flex-direction: column; gap: 4px; }
+.ag-seg { display: flex; gap: 4px; padding: 3px; border-radius: var(--r-pill); background: var(--fill); overflow-x: auto; scrollbar-width: none; }
+.ag-seg button { flex: 1 0 auto; min-height: 34px; padding: 0 12px; border-radius: var(--r-pill); font-size: var(--fs-sm); color: var(--text-2); white-space: nowrap; }
+.ag-seg button[aria-checked="true"] { background: var(--fill-2); color: var(--text); font-weight: 600; }
+.ag-note { font-size: var(--fs-xs); color: var(--muted); margin: 4px 2px 0; }
+.ag-actions { display: flex; gap: 10px; position: sticky; bottom: 0; padding: 14px 0 calc(var(--sab) + 14px); background: linear-gradient(transparent, var(--bg) 26%); }
 .ag-actions .ag-save { flex: 1; min-height: 50px; border-radius: var(--r-pill); background: var(--text); color: var(--bg); font-weight: 600; }
 .ag-actions .ag-del { min-height: 50px; padding: 0 18px; border-radius: var(--r-pill); background: var(--fill); color: var(--bad-text); }
 .ag-addr { font: 500 var(--fs-sm)/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text-2); margin: -6px 2px 0; user-select: all; }
@@ -91,7 +111,10 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
       const b = el("button", "ag-chip" + (a.id === cur ? " on" : "")); b.type = "button"; b.setAttribute("role", "listitem");
       b.style.setProperty("--ag", a.color || "var(--accent)");
       const n = (T.state.unreadBy || {})[a.id] || 0;
-      b.append(el("span", "ag-dot"), el("span", null, a.name));
+      const mini = el("canvas", "ag-mini"); mini.setAttribute("aria-hidden", "true");
+      b.append(mini, el("span", null, a.name));
+      if (window.ThetaOrb) requestAnimationFrame(() => ThetaOrb.mount(mini, {dots: 90, scale: 1.45, dotK: 1.4, glow: 0.8, maxDpr: 3,
+        color: a.color || undefined, style: (a.look && a.look.style) || "urchin", shape: (a.look && a.look.dot) || "circle"}));
       if (n) b.append(el("span", "ag-badge", String(Math.min(n, 99))));
       b.setAttribute("aria-label", `Open chat with ${a.name}` + (a.about ? `, ${a.about}` : "") + (n ? `, ${n} new` : ""));
       b.addEventListener("click", () => T.agents.open(a.id));
@@ -151,12 +174,14 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
     renderRow();
     const a = T.agents.list().find(x => x.id === T.agents.current());
     document.documentElement.style.setProperty("--agc", a && a.color ? a.color : "var(--accent)");
-    const item = document.querySelector('#menu [data-act="agent-edit"]'); if (item) item.hidden = !a || a.id === "theta";
+    const item = document.querySelector('#menu [data-act="agent-edit"]');  // "Edit <name>", Theta included
+    if (item) { item.hidden = !a; const nm = a && a.id === "theta" ? (T.state.settings && T.state.settings.bot_name) || "Theta" : a && a.name;
+      const tn = [...item.childNodes].find(n => n.nodeType === 3); if (tn && nm) tn.textContent = "Edit " + nm; }
     if (data && data.unread) { const who = T.agents.list().find(x => x.id === data.unread); if (who) toast(`${who.name} replied.`, 2400); }
   });
   document.getElementById("menu").addEventListener("click", e => {
     const b = e.target.closest('[data-act="agent-edit"]'); if (!b) return;
-    const a = T.agents.list().find(x => x.id === T.agents.current()); if (a && a.id !== "theta") setTimeout(() => editor(a), 50);
+    const a = T.agents.list().find(x => x.id === T.agents.current()); if (a) setTimeout(() => editor(a), 50);
   });
 
   // ---- the sheet: make or edit an agent
@@ -167,31 +192,99 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
     try { const j = await T.api("/api/bots?full=1"); if (j && j.apps) { APPS = j.apps; COLORS = j.colors || COLORS; } } catch (e) {}
     render();
   }
-  function render() {
-    const a = editing, body = sheet.body;
-    sheet.root.querySelector(".sheet-head h2").textContent = a ? a.name : "New agent";
-    const f = {name: a ? a.name : "", color: a ? a.color : COLORS[(T.agents.list().length - 1) % COLORS.length],
-               about: a ? a.about || "" : "", instructions: a ? a.instructions || "" : "", apps: a ? a.apps : ["email", "calendar", "browser"]};
-    const form = el("form", "ag-form");
-    if (!a) {
+  // One sheet for Theta and every agent, in five short sections, each a card:
+  //   a live preview of its globe, with its name (and, for an agent, its job) under it
+  //   Look: shape (Default, Marble, Forms), color, and dots (only Default shapes are made of dots)
+  //   Instructions: how it should work, in your words, and the apps it may use (Theta may use every app)
+  //   Personality: tone, warmth, enthusiasm, emoji
+  // New agents can start from a ready-made one. Theta's parts are saved where they always lived (its name in
+  // settings, its look in /api/look, its instructions in your profile, its personality in Personalization).
+  const TONES = [["default", "Default"], ["concise", "Concise"], ["detailed", "Detailed"], ["casual", "Casual"], ["professional", "Professional"]];
+  const LEVELS = [["less", "Less"], ["default", "Default"], ["more", "More"]];
+  async function thetaNow() {
+    const look = {accent: T.store("theta:accent") || "#4fd3ff", style: (window.ThetaOrb && ThetaOrb.style) || "urchin", dot: (window.ThetaOrb && ThetaOrb.shape) || "circle"};
+    let acc = null; if (!T.state.demo) try { acc = await T.api("/api/account"); } catch (e) { acc = null; }
+    const pz = (acc && acc.personalize) || {};
+    return {name: (T.state.settings && T.state.settings.bot_name) || "Theta", color: look.accent, style: look.style, dot: look.dot,
+            about: "", instructions: (acc && acc.profile && acc.profile.instructions) || "", apps: null,
+            personality: {style: pz.style || "default", warmth: pz.warmth || "default", enthusiasm: pz.enthusiasm || "default", emoji: pz.emoji || "default"}};
+  }
+  async function render() {
+    const a = editing, body = sheet.body, primary = !!(a && a.id === "theta");
+    sheet.root.querySelector(".sheet-head h2").textContent = primary ? "Edit " + ((T.state.settings && T.state.settings.bot_name) || "Theta") : a ? "Edit " + a.name : "New agent";
+    const used = new Set(T.agents.list().map(x => x.look && x.look.style).filter(Boolean));
+    const freshStyle = (window.ThetaOrb9 ? ThetaOrb9.styles : ["urchin"]).find(x => !used.has(x)) || "grid";
+    const f = primary ? await thetaNow() : {
+      name: a ? a.name : "", color: a ? a.color : COLORS[(T.agents.list().length - 1) % COLORS.length],
+      style: (a && a.look && a.look.style) || (a ? "urchin" : freshStyle), dot: (a && a.look && a.look.dot) || "circle",
+      about: a ? a.about || "" : "", instructions: a ? a.instructions || "" : "", apps: a ? a.apps : ["email", "calendar", "browser"],
+      personality: Object.assign({style: "default", warmth: "default", enthusiasm: "default", emoji: "default"}, (a && a.personality) || {})};
+    if (editing !== a) return;  // closed or switched while Theta's settings loaded
+    const form = el("form", "ag-form"), lookOf = () => ({accent: f.color, style: f.style, dot: f.dot, opening: "converge"});
+    const card = (title, ...kids) => { const c = el("section", "ag-card"); if (title) c.append(el("h3", "ag-h", title)); c.append(...kids); return c; };
+    const field = (label, node) => { const w = el("div", "ag-f"), l = el("label", null, label); node.id = "ag-" + label.toLowerCase().replace(/\W+/g, "-"); l.htmlFor = node.id; w.append(l, node); return w; };
+
+    // the preview: its globe as it will look, opening with its own animation when the shape changes
+    const hero = el("div", "ag-hero"), pv = el("canvas", "ag-pv"); pv.setAttribute("aria-hidden", "true"); hero.append(pv);
+    let porb = null;
+    const paint = (replay) => { if (!window.ThetaOrb) return; if (!porb) porb = ThetaOrb.mount(pv, {dots: 260, scale: 0.95, glow: 0.9, maxDpr: 2});
+      Object.assign(porb.opt, {color: f.color, style: f.style, shape: f.dot}); porb._lk = null; if (replay) porb.opening("converge", null, 1.3); };
+    const name = el("input"); name.maxLength = 24; name.autocomplete = "off"; name.required = true; name.placeholder = primary ? "Theta" : "Name, e.g. Job hunter";
+    name.className = "ag-name"; name.id = "ag-name"; name.setAttribute("aria-label", "Name");
+    const about = el("input"); about.maxLength = 140; about.placeholder = "Its job, in a line"; about.className = "ag-job"; about.id = "ag-job"; about.setAttribute("aria-label", "Job");
+    hero.append(name); if (!primary) hero.append(about);
+    if (a && a.address) { const ad = el("p", "ag-addr", a.address); ad.title = "Its address: other agents hand it jobs here"; hero.append(ad); }
+    form.append(hero);
+
+    if (!a) {  // new: start from a ready-made one (fills everything below; change anything after)
       const st = el("div", "ag-starts"); st.setAttribute("aria-label", "Ready-made starts");
-      for (const s of STARTS) { const b = el("button", null, s.name); b.type = "button"; b.addEventListener("click", () => { Object.assign(f, JSON.parse(JSON.stringify(s))); fill(); }); st.append(b); }
-      form.append(el("p", "ag-note", "Start from one of these, or from scratch. You can change everything later."), st);
+      for (const x of STARTS) { const b = el("button", null, x.name); b.type = "button"; b.addEventListener("click", () => { Object.assign(f, JSON.parse(JSON.stringify(x))); fill(); paint(true); }); st.append(b); }
+      form.append(card("Start from", st));
     }
-    const field = (label, node) => { const w = el("div", "ag-f"), l = el("label", null, label); node.id = node.id || "ag-" + label.toLowerCase().replace(/\W+/g, "-"); l.htmlFor = node.id; w.append(l, node); return w; };
-    const name = el("input"); name.maxLength = 24; name.autocomplete = "off"; name.required = true; name.placeholder = "e.g. Job hunter";
-    const about = el("input"); about.maxLength = 140; about.placeholder = "What it's for, in a line";
-    const instr = el("textarea"); instr.maxLength = 2000; instr.placeholder = "How it should work, in your words. What it should always do, and never do.";
+
+    // Look
+    const lookBox = el("div", "ag-look"), dotsWrap = el("div", "ag-sub");
     const colors = el("div", "ag-colors"); colors.setAttribute("role", "radiogroup"); colors.setAttribute("aria-label", "Color");
+    const PALETTE = primary && T.lookOptions ? T.lookOptions.accent.map(x => x[1]) : COLORS;
+    let rows = [];
+    function buildLook() {
+      lookBox.replaceChildren(); rows = [];
+      if (!T.lookRow) return;
+      const shape = T.lookRow("style", f.style, v => { f.style = v; dotsWrap.hidden = T.styleFamily && T.styleFamily(v) !== "Default"; refresh(); paint(true); }, lookOf);
+      const dots = T.lookRow("dot", f.dot, v => { f.dot = v; refresh(); paint(); }, lookOf);
+      rows = [shape, dots];
+      dotsWrap.replaceChildren(el("span", "ag-l", "Dots"), dots); dotsWrap.hidden = T.styleFamily && T.styleFamily(f.style) !== "Default";
+      lookBox.append(el("span", "ag-l", "Shape"), shape, el("span", "ag-l", "Color"), colors, dotsWrap);
+    }
+    const refresh = () => rows.forEach(r => r.refresh && r.refresh());
+    form.append(card("Look", lookBox));
+
+    // Instructions
+    const instr = el("textarea"); instr.maxLength = primary ? 1500 : 2000;
+    instr.placeholder = "How it should work, in your words. What it should always do, and never do.";
     const apps = el("div", "ag-apps"), allB = el("button", null, "Every app"); allB.type = "button";
-    const appWrap = el("div", "ag-f"); appWrap.append(el("span", "ag-l", "Apps it may use"), apps,
-      el("p", "ag-note", "Search, memory and reminders always work. Anything that sends, buys or deletes still asks you first."));
+    const appBox = el("div", "ag-f");
+    if (primary) appBox.append(el("span", "ag-l", "Apps"), el("p", "ag-note", "Theta may use every app you connect. Anything that sends, buys or deletes asks you first."));
+    else appBox.append(el("span", "ag-l", "Apps it may use"), apps, el("p", "ag-note", "Search, memory and reminders always work. Anything that sends, buys or deletes still asks you first."));
+    form.append(card("Instructions", field("What it should do", instr), appBox));
+
+    // Personality
+    const pzBox = el("div", "ag-pz");
+    const seg = (key, label, opts) => {
+      const w = el("div", "ag-seg-row"), g = el("div", "ag-seg"); g.setAttribute("role", "radiogroup"); g.setAttribute("aria-label", label);
+      for (const [v, l] of opts) { const b = el("button", null, l); b.type = "button"; b.dataset.v = v; b.setAttribute("role", "radio");
+        b.addEventListener("click", () => { f.personality[key] = v; g.querySelectorAll("button").forEach(x => x.setAttribute("aria-checked", String(x === b))); }); g.append(b); }
+      w.append(el("span", "ag-l", label), g); w.sync = () => g.querySelectorAll("button").forEach(x => x.setAttribute("aria-checked", String(x.dataset.v === f.personality[key]))); return w;
+    };
+    const segs = [seg("style", "Tone", TONES), seg("warmth", "Warmth", LEVELS), seg("enthusiasm", "Enthusiasm", LEVELS), seg("emoji", "Emoji", LEVELS)];
+    pzBox.append(...segs); form.append(card("Personality", pzBox));
+
     function fill() {
-      name.value = f.name; about.value = f.about; instr.value = f.instructions;
+      name.value = f.name; about.value = f.about || ""; instr.value = f.instructions || "";
       colors.replaceChildren();
-      for (const c of COLORS) {
-        const b = el("button"); b.type = "button"; b.setAttribute("role", "radio"); b.setAttribute("aria-checked", String(c === f.color)); b.setAttribute("aria-label", "Color " + c);
-        b.style.setProperty("--ag", c); b.append(el("span")); b.addEventListener("click", () => { f.color = c; fill(); }); colors.append(b);
+      for (const c of PALETTE) {
+        const b = el("button"); b.type = "button"; b.setAttribute("role", "radio"); b.setAttribute("aria-checked", String(c.toLowerCase() === String(f.color).toLowerCase())); b.setAttribute("aria-label", "Color " + c);
+        b.style.setProperty("--ag", c); b.append(el("span")); b.addEventListener("click", () => { f.color = c; fill(); refresh(); paint(); }); colors.append(b);
       }
       apps.replaceChildren(allB); allB.setAttribute("aria-pressed", String(f.apps == null));
       for (const ap of APPS) {
@@ -204,17 +297,16 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
         });
         apps.append(b);
       }
+      segs.forEach(x => x.sync());
+      if (!rows.length) buildLook();
     }
     allB.addEventListener("click", () => { f.apps = f.apps == null ? [] : null; fill(); });
     name.addEventListener("input", () => { f.name = name.value; }); about.addEventListener("input", () => { f.about = about.value; });
     instr.addEventListener("input", () => { f.instructions = instr.value; });
-    form.append(field("Name", name));
-    if (a && a.address) { const ad = el("p", "ag-addr", a.address); ad.title = "This agent's address: other agents hand it jobs here"; form.append(ad); }
-    form.append(field("What it's for", about), field("Instructions", instr));
-    const cw = el("div", "ag-f"); cw.append(el("span", "ag-l", "Color"), colors); form.append(cw, appWrap);
+
     const acts = el("div", "ag-actions"), save = el("button", "ag-save", a ? "Save" : "Make agent"); save.type = "submit";
     acts.append(save);
-    if (a) {
+    if (a && !primary) {
       const del = el("button", "ag-del", "Remove"); del.type = "button"; let armed = false;
       del.addEventListener("click", async () => {
         if (!armed) { armed = true; del.textContent = "Tap again to remove"; setTimeout(() => { armed = false; del.textContent = "Remove"; }, 3000); return; }
@@ -229,10 +321,20 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
     form.append(acts);
     form.addEventListener("submit", async e => {
       e.preventDefault();
-      const payload = {name: f.name.trim(), color: f.color, about: f.about.trim(), instructions: f.instructions.trim(), apps: f.apps};
-      if (!payload.name) { name.focus(); return; }
+      if (!f.name.trim() && !primary) { name.focus(); return; }
       save.disabled = true;
       try {
+        if (primary) {
+          const nm = f.name.trim() || "Theta";
+          if (T.state.demo) { toast("Demo mode: nothing is saved."); T.close(); return; }
+          if (nm !== ((T.state.settings && T.state.settings.bot_name) || "Theta")) { await T.post("/api/settings", {bot_name: nm}); if (T.state.settings) T.state.settings.bot_name = nm; if (T.applyName) T.applyName(nm); }
+          if (T.applyLook) T.applyLook({accent: f.color, style: f.style, dot: f.dot}, true);
+          await T.post("/api/account", {profile: {instructions: f.instructions.trim()}, personalize: f.personality});
+          await T.agents.reload(); T.agents.apply(); T.close(); toast("Saved. " + nm + "'s next reply uses it.");
+          return;
+        }
+        const payload = {name: f.name.trim(), color: f.color, about: (f.about || "").trim(), instructions: (f.instructions || "").trim(), apps: f.apps,
+                         look: {style: f.style, dot: f.dot}, personality: f.personality};
         const out = await T.post(a ? "/api/bots/" + encodeURIComponent(a.id) : "/api/bots", payload);
         await T.agents.reload(); T.agents.apply(); T.close();
         if (!a && out && out.id) { toast(`${out.name} is ready. Say hi.`); setTimeout(() => T.agents.open(out.id), 250); }
@@ -242,5 +344,6 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
     });
     fill();
     body.replaceChildren(form);
+    requestAnimationFrame(() => paint(true));
   }
 })();

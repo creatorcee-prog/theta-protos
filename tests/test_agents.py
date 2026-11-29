@@ -48,6 +48,12 @@ check("the full list also gives the apps an agent can be given, and the colors",
 s, j = call("POST", "/api/bots/job-hunter", {"about": "Finds roles that fit"})
 check("an agent can be changed, keeping what wasn't sent", s == 200 and j["about"] == "Finds roles that fit"
       and j["instructions"] == "Never apply without asking.", j)
+s, j = call("POST", "/api/bots/job-hunter", {"look": {"style": "flock", "dot": "bogus"}, "personality": {"style": "casual", "warmth": "more", "emoji": "x"}})
+check("it has its own look (any of Theta's styles; an unknown dot falls back) and personality", s == 200 and j["look"] == {"style": "flock", "dot": "circle"}
+      and j["personality"] == {"style": "casual", "warmth": "more", "enthusiasm": "default", "emoji": "default"}, j)
+from server import agents as _ag  # noqa: E402
+pb = _ag.prompt_block("job-hunter")
+check("and its personality is in its prompt", "Your personality" in pb and "casual" in pb.lower() and "warm and caring" in pb, pb)
 s, j = call("POST", "/api/bots/theta", {"name": "Other"})
 check("Theta isn't changed here (its name is in Personalization)", s == 400, j)
 s, j = call("DELETE", "/api/bots/theta")

@@ -2,8 +2,8 @@
  * - Home, Theta and its agents: the agents you made (server/agents.py) orbit Home's globe as small globes in their
  *   own colors. Under them, "Today": a dot for each thing really done today (workers that finished today, from GET
  *   /api/workers, and approvals done today in the open chat), with the latest one as a receipt line.
- * - Pages trade dots: going between Home and a chat, dots leave one and land on the other (about 0.6 s). Only there,
- *   and never with Reduce Motion or with both side by side.
+ * - Leaving a chat for Home, its dots fly back into Home's globe (about 0.6 s); never with Reduce Motion or with
+ *   both side by side. Opening a chat sends none.
  * - Waiting, then all clear: an empty state's icon becomes a calm grid of dots breathing out from the middle; a
  *   "Loading…" line gets dots orbiting beside it.
  * - Budget as dots (Settings > Usage > Workers, ThetaDots.budget): today's worker pool, one dot per 0.1¢ of the real
@@ -91,11 +91,8 @@
   T.on("view", d => {
     if (!d || D.still() || document.documentElement.classList.contains("wide")) return;
     const orbEl = $("home-orb"), N = 150;
-    if (d.from === "home" && d.to === "chat") {
-      const r = orbEl && orbEl.getBoundingClientRect(); if (!r || !r.width) return;
-      const from = circlePoints(r, N);
-      requestAnimationFrame(() => requestAnimationFrame(() => { const to = bubblePoints(N); if (to.length) D.fly(from, to, {n: N, dur: .5, spread: .1, arc: 80}); }));
-    } else if (d.from === "chat" && d.to === "home") {
+    // (opening a chat no longer sends dots from Home's globe onto the messages: the owner asked for it gone)
+    if (d.from === "chat" && d.to === "home") {
       const from = bubblePoints(N); if (!from.length) return;
       requestAnimationFrame(() => { const r = orbEl && orbEl.getBoundingClientRect(); if (r && r.width) D.fly(from, circlePoints(r, N), {n: N, dur: .5, spread: .1, arc: 80}); });
     }

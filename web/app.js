@@ -532,7 +532,7 @@
     const cv = el("canvas"); cv.setAttribute("aria-hidden", "true");
     const txt = el("div", "t-txt"); txt.append(el("b", null, t.title || m.text || "Working on it"), el("span", null, {working: "Working on it…", done: "Done", failed: "Didn't finish", waiting: "Needs you"}[state] || state));
     c.append(cv, txt);
-    requestAnimationFrame(() => { const o = ThetaOrb.mount(cv, {dots: 150, scale: 1.7, dotK: 1.6, glow: 0.6, maxDpr: 3}); o.setState(state === "working" ? "working" : state === "waiting" ? "waiting" : "idle"); });
+    requestAnimationFrame(() => { const o = ThetaOrb.mount(cv, Object.assign({dots: 150, scale: 1.7, dotK: 1.6, glow: 0.6, maxDpr: 3}, agentLook())); o.setState(state === "working" ? "working" : state === "waiting" ? "waiting" : "idle"); });
     return c;
   }
   // one message as a row: (the "Theta texted you" line) + bubble(s) or task card + (choice chips) + quiet lines
@@ -783,12 +783,17 @@
     return a.name;
   }
   // the header, the box and the header globe take on the open agent (Theta's own name and look come from Settings)
+  // an agent's globes wear its own look (server/agents.py: color, look.style, look.dot); Theta's use the global one
+  function agentLook() {
+    const a = agentOf(BOT), own = a && a.id !== "theta";
+    return {color: own && a.color ? a.color : undefined, style: own && a.look ? a.look.style : undefined, shape: own && a.look ? a.look.dot : undefined};
+  }
   function applyAgent() {
     const a = agentOf(BOT), name = agentName();
     const cn = document.querySelector("#chat-name span"); if (cn) cn.textContent = name;
     $("chat-name").setAttribute("aria-label", name);
     if (ta) { if (!form.classList.contains("has-suggest")) ta.placeholder = "Ask " + name; ta.setAttribute("aria-label", "Message " + name); }
-    orbs.head.opt.color = a && a.color ? a.color : undefined; orbs.head._lk = null;
+    Object.assign(orbs.head.opt, agentLook()); orbs.head._lk = null;
     document.documentElement.dataset.agent = BOT;
     Theta.emit("agents", {open: BOT});
   }
@@ -1133,7 +1138,7 @@
   function typing(pend) {
     if (window.ThetaDots && window.ThetaDots.typing) return window.ThetaDots.typing(pend);
     const pcv = el("canvas"); pcv.setAttribute("aria-hidden", "true"); pend.append(pcv);
-    return ThetaOrb.mount(pcv, {dots: 140, scale: 1.55, dotK: 1.5, glow: 0.8, maxDpr: 3});
+    return ThetaOrb.mount(pcv, Object.assign({dots: 140, scale: 1.55, dotK: 1.5, glow: 0.8, maxDpr: 3}, agentLook()));
   }
   const typedFrom = porb => (porb && porb.points && view === "chat" ? porb.points() : null);
   // the typing globes burst into dots that land on the reply while it fades in (under half a second). The burst

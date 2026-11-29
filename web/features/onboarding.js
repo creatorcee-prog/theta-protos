@@ -87,6 +87,7 @@
 
   // ---------------------------------------------------------------- the name Theta goes by
   let botName = "Theta";
+  T.applyName = n => applyName(n);
   function applyName(name) {
     if (!name || typeof name !== "string") return;
     botName = name;

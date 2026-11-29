@@ -702,6 +702,15 @@ async function waitUp(url) {
       await pa.click(".ag-row .ag-new"); await pa.waitForSelector("#agent-edit:not([hidden]) .ag-starts button", {timeout: 4000});
       await pa.click("#agent-edit .ag-starts button:first-child"); await sleep(200);
       check(await pa.inputValue("#agent-edit #ag-name") === "Job hunter", "a ready-made start fills in the agent's form");
+      { // one sheet, in order: a live preview with name and job, then Look (shape, color, dots), Instructions (and apps), Personality
+        const sh = await pa.evaluate(() => ({h: [...document.querySelectorAll("#agent-edit .ag-h")].map(x => x.textContent), pv: !!document.querySelector("#agent-edit .ag-pv"),
+          job: !!document.querySelector("#agent-edit #ag-job"), forms: document.querySelectorAll("#agent-edit .lk-groups .lk-row").length,
+          apps: document.querySelectorAll("#agent-edit .ag-apps button").length, seg: document.querySelectorAll("#agent-edit .ag-seg").length}));
+        check(sh.pv && sh.job && sh.h.join(",") === "Start from,Look,Instructions,Personality" && sh.forms === 3 && sh.apps > 1 && sh.seg === 4,
+          "making an agent is one sheet: preview, name and job, Look, Instructions with apps, Personality: " + JSON.stringify(sh));
+        await pa.click("#agent-edit .lk-groups .lk-row >> nth=2 >> .lk-tile >> nth=4");  // Forms: Flock
+        await pa.click('#agent-edit .ag-seg[aria-label="Warmth"] button[data-v="more"]'); await sleep(200);
+      }
       { const f = path.join(OUT, "14-agent-new.png"); await pa.screenshot({path: f}); console.log("shot " + f); }
       await pa.click("#agent-edit .ag-save");
       await pa.waitForSelector("#chat:not([hidden])", {timeout: 5000});
@@ -709,6 +718,10 @@ async function waitUp(url) {
       const head = await pa.evaluate(() => ({name: document.querySelector("#chat-name span").textContent, ph: document.getElementById("c-text").placeholder,
         msgs: document.querySelectorAll("#thread .msg").length}));
       check(head.name === "Job hunter" && head.ph === "Ask Job hunter", "the new agent's chat opens under its own name: " + JSON.stringify(head));
+      { const ag = await pa.evaluate(() => { const a = window.ThetaApp.state.agents.find(x => x.name === "Job hunter"); return a && {look: a.look, warmth: a.personality && a.personality.warmth}; });
+        check(ag && ag.look.style === "flock" && ag.warmth === "more", "it keeps its own look and personality: " + JSON.stringify(ag)); }
+      check(await pa.evaluate(() => { const i = document.querySelector('#menu [data-act="agent-edit"]'); return !i.hidden && i.textContent.trim() === "Edit Job hunter"; }),
+        "the chat's ... menu edits the open agent, by name");
       await pa.fill("#c-text", "Any new roles near me?"); await pa.click("#c-send");
       await pa.waitForFunction(() => !window.ThetaApp.state.streaming && document.querySelectorAll("#thread .msg.a").length > 0, null, {timeout: 15000}).catch(() => {});
       await sleep(400);

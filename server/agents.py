@@ -2,7 +2,9 @@
 instructions, and the apps it may use. Each has its own chat (messages are already kept per bot) and sees the
 same memory of the user as Theta does. Theta itself is always there and can't be removed or limited.
 
-Stored as the setting "agents": [{id, name, color, about, instructions, apps, created}], newest last.
+Stored as the setting "agents": [{id, name, color, about, instructions, apps, look, personality, created}], newest
+last. `look` is {style, dot}: its globe's shape (any of Theta's styles) and dot style; `personality` is {style,
+warmth, enthusiasm, emoji}, the same choices as Theta's own (server/account.py), and goes into its prompt.
 `apps` is None for every app, or a list of APP keys; the tools for apps it may not use are never offered.
 """
 import re
@@ -73,6 +75,17 @@ def _clean(body, partial=False, current=None):
         out["about"] = re.sub(r"\s+", " ", str(body.get("about") or "")).strip()[:140]
     if "instructions" in body or not partial:
         out["instructions"] = str(body.get("instructions") or "").strip()[:2000]
+    if "look" in body or not partial:
+        from .intro_steps import DOTS, STYLES as SHAPES
+        lk = body.get("look") if isinstance(body.get("look"), dict) else {}
+        shapes, dots = {v for _, v in SHAPES}, {v for _, v in DOTS}
+        out["look"] = {"style": lk.get("style") if lk.get("style") in shapes else "urchin",
+                       "dot": lk.get("dot") if lk.get("dot") in dots else "circle"}
+    if "personality" in body or not partial:
+        from .account import LEVELS, STYLES as TONES
+        pz = body.get("personality") if isinstance(body.get("personality"), dict) else {}
+        out["personality"] = {"style": pz.get("style") if pz.get("style") in TONES else "default",
+                              **{k: pz.get(k) if pz.get(k) in LEVELS else "default" for k in ("warmth", "enthusiasm", "emoji")}}
     if "apps" in body or not partial:
         apps = body.get("apps")
         out["apps"] = None if apps is None else [a for a in dict.fromkeys(str(x) for x in apps) if a in APPS]
@@ -141,6 +154,12 @@ def prompt_block(agent_id):
              "you share what you remember about the user, not your chats."]
     if a.get("about"):
         lines.append(f"What you're for: {a['about']}.")
+    pz = a.get("personality") or {}
+    from .account import _LEVEL_WORDS, _STYLE_WORDS
+    words = ([_STYLE_WORDS[pz["style"]]] if pz.get("style") in _STYLE_WORDS else []) + \
+        [_LEVEL_WORDS[(k, pz.get(k))] for k in ("warmth", "enthusiasm", "emoji") if (k, pz.get(k)) in _LEVEL_WORDS]
+    if words:
+        lines.append("Your personality (the user chose it for you; it replaces how they like Theta to talk): " + " ".join(words))
     if a.get("instructions"):
         lines.append("Their instructions for you (follow them over the general style above where they differ):\n"
                      + a["instructions"])

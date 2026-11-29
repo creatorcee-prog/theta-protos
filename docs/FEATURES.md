@@ -490,3 +490,9 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   Swipes: left for the next tab, right for the previous; right on Home opens Settings, left in Settings comes back.
   Left alone: a swipe on the chat's messages (it shows the times), the left-edge "back" swipe, sideways-scrolling
   rows, text fields and other open sheets.
+- Making or editing an agent, Theta included, is one sheet (web/features/agents.js): a live preview of its globe with
+  its name (and, for an agent, its job) under it, then Look (shape from Default, Marble or Forms; color; dots, shown
+  only for Default shapes), Instructions (and, for an agent, the apps it may use) and Personality (tone, warmth,
+  enthusiasm, emoji). An agent keeps its look and personality (server/agents.py `look`, `personality`; the
+  personality goes into its prompt) and its chat's globes and its Home chip wear its look. Theta's parts save where
+  they always lived. The chat's ... menu says "Edit <name>". Opening a chat no longer sends dots from Home's globe.
