@@ -1,0 +1,541 @@
+<title>Agent Orbit Tree</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root { --bg:#000; --card:#0f0f12; --line:#25252b; --fg:#f4f4f5; --muted:#8e8e93; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding-block: 28px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font-size: 28px; margin: 0 0 6px; text-wrap: balance; }
+p.lede { color: var(--muted); margin: 0 0 20px; max-width: 72ch; }
+.wrap { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+.phone { width: 390px; max-width: 100%; border-radius: 46px; border: 10px solid #1c1c1e; background: #000; overflow: hidden; flex: none; box-shadow: 0 30px 90px rgba(0,0,0,.7), 0 0 0 1px #2c2c2e; position: relative; }
+.phone canvas { width: 100%; height: 640px; display: block; touch-action: none; cursor: grab; }
+.phone canvas:active { cursor: grabbing; }
+.phone .top { position: absolute; top: 14px; left: 18px; right: 18px; display: flex; justify-content: space-between; pointer-events: none; }
+.phone .round { width: 40px; height: 40px; border-radius: 50%; background: rgba(44,44,48,.55); border: 1px solid rgba(255,255,255,.08); }
+.phone .cap { text-align: center; padding: 2px 18px 8px; }
+.phone .cap b { font-size: 20px; display: block; }
+.phone .cap span { color: var(--muted); font-size: 13px; }
+.phone .tabs { display: flex; justify-content: space-around; padding: 8px 8px 18px; color: var(--muted); font-size: 11px; }
+.side { flex: 1; min-width: 270px; display: grid; gap: 12px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px; }
+.card b { display: block; margin-bottom: 6px; }
+.card p { margin: 0; color: var(--muted); font-size: 14px; }
+.legend { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; font-size: 14px; }
+.legend svg { width: 34px; height: 22px; }
+.bar { display: flex; gap: 8px; flex-wrap: wrap; }
+.bar button { border: 1px solid var(--line); background: #16161a; color: var(--fg); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; }
+.bar button[aria-pressed="true"] { background: #fff; color: #000; font-weight: 600; }
+</style>
+<main>
+  <h1>The engine room: Theta, its agents and their workers</h1>
+  <p class="lede">Rebuilt from your 5/10 and the three reviews. Theta is a reactor core turning machined rings; power conduits carry work out to each agent and results back, through spinning relay processors; every agent runs its own orbit of workers, and each group's files live in its folder. It spins and tumbles on its own; drag to turn it, pinch or scroll to zoom, tap anything to read what it's doing.</p>
+  <div class="wrap">
+    <div class="phone" aria-label="Home, as a mockup">
+      <canvas id="tree" aria-label="Theta's engine: 3 agents, their workers and files, all working"></canvas>
+      <div class="top"><span class="round"></span><span class="round"></span></div>
+      <div class="cap"><b id="who">Theta</b><span id="what">3 agents · 15 workers · 12 files in use</span></div>
+      <div class="tabs"><span>Home</span><span>Chat</span><span>Projects</span><span>Today</span><span>Apps</span></div>
+    </div>
+    <div class="side">
+      <div class="card"><b>What you're looking at</b><div class="legend">
+        <svg viewBox="0 0 34 22"><circle cx="17" cy="11" r="9" fill="#bff6ff"/><ellipse cx="17" cy="11" rx="15" ry="5" fill="none" stroke="#5fe6ff" stroke-width="1.6"/></svg><span>Theta: the core, biggest and brightest</span>
+        <svg viewBox="0 0 34 22"><circle cx="17" cy="11" r="6.5" fill="#ffc94d"/><ellipse cx="17" cy="11" rx="12" ry="3.5" fill="none" stroke="#ffc94d" stroke-width="1.2" opacity=".7"/></svg><span>An agent, with its orbit ring</span>
+        <svg viewBox="0 0 34 22"><circle cx="17" cy="11" r="3.5" fill="#ffc94d" opacity=".9"/></svg><span>A worker, acting out its step</span>
+        <svg viewBox="0 0 34 22"><rect x="9" y="5" width="16" height="13" rx="1.5" fill="none" stroke="#ffc94d" stroke-width="1.4"/><path d="M9 9h7l2-2h7" fill="none" stroke="#ffc94d" stroke-width="1.4"/></svg><span>A group's folder (its files)</span>
+        <svg viewBox="0 0 34 22"><path d="M13 4h7l4 4v10H13z" fill="none" stroke="#ffc94d" stroke-width="1.4"/></svg><span>A file being read or written</span>
+        <svg viewBox="0 0 34 22"><rect x="12" y="6" width="10" height="10" fill="none" stroke="#9fe" stroke-width="1.3" transform="rotate(20 17 11)"/></svg><span>A relay processor on a conduit</span>
+      </div>
+      <p style="margin-top:10px">Color is the agent: gold Job hunter, violet Money, pink Trip planner; Theta's own light is cyan.</p></div>
+      <div class="card"><b>Angle</b><div class="bar" id="views"></div>
+        <p id="angle" style="margin-top:10px;font-variant-numeric:tabular-nums"></p>
+        <div class="bar" style="margin-top:8px"><button type="button" id="spin" aria-pressed="true">Auto-spin</button><button type="button" id="zin">Zoom in</button><button type="button" id="zout">Zoom out</button><button type="button" id="copy">Copy this angle</button></div></div>
+      <div class="card"><b>Conduits</b><div class="bar" id="lines"></div><p id="linenote" style="margin-top:8px"></p></div>
+      <div class="card"><b>Load</b><div class="bar" id="load"></div><p style="margin-top:8px">More work means more workers, faster flow and a harder-working core.</p></div>
+    </div>
+  </div>
+</main>
+<script>
+(() => {
+  const TAU = Math.PI * 2;
+  const col = (h, l, a, s = 95) => `hsla(${(h % 360 + 360) % 360},${s}%,${l}%,${a})`;
+
+  // ---------------------------------------------------------------- materials: how one particle is drawn
+  function particle(g, f, x, y, r, h, a) {
+    if (a <= 0.01) return;
+    g.fillStyle = col(h, 66, a); g.strokeStyle = col(h, 70, a);
+    if (f === "lattice") { g.fillRect(x - r * 0.9, y - r * 0.9, r * 1.8, r * 1.8); return; }
+    if (f === "crystal") { g.beginPath(); g.moveTo(x, y - r * 1.6); g.lineTo(x + r * 0.7, y); g.lineTo(x, y + r * 1.6); g.lineTo(x - r * 0.7, y); g.closePath(); g.fill(); return; }
+    if (f === "swarm") { g.shadowColor = col(h, 60, a); g.shadowBlur = r * 4; g.beginPath(); g.arc(x, y, r * 0.8, 0, TAU); g.fill(); g.shadowBlur = 0; return; }
+    if (f === "marble") { const gr = g.createRadialGradient(x, y, 0, x, y, r * 2.2); gr.addColorStop(0, `rgba(255,255,255,${a})`); gr.addColorStop(.35, col(h, 75, a * .8)); gr.addColorStop(1, col(h, 70, 0)); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r * 2.2, 0, TAU); g.fill(); return; }
+    if (f === "orbits") { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); g.fillStyle = col(h, 92, a); g.beginPath(); g.arc(x, y, r * 0.4, 0, TAU); g.fill(); return; }
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+  }
+  // the family's resting body: a small cloud in its own shape
+  const AV = 1.3;  // avatars bigger in the step animations
+  function marble(g, c, R, t, h, a = 1) {  // a glass sphere with light inside (the Marble family's body)
+    const glass = g.createRadialGradient(c.x - R * .2, c.y - R * .25, R * .05, c.x, c.y, R);
+    glass.addColorStop(0, `rgba(30,30,40,${.85 * a})`); glass.addColorStop(1, `rgba(8,8,14,${.95 * a})`);
+    g.globalCompositeOperation = "source-over"; g.fillStyle = glass; g.beginPath(); g.arc(c.x, c.y, R, 0, TAU); g.fill();
+    g.globalCompositeOperation = "lighter"; g.save(); g.beginPath(); g.arc(c.x, c.y, R * .97, 0, TAU); g.clip();
+    for (let k = 0; k < 3; k++) {  // ribbons of light turning inside
+      const hh = h + [0, 120, -60][k], ang = t * (0.6 + k * .25) + k * 2;
+      g.save(); g.translate(c.x, c.y); g.rotate(ang); g.scale(1, .32 + .1 * Math.sin(t + k));
+      const gr = g.createRadialGradient(0, 0, 0, 0, 0, R * .9); gr.addColorStop(0, col(hh, 75, .95 * a)); gr.addColorStop(.5, col(hh, 65, .45 * a)); gr.addColorStop(1, col(hh, 60, 0));
+      g.fillStyle = gr; g.beginPath(); g.arc(0, 0, R * .9, 0, TAU); g.fill(); g.restore();
+    }
+    const core = g.createRadialGradient(c.x, c.y, 0, c.x, c.y, R * .35); core.addColorStop(0, `rgba(255,255,255,${.85 * a})`); core.addColorStop(1, col(h, 80, 0));
+    g.fillStyle = core; g.beginPath(); g.arc(c.x, c.y, R * .35, 0, TAU); g.fill(); g.restore();
+    g.strokeStyle = col(h + 40, 85, .55 * a); g.lineWidth = Math.max(1, R * .04); g.beginPath(); g.arc(c.x, c.y, R * .98, 0, TAU); g.stroke();  // the Fresnel rim
+    const hl = g.createRadialGradient(c.x - R * .35, c.y - R * .45, 0, c.x - R * .35, c.y - R * .45, R * .3); hl.addColorStop(0, `rgba(255,255,255,${.35 * a})`); hl.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = hl; g.beginPath(); g.arc(c.x - R * .35, c.y - R * .45, R * .3, 0, TAU); g.fill();
+  }
+  function body(g, f, c, R, t, h, a = 1, n = 60) {
+    R *= AV; a = Math.min(1, a * 1.25);
+    const halo = g.createRadialGradient(c.x, c.y, 0, c.x, c.y, R * 1.5); halo.addColorStop(0, col(h, 65, .28 * a)); halo.addColorStop(1, col(h, 60, 0));
+    g.fillStyle = halo; g.beginPath(); g.arc(c.x, c.y, R * 1.5, 0, TAU); g.fill();  // brighter: a glow behind every avatar
+    if (f === "marble") { marble(g, c, R, t, h, a); return; }
+    for (let i = 0; i < n; i++) {
+      let x, y;
+      if (f === "lattice") { const k = Math.round(Math.cbrt(n)), gx = i % k, gy = Math.floor(i / k) % k, gz = Math.floor(i / k / k); const s = R * 0.6, X = (gx / (k - 1) - .5) * s * 2, Y = (gy / (k - 1) - .5) * s * 2, Z = (gz / (k - 1) - .5) * s * 2, ya = t * .4; x = X * Math.cos(ya) + Z * Math.sin(ya); y = Y * .9 + (Z * Math.cos(ya) - X * Math.sin(ya)) * .25; }
+      else if (f === "wave") { const s = i % 6, u = Math.floor(i / 6) / (n / 6); x = (u * 2 - 1) * R; y = (s - 2.5) * R * 0.16 + Math.sin(u * 7 + t * 2 + s) * R * 0.05; }
+      else if (f === "orbits") { const ring = i % 3, ang = i * 0.7 + t * (0.6 + ring * 0.3); x = Math.cos(ang) * R * (0.4 + ring * 0.25); y = Math.sin(ang) * R * (0.4 + ring * 0.25) * (0.35 + ring * 0.2); }
+      else { const yy = 1 - (i + .5) / n * 2, rr = Math.sqrt(1 - yy * yy), th = i * 2.39996 + t * .4; x = Math.cos(th) * rr * R * (f === "swarm" ? 1 + 0.15 * Math.sin(t * 2 + i) : 1); y = yy * R; }
+      particle(g, f, c.x + x, c.y + y, R * 0.06, h + (i % 5) * 6, a * (0.75 + 0.25 * Math.sin(i + t)));
+    }
+    if (f === "orbits") { g.fillStyle = col(h + 30, 80, .9 * a); g.beginPath(); g.arc(c.x, c.y, R * .12, 0, TAU); g.fill(); }
+  }
+
+  // ---------------------------------------------------------------- the props: one choreography per step, in the family's material
+  const ease = k => k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+  function act(g, f, a, c, R, t, h) {
+    const cyc = (t % 3) / 3, P = (x, y, r = R * .05, hh = h, al = 1) => particle(g, f, x, y, r, hh, al);
+    g.lineCap = "round"; g.lineJoin = "round";
+    if (f === "marble" && ["search", "write", "send", "call", "helpers", "file", "wait"].includes(a)) { marbleAct(g, a, c, R, t, h, cyc, P); return; }
+    if (a === "search") {
+      if (f === "swarm") { body(g, f, c, R * .55, t, h, .8, 40); for (let k = 0; k < 6; k++) { const ang = k / 6 * TAU + .3, d = Math.sin(cyc * Math.PI) * R * 1.0; P(c.x + Math.cos(ang) * d, c.y + Math.sin(ang) * d, R * .05, h + 20, 1); if (cyc > .45 && cyc < .55) P(c.x + Math.cos(ang) * d, c.y + Math.sin(ang) * d, R * .12, 50, .5); } return; }
+      if (f === "wave") { body(g, f, c, R * .5, t, h, .6, 36); for (let k = 0; k < 3; k++) { const q = (cyc + k / 3) % 1; g.strokeStyle = col(h, 70, (1 - q) * .8); g.lineWidth = 2; g.beginPath(); g.arc(c.x, c.y, q * R * 1.3, 0, TAU); g.stroke(); } const eq = (cyc * 2) % 1; P(c.x + R * .9, c.y - R * .3, R * .07, 50, eq > .6 ? 1 - (eq - .6) * 2.5 : 0); return; }
+      if (f === "orbits") { body(g, f, c, R * .6, t, h, .7, 30); const q = Math.sin(cyc * Math.PI), ang = t * 1.4; const px = c.x + Math.cos(ang) * R * (.6 + .5 * q), py = c.y + Math.sin(ang) * R * (.6 + .5 * q) * .6; g.strokeStyle = col(h, 70, .4); g.lineWidth = 1.5; g.beginPath(); g.moveTo(c.x, c.y); g.lineTo(px, py); g.stroke(); P(px, py, R * .08, 40); g.strokeStyle = col(40, 70, .5 * q); g.beginPath(); g.arc(px, py, R * .25 * q, ang - .6, ang + .6); g.stroke(); return; }
+      if (f === "lattice") { body(g, f, c, R, t, h, .5, 64); const y = c.y + (ease(cyc) * 2 - 1) * R * .7; g.fillStyle = col(h, 70, .25); g.fillRect(c.x - R * .8, y - 2, R * 1.6, 4); for (let k = 0; k < 4; k++) P(c.x + (k - 1.5) * R * .35, y, R * .07, 50, Math.abs(Math.sin(k * 3 + t * 3)) > .7 ? 1 : 0); return; }
+      if (f === "crystal") { body(g, f, c, R * .55, t, h, .7, 30); const ang = -1 + Math.sin(t * 1.5) * .8; const g2 = g.createLinearGradient(c.x, c.y, c.x + Math.cos(ang) * R * 1.6, c.y + Math.sin(ang) * R * 1.6); g2.addColorStop(0, col(h, 80, .6)); g2.addColorStop(1, col(h, 80, 0)); g.strokeStyle = g2; g.lineWidth = R * .18; g.beginPath(); g.moveTo(c.x, c.y); g.lineTo(c.x + Math.cos(ang) * R * 1.6, c.y + Math.sin(ang) * R * 1.6); g.stroke(); if (Math.abs(Math.sin(t * 1.5)) < .15) P(c.x + Math.cos(ang) * R * 1.1, c.y + Math.sin(ang) * R * 1.1, R * .1, 50); return; }
+      // dots: a magnifier of dots sweeping across the globe
+      body(g, f, c, R, t, h, .45, 60); const mx = c.x + Math.sin(t * 1.3) * R * .45, my = c.y + Math.cos(t * 1.1) * R * .3;
+      for (let k = 0; k < 18; k++) P(mx + Math.cos(k / 18 * TAU) * R * .32, my + Math.sin(k / 18 * TAU) * R * .32, R * .045, h + 10);
+      for (let k = 0; k < 5; k++) P(mx + R * (.25 + k * .08), my + R * (.25 + k * .08), R * .05, h + 10);
+      return;
+    }
+    if (a === "read") {
+      body(g, f, { x: c.x - R * .75, y: c.y }, R * .32, t, h, .8, 24);
+      for (let line = 0; line < 5; line++) { const y = c.y - R * .5 + line * R * .25, off = ((t * 40 + line * 30) % (R * 1.2)); const len = R * (.6 + .3 * Math.sin(line * 2)); for (let k = 0; k < 8; k++) { const x = c.x - R * .2 + ((k / 8) * len + off) % (R * 1.2); P(x, y, R * .03, h + line * 5, .4 + .6 * (1 - Math.abs((x - c.x) / R))); } }
+      if (f === "orbits") { g.strokeStyle = col(h, 70, .25); g.beginPath(); g.ellipse(c.x + R * .3, c.y, R * .55, R * .6, 0, 0, TAU); g.stroke(); }
+      return;
+    }
+    if (a === "write") {
+      body(g, f, { x: c.x - R * .6, y: c.y - R * .4 }, R * .3, t, h, .8, 24);
+      const prog = cyc;
+      for (let line = 0; line < 3; line++) { const lp = Math.min(1, Math.max(0, prog * 3 - line)); const y = c.y + line * R * .28 - R * .05; const x0 = c.x - R * .7, w = R * 1.4 * lp;
+        if (f === "wave") { g.strokeStyle = col(h, 72, .9); g.lineWidth = 2; g.beginPath(); for (let x = 0; x <= w; x += 3) g.lineTo(x0 + x, y + Math.sin(x * .12 + line) * R * .05); g.stroke(); }
+        else for (let x = 0; x < w; x += R * .09) P(x0 + x, y, R * .04, h + 8, .9);
+        if (lp > 0 && lp < 1) { P(x0 + w, y - R * .06, R * .07, 50); } }
+      return;
+    }
+    if (a === "send") {
+      const q = ease(cyc), sx = c.x - R * .4 + q * R * 1.8, sy = c.y + R * .1 - q * R * .9;
+      body(g, f, { x: c.x - R * .4, y: c.y + R * .1 }, R * .45, t, h, .8, 36);
+      if (f === "swarm") { for (let k = 0; k < 7; k++) { const off = Math.abs(k - 3); P(sx - off * R * .1, sy + (k - 3) * R * .07 + off * R * .02, R * .045, h + 20, 1 - q * .6); } return; }
+      if (f === "orbits") { for (let k = 0; k < 12; k++) P(sx - k * R * .06, sy + k * R * .03, R * .06 * (1 - k / 12), 30 + k * 4, (1 - k / 12) * (1 - q * .5)); return; }
+      if (f === "wave") { g.strokeStyle = col(h, 72, 1 - q); g.lineWidth = 2.5; g.beginPath(); for (let x = -R * .4; x <= R * .4; x += 3) g.lineTo(sx + x, sy + Math.sin(x * .2) * R * .1 * Math.exp(-(x * x) / (R * R * .05))); g.stroke(); return; }
+      if (f === "crystal") { g.save(); g.translate(sx, sy); g.rotate(-.45); g.fillStyle = col(h, 75, 1 - q * .4); g.beginPath(); g.moveTo(R * .25, 0); g.lineTo(-R * .15, -R * .06); g.lineTo(-R * .15, R * .06); g.closePath(); g.fill(); g.restore(); return; }
+      if (f === "lattice") { for (let k = 0; k < 4; k++) P(sx - k * R * .06, sy, R * .05, h + 15, 1 - q * .5); return; }
+      // dots: a paper plane made of dots
+      const pts = [[0, 0], [-.3, -.12], [-.3, .02], [-.22, .1], [-.12, -.05], [-.2, -.08], [-.1, .02]];
+      for (const [px, py] of pts) P(sx + px * R, sy + py * R, R * .045, h + 10, 1 - q * .5);
+      return;
+    }
+    if (a === "browse") {
+      const w = R * 1.6, hh = R * 1.15, x0 = c.x - w / 2, y0 = c.y - hh / 2;
+      g.strokeStyle = col(h, 70, .7); g.lineWidth = 1.5; g.strokeRect(x0, y0, w, hh); g.beginPath(); g.moveTo(x0, y0 + R * .16); g.lineTo(x0 + w, y0 + R * .16); g.stroke();
+      for (let k = 0; k < 3; k++) P(x0 + R * (.08 + k * .09), y0 + R * .08, R * .03, [0, 40, 120][k]);
+      g.save(); g.beginPath(); g.rect(x0 + 2, y0 + R * .18, w - 4, hh - R * .2); g.clip();
+      const sc = (t * R * .25) % (R * .5);
+      for (let row = 0; row < 7; row++) { const y = y0 + R * .3 + row * R * .25 - sc; for (let k = 0; k < (row % 3 === 0 ? 4 : 9); k++) P(x0 + R * .12 + k * R * .15, y, row % 3 === 0 ? R * .06 : R * .03, h + row * 6, .8); }
+      g.restore();
+      body(g, f, { x: x0 + w - R * .05, y: y0 + hh * .7 }, R * .14, t, h, .9, 14);
+      return;
+    }
+    if (a === "call") {
+      body(g, f, c, R * .55, t, h, .85, 40);
+      const lv = .5 + .5 * Math.sin(t * 9) * Math.sin(t * 2.3);
+      if (f === "wave" || f === "lattice") { for (let k = -6; k <= 6; k++) { const hgt = R * .08 + R * .5 * lv * Math.abs(Math.sin(k * .8 + t * 7)); P(c.x + k * R * .12, c.y + R * .85 - hgt, R * .035, h + 20, .9); } }
+      for (let k = 0; k < 3; k++) { const q = (t * .8 + k / 3) % 1; g.strokeStyle = col(h + 20, 70, (1 - q) * .7 * (.4 + lv)); g.lineWidth = 2; g.beginPath(); g.arc(c.x, c.y, R * (.6 + q * .7), -1, 1); g.stroke(); g.beginPath(); g.arc(c.x, c.y, R * (.6 + q * .7), Math.PI - 1, Math.PI + 1); g.stroke(); }
+      return;
+    }
+    if (a === "helpers") {
+      body(g, f, c, R * .55, t, h, .9, 40);
+      for (let k = 0; k < 3; k++) { const ang = k / 3 * TAU + t * .7, d = R * (.85 + .1 * Math.sin(t * 2 + k)), q = Math.min(1, cyc * 3); const x = c.x + Math.cos(ang) * d * q, y = c.y + Math.sin(ang) * d * q;
+        body(g, f, { x, y }, R * .2, t + k, h + 30 + k * 25, .9, 16); g.strokeStyle = col(h, 70, .15); g.beginPath(); g.moveTo(c.x, c.y); g.lineTo(x, y); g.stroke(); }
+      return;
+    }
+    if (a === "image") {
+      const w = R * 1.3, x0 = c.x - w / 2, y0 = c.y - w / 2, n = 10, done = cyc * n * n;
+      g.strokeStyle = col(0, 0, .3, 0); g.lineWidth = 1; g.strokeRect(x0, y0, w, w);
+      for (let i = 0; i < n * n; i++) { if (i > done) break; const gx = i % n, gy = Math.floor(i / n); const hue = f === "crystal" ? gx * 30 : h + gy * 14 + gx * 6;
+        const x = x0 + (gx + .5) * w / n, y = y0 + (gy + .5) * w / n; g.fillStyle = col(hue, 50 + 15 * Math.sin(gx + gy), .9); if (f === "lattice") g.fillRect(x - w / n / 2 + 1, y - w / n / 2 + 1, w / n - 2, w / n - 2); else P(x, y, w / n * .4, hue, .9); }
+      if (f === "crystal") { body(g, f, { x: c.x - R * .9, y: c.y - R * .7 }, R * .18, t, h, .9, 10); }
+      return;
+    }
+    if (a === "file") {
+      const fx = c.x + R * .45, fy = c.y + R * .35;
+      g.strokeStyle = col(h, 70, .7); g.lineWidth = 1.5; g.beginPath(); g.moveTo(fx - R * .4, fy - R * .15); g.lineTo(fx - R * .15, fy - R * .15); g.lineTo(fx - R * .08, fy - R * .24); g.lineTo(fx + R * .4, fy - R * .24); g.lineTo(fx + R * .4, fy + R * .3); g.lineTo(fx - R * .4, fy + R * .3); g.closePath(); g.stroke();
+      body(g, f, { x: c.x - R * .45, y: c.y - R * .35 }, R * .35, t, h, .8, 30);
+      for (let k = 0; k < 8; k++) { const q = ((cyc + k / 8) % 1), e = ease(q); const x = c.x - R * .45 + (fx - c.x + R * .45) * e, y = c.y - R * .35 + (fy - c.y + R * .35) * e - Math.sin(e * Math.PI) * R * .35; P(x, y, R * .04, h + 10, 1 - q * .7); }
+      g.fillStyle = col(h, 80, .9); g.font = `${R * .14}px system-ui`; g.fillText("#tag", fx - R * .3, fy + R * .12);
+      return;
+    }
+    if (a === "wait") {
+      const b = .5 + .5 * Math.sin(t * 1.6);
+      body(g, f, c, R * (.7 + .04 * b), t * .3, h + 40 * b, .55 + .45 * b, 50);
+      g.strokeStyle = col(h + 40, 72, .25 + .35 * b); g.lineWidth = 2; g.beginPath(); g.arc(c.x, c.y, R * (.95 + .08 * b), 0, TAU); g.stroke();
+      g.fillStyle = col(h + 40, 90, .5 + .5 * b); g.font = `600 ${R * .35}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("?", c.x, c.y); g.textAlign = "start"; g.textBaseline = "alphabetic";
+    }
+  }
+
+  function marbleAct(g, a, c, R, t, h, cyc, P) {
+    const M = R * AV * .62;
+    if (a === "search") { body(g, "marble", c, R * .62, t, h); const ang = -.9 + Math.sin(t * 1.2) * .9;
+      const bm = g.createLinearGradient(c.x, c.y, c.x + Math.cos(ang) * R * 1.8, c.y + Math.sin(ang) * R * 1.8); bm.addColorStop(0, col(h + 40, 85, .75)); bm.addColorStop(1, col(h + 40, 80, 0));
+      g.fillStyle = bm; g.beginPath(); g.moveTo(c.x + Math.cos(ang - .5) * M, c.y + Math.sin(ang - .5) * M); g.lineTo(c.x + Math.cos(ang - .22) * R * 1.8, c.y + Math.sin(ang - .22) * R * 1.8);
+      g.lineTo(c.x + Math.cos(ang + .22) * R * 1.8, c.y + Math.sin(ang + .22) * R * 1.8); g.lineTo(c.x + Math.cos(ang + .5) * M, c.y + Math.sin(ang + .5) * M); g.closePath(); g.fill();
+      if (Math.abs(Math.sin(t * 1.2)) < .2) P(c.x + Math.cos(ang) * R * 1.3, c.y + Math.sin(ang) * R * 1.3, R * .09, 50); return; }
+    if (a === "write") { const o = {x: c.x - R * .55, y: c.y - R * .3}; body(g, "marble", o, R * .4, t, h); const w = R * 1.5 * cyc;
+      g.lineWidth = R * .05; for (const [lw, al] of [[R * .12, .2], [R * .05, .9]]) { g.lineWidth = lw; g.strokeStyle = col(h + 30, 80, al); g.beginPath(); g.moveTo(o.x + R * .25, o.y + R * .2);
+        for (let x = 0; x <= w; x += 4) g.lineTo(o.x + R * .25 + x, c.y + R * .4 + Math.sin(x * .09) * R * .08); g.stroke(); } P(o.x + R * .25 + w, c.y + R * .4 + Math.sin(w * .09) * R * .08, R * .07, 50); return; }
+    if (a === "send") { body(g, "marble", {x: c.x - R * .35, y: c.y + R * .15}, R * .55, t, h); const q = ease(cyc);
+      P(c.x - R * .35 + q * R * 1.6, c.y + R * .15 - q * R * .9 - Math.sin(q * Math.PI) * R * .2, R * .1 * (1 - q * .4), h + 40, 1 - q * .4); return; }
+    if (a === "call") { body(g, "marble", c, R * .7, t, h); const lv = .5 + .5 * Math.sin(t * 9) * Math.sin(t * 2.3);
+      g.strokeStyle = "rgba(255,255,255,.85)"; g.lineWidth = 2; g.beginPath(); for (let x = -M * .9; x <= M * .9; x += 3) g.lineTo(c.x + x, c.y + Math.sin(x * .12 + t * 10) * M * .35 * lv * Math.cos(x / M * 1.5)); g.stroke(); return; }
+    if (a === "helpers") { body(g, "marble", c, R * .55, t, h); for (let k = 0; k < 3; k++) { const ang = k / 3 * TAU + t * .6, q = Math.min(1, cyc * 2.5);
+      body(g, "marble", {x: c.x + Math.cos(ang) * R * .95 * q, y: c.y + Math.sin(ang) * R * .95 * q}, R * .2, t + k, h + 40 + k * 40); } return; }
+    if (a === "file") { body(g, "marble", {x: c.x - R * .45, y: c.y - R * .35}, R * .4, t, h); const jx = c.x + R * .5, jy = c.y + R * .45;
+      g.strokeStyle = "rgba(255,255,255,.55)"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(jx - R * .28, jy - R * .3); g.lineTo(jx - R * .28, jy + R * .3); g.quadraticCurveTo(jx, jy + R * .4, jx + R * .28, jy + R * .3); g.lineTo(jx + R * .28, jy - R * .3); g.stroke();
+      const e = ease(cyc); P(c.x - R * .45 + (jx - c.x + R * .45) * e, c.y - R * .35 + (jy - c.y + R * .35) * e - Math.sin(e * Math.PI) * R * .4, R * .08, h + 40);
+      for (let k = 0; k < 4; k++) P(jx + (k - 1.5) * R * .1, jy + R * .22, R * .05, h + k * 30, .8); return; }
+    if (a === "wait") { const b = .5 + .5 * Math.sin(t * 1.6); body(g, "marble", c, R * (.7 + .03 * b), t * .4, h + 40 * b, .6 + .4 * b);
+      g.strokeStyle = col(h + 40, 80, .3 + .5 * b); g.lineWidth = 3; g.beginPath(); g.arc(c.x, c.y, R * AV * .7 * (1.12 + .06 * b), 0, TAU); g.stroke(); }
+  }
+
+
+
+  // ---------------------------------------------------------------- the scene
+  const AG = [
+    {name: "Job hunter", fam: "swarm", hue: 44, kind: "search", what: "Searching job boards for remote product roles",
+     files: ["Cover letter.docx", "Remote PM jobs.csv", "Resume.pdf", "Email to send.eml"]},
+    {name: "Money", fam: "crystal", hue: 272, kind: "read", what: "Reading this month's card statements",
+     files: ["Card receipts.pdf", "Subscriptions.md", "Nov statement.csv", "Image 2.png"]},
+    {name: "Trip planner", fam: "marble", hue: 322, kind: "write", what: "Writing the Zion itinerary",
+     files: ["Zion itinerary.md", "Packing list.md", "Trail map.pdf", "Lodging options.csv"]},
+  ];
+  const KINDS = ["search", "read", "write", "browse", "send", "image", "file", "read", "search", "write", "browse", "call", "read", "file", "search"];
+  const WHAT = {search: "Searching", read: "Reading", write: "Writing", send: "Sending", browse: "Browsing", call: "On a call", image: "Making an image", file: "Filing it away", helpers: "Splitting the work"};
+  let perAgent = [6, 5, 4], speed = 1;
+  const cam = {yaw: 0.5, pitch: 1.0, zoom: 1, spin: true, tumble: 0, idle: 0};
+  const VIEWS = [["Hero", 0.5, 1.0], ["Top-down", 0.3, 1.25], ["Side", 0.2, 0.12], ["Low", 1.1, -0.3]];
+  const LINES = {
+    light: ["Light", "Beams of light; work goes out as photons with trails, results come back brighter."],
+    cable: ["Cable", "Heavy armored cables; capsules ride inside, the cable swelling around each one."],
+    circuit: ["Circuit board", "Right-angle traces with vias; trains of bits, lit 1s and hollow 0s, run along them."],
+    fiber: ["Fiber optic", "Bundles of glowing strands; streaks of colored light race up every strand."],
+    lightning: ["Lightning", "Arcs of current; each result is the strike itself, flashing up to its boss."],
+  };
+  let line = "fiber", focus = null;
+  const cv = document.getElementById("tree"), who = document.getElementById("who"), what = document.getElementById("what");
+  const mkBar = (id, items, on, pick) => { const bar = document.getElementById(id); for (const [k, label] of items) { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.setAttribute("aria-pressed", String(k === on));
+    b.addEventListener("click", () => { [...bar.children].forEach(x => x.setAttribute("aria-pressed", String(x === b))); pick(k); }); bar.append(b); } };
+  mkBar("load", [["calm", "Calm"], ["asked", "Working (6, 5, 4)"], ["busy", "Flat out (9, 8, 7)"]], "asked", k => { perAgent = {calm: [1, 1, 1], asked: [6, 5, 4], busy: [9, 8, 7]}[k]; speed = {calm: .55, asked: 1, busy: 1.6}[k]; });
+  mkBar("lines", Object.entries(LINES).map(([k, v]) => [k, v[0]]), line, k => { line = k; document.getElementById("linenote").textContent = LINES[k][1]; });
+  document.getElementById("linenote").textContent = LINES[line][1];
+  mkBar("views", VIEWS.map(v => [v[0], v[0]]), "Hero", k => { const v = VIEWS.find(x => x[0] === k); cam.yaw = v[1]; cam.pitch = v[2]; setSpin(false); cam.idle = performance.now(); });
+  const spinB = document.getElementById("spin"); const setSpin = on => { cam.spin = on; spinB.setAttribute("aria-pressed", String(on)); };
+  spinB.addEventListener("click", () => setSpin(!cam.spin));
+  document.getElementById("zin").addEventListener("click", () => { cam.zoom = Math.min(2.2, cam.zoom * 1.15); });
+  document.getElementById("zout").addEventListener("click", () => { cam.zoom = Math.max(0.55, cam.zoom / 1.15); });
+  const angleText = () => `Turn ${Math.round(((cam.yaw * 180 / Math.PI) % 360 + 360) % 360)}°, tilt ${Math.round(cam.pitch * 180 / Math.PI)}°, zoom ${cam.zoom.toFixed(2)}×, conduits: ${LINES[line][0]}`;
+  document.getElementById("copy").addEventListener("click", async e => { try { await navigator.clipboard.writeText(angleText()); e.target.textContent = "Copied"; } catch (err) { e.target.textContent = "Select the line above"; } setTimeout(() => { e.target.textContent = "Copy this angle"; }, 1500); });
+  const pts = new Map(); let moved = 0;
+  cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, {x: e.clientX, y: e.clientY}); moved = 0; });
+  cv.addEventListener("pointermove", e => {
+    const p = pts.get(e.pointerId); if (!p) return;
+    if (pts.size === 2) { const [a, b] = [...pts.values()], d0 = Math.hypot(a.x - b.x, a.y - b.y); p.x = e.clientX; p.y = e.clientY; const [c, d2] = [...pts.values()], d1 = Math.hypot(c.x - d2.x, c.y - d2.y); if (d0) cam.zoom = Math.max(.55, Math.min(2.2, cam.zoom * d1 / d0)); return; }
+    const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
+    cam.yaw += dx * 0.01; cam.pitch = Math.max(-1.4, Math.min(1.45, cam.pitch + dy * 0.01)); if (moved > 4) setSpin(false); cam.idle = performance.now();
+  });
+  const up = e => pts.delete(e.pointerId);
+  cv.addEventListener("pointerup", e => { if (moved < 5) tap(e); up(e); }); cv.addEventListener("pointercancel", up);
+  cv.addEventListener("wheel", e => { e.preventDefault(); cam.zoom = Math.max(.55, Math.min(2.2, cam.zoom * Math.exp(-e.deltaY * 0.0015))); }, {passive: false});
+
+  // the world: Theta at the center; agents on a staggered triangle; workers around each; folder behind each group
+  const SPOT = [{r: 1.45, y: -.5, a: -Math.PI / 2}, {r: 1.3, y: .55, a: -Math.PI / 2 + TAU / 3}, {r: 1.4, y: .05, a: -Math.PI / 2 + 2 * TAU / 3}];
+  const STARS = Array.from({length: 520}, (_, i) => { const y = 1 - (i + .5) / 520 * 2, r = Math.sqrt(1 - y * y), th = i * 2.39996, R = 6 + (i * 7 % 5);
+    return {p: [Math.cos(th) * r * R, y * R, Math.sin(th) * r * R], b: .3 + (i * 13 % 10) / 14, tw: i * .7}; });
+  function world(t) {
+    const out = {agents: [], workers: [], folders: [], files: [], extras: [], relays: []};
+    AG.forEach((a, i) => {
+      const sp = SPOT[i], ang = sp.a + t * .03, p = [Math.cos(ang) * sp.r, sp.y + .04 * Math.sin(t * .5 + i), Math.sin(ang) * sp.r];
+      const A = Object.assign({p, ang, ringTilt: [.9, -.7, .4][i], i}, a); out.agents.push(A);
+      out.relays.push({p: [p[0] * .5, p[1] * .5 + .08, p[2] * .5], hue: a.hue, i});
+      const n = Math.min(perAgent[i], 7), extra = perAgent[i] - n;
+      for (let k = 0; k < n; k++) {
+        const u = n === 1 ? .5 : k / (n - 1), th = (u - .5) * 2.7 + Math.sin(t * .3 + k) * .04;
+        const ph = [-.62, .5, -.18, .72, .12, -.45, .3][k % 7], rr = [.5, .64, .56, .7, .52, .62, .58][(k + i) % 7];
+        const dir = [Math.cos(ang + th) * Math.cos(ph), Math.sin(ph), Math.sin(ang + th) * Math.cos(ph)];
+        const w = {p: [p[0] + dir[0] * rr, p[1] + dir[1] * rr, p[2] + dir[2] * rr], fam: a.fam, hue: a.hue + 10 + k * 5, kind: KINDS[(i * 5 + k) % KINDS.length], boss: A, k};
+        w.name = `w${k + 1}.${a.name.toLowerCase().replace(/\s+/g, "-")}@home`; w.what = WHAT[w.kind]; out.workers.push(w);
+      }
+      if (extra > 0) out.extras.push({p: [p[0] + Math.cos(ang) * .62, p[1] - .55, p[2] + Math.sin(ang) * .62], n: extra, hue: a.hue});
+      const F = {boss: A, hue: a.hue, name: a.name === "Money" ? "Money files" : a.name + " files", p: [p[0] + Math.cos(ang) * 1.0, p[1] - .42, p[2] + Math.sin(ang) * 1.0]};
+      out.folders.push(F);
+      const ws = out.workers.filter(w => w.boss === A);
+      ws.forEach((w, k) => {
+        const ph0 = t * .2 * speed + k * .37 + 3 + i, cyc = ph0 % 1;
+        if (["read", "search", "browse", "file"].includes(w.kind)) {
+          const o1 = Math.sin(Math.min(1, cyc / .85) * Math.PI);
+          if (o1 > .04) out.files.push({name: a.files[(k + Math.floor(ph0)) % a.files.length], hue: a.hue, home: F.p, with: w, amt: o1 * .9, mode: "in"});
+        } else if (["write", "image"].includes(w.kind) && cyc < .9) {
+          const q = cyc / .9, e = q * q * (3 - 2 * q);
+          out.files.push({name: w.kind === "image" ? "Image 2.png" : a.files[0], hue: a.hue + 25, home: F.p, with: w, amt: 1 - e, mode: "out", born: q});
+        } else if (w.kind === "send" && cyc < .9) {
+          const q = cyc / .9; out.files.push({name: "Email to send.eml", hue: a.hue + 25, home: [w.p[0] + Math.cos(ang) * 1.1, w.p[1] + .5, w.p[2] + Math.sin(ang) * 1.1], with: w, amt: 1 - q, mode: "send", fade: 1 - Math.max(0, (q - .55) / .45)});
+        }
+      });
+    });
+    for (const f of out.files) { const k = f.amt, wp = f.with.p; f.p = [f.home[0] + (wp[0] - f.home[0]) * k, f.home[1] + (wp[1] - f.home[1]) * k, f.home[2] + (wp[2] - f.home[2]) * k]; }
+    return out;
+  }
+  let W = 0, H = 0, S = 0, d = 1;
+  function project(p) {
+    const pitch = cam.pitch + .16 * Math.sin(cam.tumble), roll = .08 * Math.sin(cam.tumble * .7);
+    const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const x1 = p[0] * cy - p[2] * sy, z1 = p[0] * sy + p[2] * cy, y1 = p[1] * cp - z1 * sp, z2 = p[1] * sp + z1 * cp;
+    const f = 3.6, k = f / Math.max(.4, f + z2) * cam.zoom;
+    const xr = x1 * Math.cos(roll) - y1 * Math.sin(roll), yr = x1 * Math.sin(roll) + y1 * Math.cos(roll);
+    return {x: W / 2 + xr * S * .22 * k, y: H * .47 + yr * H * .2 * k, z: z2, k};
+  }
+  const near = z => Math.max(0, Math.min(1, (2 - z) / 4));  // 1 near, 0 far
+
+  // ---------------------------------------------------------------- drawing helpers
+  // a glow is a cached sprite per color, drawn scaled (a fresh gradient for each of hundreds of lights a frame was slow)
+  const GLOWS = new Map();
+  function glowSprite(hue, l) {
+    const key = (Math.round(((hue % 360) + 360) % 360 / 4) * 4) + "|" + Math.round(l / 5) * 5; let c = GLOWS.get(key); if (c) return c;
+    const [h, ll] = key.split("|").map(Number); c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, col(h, Math.min(97, ll + 20), 1)); gr.addColorStop(.35, col(h, ll, .5)); gr.addColorStop(1, col(h, ll, 0)); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); GLOWS.set(key, c); return c;
+  }
+  const glow = (g, x, y, r, hue, a, l = 70) => { if (a <= .01 || r <= .2) return; const o = g.globalAlpha; g.globalAlpha = o * Math.min(1, a); g.drawImage(glowSprite(hue, l), x - r, y - r, 2 * r, 2 * r); g.globalAlpha = o; };
+  const strokeP = (g, P, style, w) => { g.strokeStyle = style; g.lineWidth = w; g.beginPath(); P.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.stroke(); };
+  function bez(a, b, bend, n = 28) { const mx = (a.x + b.x) / 2 + (a.y - b.y) * bend, my = (a.y + b.y) / 2 + (b.x - a.x) * bend, o = []; for (let i = 0; i <= n; i++) { const q = i / n, u = 1 - q; o.push({x: u * u * a.x + 2 * u * q * mx + q * q * b.x, y: u * u * a.y + 2 * u * q * my + q * q * b.y}); } return o; }
+  function along(P, q) { q = Math.max(0, Math.min(1, q)); let tot = 0; const L = []; for (let i = 1; i < P.length; i++) { const l = Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y); L.push(l); tot += l; } let w = q * tot;
+    for (let i = 1; i < P.length; i++) { if (w <= L[i - 1]) { const f = w / (L[i - 1] || 1); return {x: P[i - 1].x + (P[i].x - P[i - 1].x) * f, y: P[i - 1].y + (P[i].y - P[i - 1].y) * f}; } w -= L[i - 1]; } return P[P.length - 1]; }
+  const sub = (P, a, b, n = 10) => Array.from({length: n + 1}, (_, i) => along(P, a + (b - a) * i / n));
+
+  // a conduit: primary (Theta to an agent) is heavy and busy; secondary (agent to worker) is lighter
+  function conduit(g, A, B, hue, t, seed, primary, dep) {
+    const a = .35 + .65 * dep, wd = (primary ? 2.4 : 1) * d, N = primary ? 9 : 2, sp = (primary ? .5 : .42) * speed;
+    g.lineCap = "round"; g.lineJoin = "round";
+    const flows = q => Array.from({length: N}, (_, i) => (q + i / N) % 1);
+    if (line === "cable") {
+      const sag = Math.hypot(A.x - B.x, A.y - B.y) * (primary ? .18 : .25), mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2 + sag, P = [];
+      for (let i = 0; i <= 30; i++) { const s2 = i / 30, u = 1 - s2; P.push({x: u * u * A.x + 2 * u * s2 * mx + s2 * s2 * B.x, y: u * u * A.y + 2 * u * s2 * my + s2 * s2 * B.y}); }
+      g.globalCompositeOperation = "source-over"; strokeP(g, P, `rgba(14,14,18,${a})`, wd * 3.2); strokeP(g, P, col(hue, 40, .75 * a), wd * 2.2);
+      for (let i = 1; i < 30; i += 3) { const p = P[i]; g.fillStyle = `rgba(255,255,255,${.12 * a})`; g.fillRect(p.x - .6 * d, p.y - wd, 1.2 * d, wd * 2); }  // armor bands
+      for (const q of flows(t * sp + seed * .13)) { const c = sub(P, 1 - q - .035, 1 - q + .035, 4); strokeP(g, c, col(hue, 75, a), wd * 3.6); strokeP(g, c.map(p => ({x: p.x, y: p.y - wd * .5})), `rgba(255,255,255,${.6 * a})`, wd * .7); }
+      g.globalCompositeOperation = "lighter"; return;
+    }
+    if (line === "circuit") {
+      const mx = (A.x + B.x) / 2, c = Math.min(12 * d, Math.abs(B.y - A.y) / 2, Math.abs(mx - A.x) / 2), sx = Math.sign(mx - A.x) || 1, sy = Math.sign(B.y - A.y) || 1;
+      const P = [{x: A.x, y: A.y}, {x: mx - sx * c, y: A.y}, {x: mx, y: A.y + sy * c}, {x: mx, y: B.y - sy * c}, {x: mx + sx * c, y: B.y}, {x: B.x, y: B.y}];
+      const lanes = primary ? [-1, 0, 1] : [0];
+      for (const ln of lanes) { const Q = P.map(p => ({x: p.x + ln * 3.5 * d, y: p.y + ln * 3.5 * d})); strokeP(g, Q, col(hue, 60, .2 * a), wd * 2); strokeP(g, Q, col(hue, 85, .85 * a), wd * .8);
+        for (const q of flows(t * sp + seed * .2 + ln * .1)) [1, 0, 1, 1].forEach((bit, i) => { const p = along(Q, 1 - q + i * .02), z = 2.2 * d; g.fillStyle = col(hue, 92, a); g.strokeStyle = col(hue, 92, a); g.lineWidth = d; bit ? g.fillRect(p.x - z, p.y - z, 2 * z, 2 * z) : g.strokeRect(p.x - z, p.y - z, 2 * z, 2 * z); }); }
+      for (const v of [P[1], P[4]]) { g.strokeStyle = col(hue, 85, .9 * a); g.lineWidth = 1.3 * d; g.beginPath(); g.arc(v.x, v.y, 3.2 * d, 0, TAU); g.stroke(); }
+      return;
+    }
+    if (line === "lightning") {
+      const n = primary ? 12 : 7, jit = Math.floor(t * 12 + seed), P = [];
+      for (let i = 0; i <= n; i++) { const f = i / n, r = Math.sin(jit * 12.9898 + i * 78.233 + seed) * 43758.5453, off = (i === 0 || i === n) ? 0 : ((r - Math.floor(r)) - .5) * (primary ? 22 : 12) * d;
+        const nx = -(B.y - A.y), ny = B.x - A.x, L = Math.hypot(nx, ny) || 1; P.push({x: A.x + (B.x - A.x) * f + nx / L * off, y: A.y + (B.y - A.y) * f + ny / L * off}); }
+      const q = (t * sp + seed * .3) % 1; strokeP(g, P, col(hue, 80, .18 * a), wd * 3); const lit = sub(P, 1 - q, 1, 16); strokeP(g, lit, col(hue, 85, .7 * a), wd * 2.6); strokeP(g, lit, `rgba(255,255,255,${.95 * a})`, wd * .7);
+      const h0 = along(P, 1 - q); glow(g, h0.x, h0.y, 14 * d, hue, a); return;
+    }
+    if (line === "light") {
+      const P = bez(A, B, .1); strokeP(g, P, col(hue, 70, .28 * a), wd * 1.6); strokeP(g, P, col(hue, 90, .55 * a), wd * .5);
+      for (const q of flows(t * sp + seed * .17)) for (let i = 5; i >= 0; i--) { const p = along(P, 1 - q + i * .018); glow(g, p.x, p.y, (primary ? 8 : 5) * d * (1 - i / 7), hue, a * (1 - i / 6)); }
+      return;
+    }
+    // fiber: a bundle of strands, streaks racing up each
+    const strands = primary ? [-2, -1, 0, 1, 2] : [-1, 0, 1];
+    for (const s3 of strands) { const P = bez(A, B, .1 + s3 * .02); strokeP(g, P, col(hue + s3 * 22, 80, .28 * a), d * (primary ? 1.3 : 1));
+      for (const q of flows(t * sp * (1 + s3 * .08) + s3 * .21 + seed * .1)) { const seg = sub(P, 1 - q, 1 - q + .07, 6); strokeP(g, seg, col(hue + s3 * 22, 90, .95 * a), d * (primary ? 2.6 : 2)); const h0 = along(P, 1 - q); glow(g, h0.x, h0.y, (primary ? 6 : 4) * d, hue + s3 * 22, a); } }
+  }
+
+  // Theta: the reactor core, three machined rings turning at different speeds, a heartbeat when results land
+  function core(g, C, R, t, beat) {
+    const pr = R * (1 + .06 * beat);
+    glow(g, C.x, C.y, pr * 3.6, 195, .38); glow(g, C.x, C.y, pr * 1.7, 190, .7, 72);
+    const gr = g.createRadialGradient(C.x - pr * .25, C.y - pr * .3, 0, C.x, C.y, pr); gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(.35, col(190, 95, .95, 100)); gr.addColorStop(1, col(200, 70, .55));
+    g.fillStyle = gr; g.beginPath(); g.arc(C.x, C.y, pr, 0, TAU); g.fill();
+    for (let k = 0; k < 3; k++) {  // the rings, in 3D: an ellipse each, segmented like machined parts, with ticks
+      const rr = R * (1.55 + k * .42), tilt = [1.12, .5, 1.42][k], rot = t * [.55, -.38, .26][k] * speed, ry = rr * Math.abs(Math.cos(cam.pitch * .6 + tilt)) * .95 + rr * .08;
+      g.save(); g.translate(C.x, C.y); g.rotate([.3, -.5, 1.1][k] + Math.sin(cam.tumble) * .08);
+      const segs = [10, 14, 18][k];
+      for (let i = 0; i < segs; i++) { const a0 = rot + i / segs * TAU, a1 = a0 + TAU / segs * .72;
+        g.strokeStyle = col(190 + k * 12, 85, .75); g.lineWidth = (3.2 - k * .7) * d; g.beginPath(); g.ellipse(0, 0, rr, ry, 0, a0, a1); g.stroke();
+        g.strokeStyle = "rgba(255,255,255,.75)"; g.lineWidth = .8 * d; g.beginPath(); g.ellipse(0, 0, rr, ry, 0, a0, a0 + .04); g.stroke(); }
+      const ba = rot * 2.2; glow(g, Math.cos(ba) * rr, Math.sin(ba) * ry, 7 * d, 190 + k * 12, 1, 80);  // a bearing light running round each ring
+      g.restore();
+    }
+    if (beat > .02) { g.strokeStyle = col(190, 90, .6 * beat); g.lineWidth = 2 * d; g.beginPath(); g.arc(C.x, C.y, pr * (1.4 + (1 - beat) * 3.5), 0, TAU); g.stroke(); }  // the shockwave
+  }
+  // an agent: its own look acting out its step, a bright core, a tilted orbit ring with micro-agents running on it
+  function agentCore(g, A, P, t, R) {
+    glow(g, P.x, P.y, R * 2.6, A.hue, .5);
+    const tilt = A.ringTilt, rr = R * 1.75, ry = rr * (.3 + .25 * Math.abs(Math.sin(cam.pitch + tilt)));
+    g.save(); g.translate(P.x, P.y); g.rotate(tilt * .6);
+    g.strokeStyle = col(A.hue, 80, .55); g.lineWidth = 1.4 * d; g.beginPath(); g.ellipse(0, 0, rr, ry, 0, 0, TAU); g.stroke();
+    for (let i = 0; i < 12; i++) { const a = t * .9 * speed + i / 12 * TAU; glow(g, Math.cos(a) * rr, Math.sin(a) * ry, 3.2 * d, A.hue + 10, .95, 80); }
+    g.restore();
+    stamp(g, "a" + A.i, A.fam, A.kind, P, R, t, A.hue, 2, A.i);
+    glow(g, P.x, P.y, R * .45, A.hue, .9, 85);
+  }
+  // each globe's animation is drawn into its own small canvas and refreshed in turns (a few workers a frame), then
+  // stamped onto the scene: drawing all 15 workers' animations every frame ran at 4 fps without a graphics card
+  const CACHE = new Map(); let frameNo = 0;
+  function stamp(g, key, fam, kind, P, R, t, hue, every, slot) {
+    const size = Math.max(16, Math.ceil(R * 4.4)), c0 = CACHE.get(key);
+    let c = c0 && c0.cv;
+    if (!c || Math.abs(c.width - size) > size * .25 || (frameNo + slot) % every === 0) {
+      if (!c || Math.abs(c.width - size) > size * .25) { c = document.createElement("canvas"); c.width = c.height = size; }
+      const x = c.getContext("2d"); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = "source-over"; x.clearRect(0, 0, size, size); x.globalCompositeOperation = "lighter";
+      act(x, fam, kind, {x: size / 2, y: size / 2}, R, t, hue); CACHE.set(key, {cv: c});
+    }
+    g.drawImage(c, P.x - c.width / 2, P.y - c.height / 2);
+  }
+  // a relay processor: a spinning wireframe cube on the conduit
+  function relay(g, P, hue, t, s) {
+    const a = t * 1.4 * speed, V = [];
+    for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) { let X = x, Y = y, Z = z; const c1 = Math.cos(a), s1 = Math.sin(a); [X, Z] = [X * c1 - Z * s1, X * s1 + Z * c1]; const c2 = Math.cos(a * .7), s2 = Math.sin(a * .7); [Y, Z] = [Y * c2 - Z * s2, Y * s2 + Z * c2]; V.push({x: P.x + X * s, y: P.y + Y * s}); }
+    glow(g, P.x, P.y, s * 3, hue, .5); g.strokeStyle = col(hue, 85, .95); g.lineWidth = 1.2 * d; g.beginPath();
+    for (const [i, j] of [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]) { g.moveTo(V[i].x, V[i].y); g.lineTo(V[j].x, V[j].y); } g.stroke();
+  }
+  // a group's folder, after the owner's picture: papers in an open folder with a slanted tab; glass, lit from inside
+  function folder(g, cx, cy, s, hue, a) {
+    g.save(); g.globalCompositeOperation = "lighter"; glow(g, cx, cy, s * 2.2, hue, .35 * a); g.globalCompositeOperation = "source-over"; g.globalAlpha = a; g.lineJoin = "round";
+    const X = cx - s * .8, Y = cy - s * .95, U = s, ink = col(hue, 80, 1), glass = col(hue, 30, .55);
+    g.lineWidth = Math.max(1.2, s * .08); g.strokeStyle = ink; g.fillStyle = glass;
+    g.beginPath(); g.rect(X + .42 * U, Y, 1.0 * U, .9 * U); g.fill(); g.stroke();
+    g.beginPath(); g.rect(X + .22 * U, Y + .15 * U, 1.0 * U, .9 * U); g.fillStyle = col(hue, 35, .75); g.fill(); g.stroke();
+    g.lineWidth = Math.max(1, s * .06); for (const [y0, w0] of [[.32, .58], [.44, .58], [.56, .4]]) { g.beginPath(); g.moveTo(X + .42 * U, Y + y0 * U); g.lineTo(X + (.42 + w0) * U, Y + y0 * U); g.stroke(); }
+    g.lineWidth = Math.max(1.2, s * .08);
+    g.beginPath(); g.moveTo(X, Y + .9 * U); g.lineTo(X + .6 * U, Y + .9 * U); g.lineTo(X + .78 * U, Y + .74 * U); g.lineTo(X + 1.6 * U, Y + .74 * U); g.lineTo(X + 1.6 * U, Y + 1.72 * U); g.lineTo(X, Y + 1.72 * U); g.closePath();
+    const fg = g.createLinearGradient(0, Y + .74 * U, 0, Y + 1.72 * U); fg.addColorStop(0, col(hue, 45, .9)); fg.addColorStop(1, col(hue, 25, .9)); g.fillStyle = fg; g.fill(); g.stroke();
+    g.restore();
+  }
+  function fileCard(g, p, s, hue, a, live) {
+    if (a < .03) return; const w = s, h = s * 1.28, x = p.x - w / 2, y = p.y - h / 2, c = w * .3;
+    g.save(); g.globalCompositeOperation = "lighter"; glow(g, p.x, p.y, s * 1.6, hue, (live ? .7 : .3) * a); g.globalCompositeOperation = "source-over"; g.globalAlpha = a;
+    g.fillStyle = col(hue, 30, .9); g.strokeStyle = col(hue, 85, 1); g.lineWidth = Math.max(1, s * .08);
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + w - c, y); g.lineTo(x + w, y + c); g.lineTo(x + w, y + h); g.lineTo(x, y + h); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = col(hue, 85, .9); for (let i = 0; i < 3; i++) g.fillRect(x + w * .18, y + h * (.42 + i * .16), w * (i === 2 ? .38 : .62), Math.max(1, s * .07));
+    g.restore();
+  }
+
+  // ---------------------------------------------------------------- labels: below their node on a leader line, never on top of each other, never off the screen
+  function placeLabels(g, labels) {  // (reassigned below to drop repeats)
+    const placed = [], pad = 6 * d, top = 66 * d, bottom = H - 8 * d;
+    labels.sort((a, b) => b.pri - a.pri);
+    const seen = new Set();  // each name once
+    labels = labels.filter(L => !seen.has(L.text) && seen.add(L.text));
+    for (const L of labels) {
+      g.font = `${L.pri >= 3 ? 600 : 500} ${(L.pri >= 3 ? 12.5 : 10.5) * d}px -apple-system, system-ui, sans-serif`;
+      const w = Math.min(g.measureText(L.text).width + 14 * d, W - 2 * pad), h = (L.pri >= 3 ? 20 : 17) * d;
+      const tries = [[0, L.r + 12 * d], [0, -(L.r + 12 * d) - h], [L.r + 10 * d, -h / 2], [-(L.r + 10 * d) - w, -h / 2], [0, L.r + 34 * d], [0, -(L.r + 34 * d) - h], [L.r + 26 * d, L.r], [-(L.r + 26 * d) - w, L.r]];
+      let box = null;
+      for (const [ox, oy] of tries) {
+        let x = L.x + (ox === 0 ? -w / 2 : ox), y = L.y + oy;
+        x = Math.max(pad, Math.min(W - pad - w, x)); y = Math.max(top, Math.min(bottom - h, y));
+        const b = {x, y, w, h}; if (!placed.some(o => b.x < o.x + o.w + 3 * d && b.x + b.w + 3 * d > o.x && b.y < o.y + o.h + 3 * d && b.y + b.h + 3 * d > o.y)) { box = b; break; }
+      }
+      if (!box) continue;  // no room: it waits for a clearer angle rather than sit on another label
+      placed.push(box);
+      const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+      g.strokeStyle = col(L.hue, 70, .55); g.lineWidth = d; g.beginPath(); g.moveTo(L.x, L.y); g.lineTo(cx, cy > L.y ? box.y : box.y + box.h); g.stroke();
+      g.fillStyle = "rgba(6,6,10,.82)"; g.beginPath(); g.roundRect(box.x, box.y, box.w, box.h, h / 2); g.fill();
+      g.strokeStyle = col(L.hue, 70, .45); g.stroke();
+      g.fillStyle = L.pri >= 3 ? col(L.hue, 88, 1) : "rgba(240,240,248,.92)"; g.textAlign = "center"; g.textBaseline = "middle";
+      let txt = L.text; while (g.measureText(txt).width > w - 12 * d && txt.length > 4) txt = txt.slice(0, -2) + "…";
+      g.fillText(txt, cx, cy + .5 * d);
+    }
+  }
+
+  // ---------------------------------------------------------------- the frame
+  const nodes = [], reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let bloomCv = null, beat = 0, lastBeat = 0;
+  function frame(now) {
+    const t = reduce ? 2 : now / 1000, r = cv.getBoundingClientRect(); d = Math.min(2, devicePixelRatio || 1); frameNo++;
+    W = Math.round(r.width * d); H = Math.round(r.height * d); S = Math.min(W, H * .78); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    if (!cam.spin && !pts.size && now - cam.idle > 3500) setSpin(true);
+    if (cam.spin && !reduce) { cam.yaw += .0028 * speed; cam.tumble += .0035; }
+    document.getElementById("angle").textContent = angleText();
+    if (t - lastBeat > 1.3 / speed) { lastBeat = t; beat = 1; } beat *= .93;
+    const g = cv.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
+    g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
+    const neb = g.createRadialGradient(W / 2, H * .46, 0, W / 2, H * .46, H * .7); neb.addColorStop(0, "rgba(20,40,70,.55)"); neb.addColorStop(.5, "rgba(30,10,50,.25)"); neb.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = neb; g.fillRect(0, 0, W, H);
+    g.globalCompositeOperation = "lighter";
+    for (const s2 of STARS) { const p = project(s2.p); if (p.z < -3.4) continue; const tw = .6 + .4 * Math.sin(t * 1.3 + s2.tw); g.fillStyle = `rgba(200,220,255,${s2.b * tw * .7})`; g.fillRect(p.x, p.y, 1.1 * d * p.k, 1.1 * d * p.k); }
+    // the floor: a perspective grid of rings and spokes under the engine
+    for (let k = 1; k <= 5; k++) { g.strokeStyle = `rgba(80,160,255,${.1 - k * .012})`; g.lineWidth = d; g.beginPath();
+      for (let i = 0; i <= 64; i++) { const a = i / 64 * TAU, p = project([Math.cos(a) * k * .5, -1.05, Math.sin(a) * k * .5]); i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y); } g.stroke(); }
+    for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, p0 = project([Math.cos(a) * .5, -1.05, Math.sin(a) * .5]), p1 = project([Math.cos(a) * 2.5, -1.05, Math.sin(a) * 2.5]); g.strokeStyle = "rgba(80,160,255,.06)"; g.beginPath(); g.moveTo(p0.x, p0.y); g.lineTo(p1.x, p1.y); g.stroke(); }
+    const wd = world(t * speed), C = project([0, 0, 0]); nodes.length = 0;
+    const pa = wd.agents.map(a => ({a, P: project(a.p)})), pw = wd.workers.map(w => ({w, P: project(w.p)})), pf = wd.folders.map(f => ({f, P: project(f.p)}));
+    const files = wd.files.map(f => ({f, P: project(f.p)}));
+    // folders and their tethers to the agent (the background), then the conduits
+    for (const F of pf) { const A = pa.find(x => x.a === F.f.boss); g.setLineDash([2 * d, 5 * d]); strokeP(g, [A.P, F.P], col(F.f.hue, 70, .35), d); g.setLineDash([]); }
+    pa.forEach((A, i) => { const R = wd.relays[i], RP = project(R.p); conduit(g, C, RP, A.a.hue, t, i, true, near((C.z + RP.z) / 2)); conduit(g, RP, A.P, A.a.hue, t, i + .5, true, near((RP.z + A.P.z) / 2)); });
+    pw.forEach((B, i) => { const A = pa.find(x => x.a === B.w.boss); conduit(g, A.P, B.P, A.a.hue, t, i + 3, false, near((A.P.z + B.P.z) / 2)); });
+    for (const F of files) { const B = pw.find(x => x.w === F.f.with); if (!B) continue; g.setLineDash([3 * d, 3 * d]); strokeP(g, [F.P, B.P], col(F.f.hue, 85, .7 * (F.f.fade ?? 1)), 1.2 * d); g.setLineDash([]); }
+    // everything solid, far to near
+    const items = [];
+    for (const F of pf) items.push({z: F.P.z, draw: () => folder(g, F.P.x, F.P.y, S * .045 * Math.min(1.2, F.P.k), F.f.hue, .55 + .45 * near(F.P.z))});
+    pa.forEach((A, i) => { const RP = project(wd.relays[i].p); items.push({z: RP.z, draw: () => relay(g, RP, A.a.hue, t, 6 * d * RP.k)}); });
+    for (const B of pw) items.push({z: B.P.z, draw: () => { const R = S * .05 * B.P.k * (focus && focus.name === B.w.name ? 1.4 : 1); g.save(); g.globalAlpha = .6 + .4 * near(B.P.z); glow(g, B.P.x, B.P.y, R * 1.8, B.w.hue, .45); stamp(g, B.w.name, B.w.fam, B.w.kind, B.P, R, t + B.w.k, B.w.hue, 4, B.w.k + B.w.boss.i); g.restore(); nodes.push({x: B.P.x, y: B.P.y, r: R, n: B.w}); }});
+    for (const A of pa) items.push({z: A.P.z, draw: () => { const R = S * .085 * A.P.k * (focus && focus.name === A.a.name ? 1.25 : 1); agentCore(g, A.a, A.P, t, R); nodes.push({x: A.P.x, y: A.P.y, r: R * 1.4, n: A.a}); }});
+    items.push({z: C.z, draw: () => { const R = S * .075 * C.k; core(g, C, R, t, beat); nodes.push({x: C.x, y: C.y, r: R * 1.6, n: {name: "Theta", what: "Running 3 agents and " + wd.workers.length + " workers"}}); }});
+    for (const F of files) items.push({z: F.P.z - .01, draw: () => fileCard(g, F.P, S * .034 * Math.min(1.25, F.P.k), F.f.hue, (F.f.fade ?? 1) * (F.f.born !== undefined ? Math.min(1, F.f.born * 3) : 1), true)});
+    for (const e of wd.extras) { const p = project(e.p); items.push({z: p.z, draw: () => { g.save(); g.globalCompositeOperation = "source-over"; g.fillStyle = col(e.hue, 35, .95); g.beginPath(); g.arc(p.x, p.y, 12 * d * p.k, 0, TAU); g.fill();
+      g.fillStyle = "#fff"; g.font = `700 ${10.5 * d * p.k}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("+" + e.n, p.x, p.y); g.restore(); }}); }
+    items.sort((a, b) => b.z - a.z);
+    for (const it of items) { g.globalCompositeOperation = "lighter"; it.draw(); }
+    // the bloom: the frame, shrunk and laid back on top, so every light spills
+    if (!bloomCv) bloomCv = document.createElement("canvas"); bloomCv.width = Math.max(1, W >> 3); bloomCv.height = Math.max(1, H >> 3);
+    const bg = bloomCv.getContext("2d"); bg.drawImage(cv, 0, 0, bloomCv.width, bloomCv.height);
+    g.globalCompositeOperation = "lighter"; g.globalAlpha = .42; g.imageSmoothingQuality = "high"; g.drawImage(bloomCv, 0, 0, W, H); g.globalAlpha = 1;
+    // labels last, on top: Theta, the agents, the folders, and the files in use
+    g.globalCompositeOperation = "source-over";
+    const labels = [{text: "Theta", x: C.x, y: C.y, r: S * .075 * C.k * 1.9, hue: 190, pri: 4}];
+    for (const A of pa) labels.push({text: A.a.name, x: A.P.x, y: A.P.y, r: S * .085 * A.P.k * 1.3, hue: A.a.hue, pri: 3});
+    for (const F of pf) labels.push({text: F.f.name, x: F.P.x, y: F.P.y, r: S * .045 * F.P.k, hue: F.f.hue, pri: 2});
+    for (const F of files) if ((F.f.fade ?? 1) > .5 && F.f.amt > .3) labels.push({text: F.f.name, x: F.P.x, y: F.P.y, r: S * .022 * F.P.k, hue: F.f.hue, pri: 1});
+    if (focus && focus.boss) { const B = pw.find(x => x.w.name === focus.name); if (B) labels.push({text: `${focus.name.split("@")[0]} · ${focus.what}`, x: B.P.x, y: B.P.y, r: S * .05 * B.P.k, hue: focus.hue, pri: 5}); }
+    placeLabels(g, labels);
+    what.textContent = focus ? focus.what + (focus.boss ? ` · for ${focus.boss.name}` : "") : `3 agents · ${wd.workers.length} workers · ${files.length} files in use`;
+    if (!reduce) requestAnimationFrame(frame);
+  }
+  function tap(e) {
+    const r = cv.getBoundingClientRect(), dd = cv.width / r.width, x = (e.clientX - r.left) * dd, y = (e.clientY - r.top) * dd;
+    let best = null, bd = 1e9; for (const n of nodes) { const k = Math.hypot(n.x - x, n.y - y); if (k < Math.max(n.r, 22 * dd) && k < bd) { bd = k; best = n.n; } }
+    focus = best && best.name !== "Theta" ? best : null; who.textContent = best ? best.name : "Theta";
+    if (reduce) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
