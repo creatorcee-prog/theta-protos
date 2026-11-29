@@ -71,7 +71,10 @@
   document.addEventListener("visibilitychange", schedule);
   RM.addEventListener && RM.addEventListener("change", () => { for (const w of widgets) w.draw(6.2, true); schedule(); });
   class Widget {
-    constructor(cv, fn, o) { this.cv = cv; this.fn = fn; this.o = o || {}; this.g = ctxOf(cv); widgets.add(this); requestAnimationFrame(() => this.draw(still() ? 6.2 : now(), true)); schedule(); }
+    constructor(cv, fn, o) { this.cv = cv; this.fn = fn; this.o = o || {}; this.g = ctxOf(cv); widgets.add(this); requestAnimationFrame(() => this.draw(still() ? 6.2 : now(), true)); schedule();
+      // drawn again when its size changes: a canvas made while its page was hidden (0 x 0) gets its picture once it
+      // shows, which matters with Reduce Motion, where nothing redraws it on the next frame
+      if (window.ResizeObserver) { this.ro = new ResizeObserver(() => this.draw(still() ? 6.2 : now(), true)); this.ro.observe(cv); } }
     draw(t, force) {
       const cv = this.cv;
       if (!cv.isConnected) { if (this.seen) this.destroy(); return; }
@@ -84,7 +87,7 @@
       try { this.fn(g, still() ? 6.2 : t, r.width, r.height, r); } catch (e) { console.error(e); this.destroy(); }
     }
     kick() { this.draw(still() ? 6.2 : now(), true); schedule(); }
-    destroy() { widgets.delete(this); }
+    destroy() { widgets.delete(this); if (this.ro) this.ro.disconnect(); }
   }
   const widget = (cv, fn, o) => new Widget(cv, fn, o);
 

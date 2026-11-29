@@ -581,6 +581,39 @@ async function waitUp(url) {
       check(ed.length === 0, "dots: no page errors" + (ed.length ? ": " + ed.join(" | ") : ""));
       await dctx2.close();
     }
+    { // the dots with Reduce Motion on, on a P3 screen: nothing flies, words and receipts show at once, colors in P3
+      const rctx = await browser.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 2, reducedMotion: "reduce"});
+      const pr = await rctx.newPage(); const er = []; pr.on("pageerror", e => er.push(String(e)));
+      const rcdp = await rctx.newCDPSession(pr);
+      await rcdp.send("Emulation.setEmulatedMedia", {features: [{name: "color-gamut", value: "p3"}, {name: "prefers-reduced-motion", value: "reduce"}]});
+      await pr.goto(base + "/?demo=1&dots=1"); await pr.waitForSelector("#home:not([hidden])", {timeout: 8000});
+      await sleep(1200);
+      await pr.click("#home-bot"); await pr.waitForSelector("#thread .dr", {timeout: 8000}).catch(() => {}); await sleep(600);
+      await pr.click("#chat-name"); await pr.waitForSelector(".dh-panel", {timeout: 3000}).catch(() => {});
+      await pr.click(".dh-panel .dh-b.go"); await sleep(60);
+      const rm = await pr.evaluate(() => {
+        const running = document.getAnimations().filter(a => a.playState === "running" && a.effect && a.effect.target
+          && /\b(dr|dt|dk|dh|vn)/.test(String(a.effect.target.className && a.effect.target.className.baseVal !== undefined ? a.effect.target.className.baseVal : a.effect.target.className)));
+        const r = document.querySelector(".dh-panel .dr");
+        return {still: window.ThetaDots && window.ThetaDots.still(), running: running.length, receipt: r && r.textContent, op: r ? getComputedStyle(r).opacity : null,
+          p3: document.documentElement.classList.contains("p3"), dot: (() => { const d = document.querySelector("#thread .dr-dot"); return d ? getComputedStyle(d).backgroundColor : null; })(),
+          col: window.ThetaDots ? window.ThetaDots.col(195, 85, 65, 1) : null};
+      });
+      const moreDrawn = await pr.evaluate(() => { const c = document.querySelector("#chat-more canvas"); if (!c || !c.width) return false;
+        const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i]) return true; return false; });
+      check(moreDrawn, "Reduce Motion: the header's ... is still drawn in Theta's dots (a canvas made while hidden draws once it shows)");
+      check(rm.still && rm.running === 0, "Reduce Motion: the dots don't move (no running dot animations): " + JSON.stringify({still: rm.still, running: rm.running}));
+      check(/Sent the email to Dana Kim/.test(rm.receipt || "") && rm.op === "1", "and a receipt reads at once, 60 ms after the tap: " + JSON.stringify({receipt: rm.receipt, op: rm.op}));
+      check(rm.p3 && /display-p3/.test(rm.dot || "") && /display-p3/.test(rm.col || ""), "on a P3 screen the dots' colors are Display P3: " + JSON.stringify({dot: rm.dot, col: rm.col}));
+      { const f = path.join(OUT, "25-dots-still.png"); await pr.keyboard.press("Escape"); await sleep(200); await pr.screenshot({path: f}); console.log("shot " + f); }
+      await pr.evaluate(() => { const v = document.querySelector(".vn"); if (v) v.scrollIntoView({block: "center"}); }); await sleep(300);
+      const vn = await pr.evaluate(() => { const v = document.querySelector(".vn"), c = v && v.querySelector("canvas");
+        return {there: !!v, w: c ? c.width : 0, t: v && v.querySelector(".vn-time").textContent}; });
+      check(vn.there && vn.w > 200 && vn.t === "0:06", "a voice note shows as a bubble with its waveform in dots and its length: " + JSON.stringify(vn));
+      { const f = path.join(OUT, "26-voice-note.png"); await pr.screenshot({path: f}); console.log("shot " + f); }
+      check(er.length === 0, "still dots: no page errors" + (er.length ? ": " + er.join(" | ") : ""));
+      await rctx.close();
+    }
     { // agents: make one from a ready-made start on Home, chat with it, and Theta's chat stays its own
       const actx = await browser.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 2});
       const pa = await actx.newPage(); const ea = []; pa.on("pageerror", e => ea.push(String(e)));

@@ -27,7 +27,7 @@ FEATURES += ("reactions", "uploads", "gifs")  # stage 5, builder A: tapbacks, ph
 FEATURES += ("live",)  # Theta's screen: watch its browser work and take over (server/live.py)
 FEATURES += ("account", "chips", "files", "runtime", "home", "chiphub", "drivesync", "progress", "home_extras")  # Settings: profile, personalization, storage and backups; chips (skills)
 FEATURES += ("cards",)  # the card kit, connect cards, weather
-FEATURES += ("undo",)  # Undo on receipts: puts back what an action changed (server/undo.py)
+FEATURES += ("undo", "voicenote")  # voicenote: Theta's voice messages (server/voicenote.py)  # Undo on receipts: puts back what an action changed (server/undo.py)
 FEATURES += ("onboarding",)  # the first-run intro, in the chat
 FEATURES += ("contacts", "texts", "resume", "gactions", "gdrive", "approvals", "recordings", "modelcheck", "bank", "vault")  # saved contacts, texting, picking requests back up once connected
 

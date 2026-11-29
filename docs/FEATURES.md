@@ -413,3 +413,12 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
 - Shared Chrome profile (`server/browser.py`): each conversation owns its tabs; a popup goes to the conversation
   whose page opened it and a blocked request to the one that made it. Chrome's cache lives in the container's
   temporary disk (200 MB cap), not in the profile on the data volume. tests/test_browser_shared.py (real Chrome).
+- Voice notes (`server/voicenote.py`, `web/features/voicenote.js`; tests/test_voicenote.py): the voice_note tool makes
+  a short voice message in the voice picked for live calls (the same Gemini model; GEMINI_API_KEY), at most 700
+  characters and 20 a day (setting "voice_daily_cap"); the reply carries `[voice:<id>]`, drawn as an iMessage-style
+  voice bubble: play/pause, the waveform as Theta's dots lit as it plays (the header globe speaks meanwhile), the
+  length, "Show transcript" and Save (share sheet or download). GET /api/voice/<id> (waveform, words) and
+  /api/voice/<id>.wav, signed-in. Played from a blob, so Safari needs no range requests.
+- The dots with Reduce Motion (tests/shots.js): nothing flies or breathes, a receipt reads at once, and a dot canvas
+  made while its page was hidden draws once it shows (each widget watches its size). On a P3 screen the dots'
+  colors are Display P3.

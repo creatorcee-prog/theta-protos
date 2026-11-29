@@ -339,7 +339,7 @@
   function chatParts(text, meta) {
     text = String(text || "").trim(); meta = meta || {};
     if (!text || (Array.isArray(meta.sources) && meta.sources.length) || meta.task || (Array.isArray(meta.cards) && meta.cards.length) || meta.ack) return [text];
-    if (text.length > SPLIT_TOTAL || DETAILED.test(text) || /\[image:/.test(text)) return [text];
+    if (text.length > SPLIT_TOTAL || DETAILED.test(text) || /\[(image|voice):/.test(text)) return [text];
     const parts = text.split(/\n[ \t]*\n/).map(x => x.trim()).filter(Boolean);
     if (parts.length < 2 || parts.length > SPLIT_MAX || parts.some(x => x.length > SPLIT_PART)) return [text];
     return parts;
@@ -1352,7 +1352,7 @@
   // "Model" line is the old route hint (which model answered), so long-press stays one gesture.
   let pressT = 0, pressAt = null, barFor = null, barFrom = null;
   const bar = $("msgbar");
-  const cleanCopy = t => String(t || "").replace(/\n*\[image:[^\]]+\]/g, "").trim();
+  const cleanCopy = t => String(t || "").replace(/\n*\[(image|voice):[^\]]+\]/g, "").trim();
   function copyText(text) {
     const fallback = () => {
       const t = el("textarea"); t.value = text; t.setAttribute("readonly", ""); t.setAttribute("aria-hidden", "true");
@@ -2040,6 +2040,7 @@
     // draw a message again (after its card changed), and open the chat at one message
     refresh(id) { const m = S.msgs.get(Number(id)); if (m) { refreshRow(m); regroup(); } },
     focus(id) { openChat(Number(id)); },
+    status: s => setStatus(s),  // the header globe's state (a voice note playing makes it speak)
     logo: c => appIcon(c), // the app tile used in Connections: a brand logo when web/logos.js has one
     // fn(message, rowEl, bubbleEl) runs for every message shown; add to rowEl, build DOM nodes only (no innerHTML)
     decorate(fn) { decorators.push(fn); },
