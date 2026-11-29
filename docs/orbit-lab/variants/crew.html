@@ -1,0 +1,459 @@
+<title>Theta at work</title>
+<style>
+:root{
+  --bg:#0a0b0e; --card:#101217; --card-2:#1a1d25; --edge:rgba(255,255,255,.07);
+  --text:#e8ebf1; --muted:#8b91a1; --faint:#5b6170; --paper:#dfe3eb; --eye:#f4f6fa;
+  --theta:#4fd3ff; --job:#4cd07d; --money:#ffd54a; --trip:#a78bfa;
+  color-scheme:dark;
+}
+html,body{background:var(--bg);margin:0}
+body{color:var(--text);font:14px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 32px 40px;box-sizing:border-box}
+header h1{font-size:22px;font-weight:650;letter-spacing:-.01em;margin:0}
+header p{margin:4px 0 0;color:var(--muted)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;margin-top:20px;align-items:start}
+.stage{background:var(--card);border:1px solid var(--edge);border-radius:20px;overflow:hidden}
+canvas{display:block;width:100%;height:620px}
+.ticker{display:flex;align-items:center;gap:10px;padding:0 18px;height:44px;border-top:1px solid var(--edge);color:var(--muted);font-size:13px}
+.ticker i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--theta);transition:background .3s}
+.ticker span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.ticker b{color:var(--text);font-weight:550}
+.side{display:flex;flex-direction:column;gap:16px}
+.group h2{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 7px 2px;font-weight:600}
+.seg{display:flex;gap:4px;background:var(--card);border:1px solid var(--edge);border-radius:12px;padding:4px}
+.seg button{flex:1 1 auto;border:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;padding:8px 8px;border-radius:9px;cursor:pointer;white-space:nowrap;transition:background .2s,color .2s}
+.seg button:hover{color:var(--text)}
+.seg button[aria-pressed=true]{background:var(--card-2);color:var(--text);box-shadow:inset 0 0 0 1px var(--edge)}
+.seg button:focus-visible{outline:2px solid var(--theta);outline-offset:1px}
+.legend{background:var(--card);border:1px solid var(--edge);border-radius:14px;padding:14px 16px;display:grid;grid-template-columns:28px 1fr;gap:10px 12px;align-items:center;font-size:13px;color:var(--muted)}
+.legend b{color:var(--text);font-weight:550}
+.legend svg{width:28px;height:24px;display:block}
+@media (max-width:760px){
+  .wrap{padding:14px 16px 28px}
+  header h1{font-size:19px}
+  header p{font-size:13px}
+  .grid{grid-template-columns:minmax(0,1fr);gap:12px;margin-top:12px}
+  .stage{position:sticky;top:0;z-index:2;border-radius:18px}
+  canvas{height:456px}
+  .ticker{height:38px;padding:0 14px;font-size:12px}
+  .side{gap:10px}
+  .group h2{margin-bottom:5px}
+  .seg button{padding:7px 4px;font-size:12.5px}
+}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Theta at work</h1>
+    <p>Theta hands out jobs, each agent runs its crew, and every file lands in its folder.</p>
+  </header>
+  <div class="grid">
+    <section class="stage" aria-label="Theta, its agents and their workers">
+      <canvas id="cv" role="img" aria-label="Theta at the top, three agents below it, each with its workers and a folder"></canvas>
+      <div class="ticker" aria-live="polite"><i id="tkdot"></i><span id="tk">Theta is starting the day</span></div>
+    </section>
+    <aside class="side">
+      <div class="group"><h2>Load</h2><div class="seg" id="load"></div></div>
+      <div class="group"><h2>Lines</h2><div class="seg" id="lines"></div></div>
+      <div class="group"><h2>Show</h2><div class="seg" id="views"></div></div>
+      <div class="legend">
+        <svg viewBox="0 0 28 24" aria-hidden="true"><g fill="var(--theta)"><circle cx="14" cy="12" r="2"/><circle cx="8" cy="12" r="1.4"/><circle cx="20" cy="12" r="1.4"/><circle cx="14" cy="6" r="1.4"/><circle cx="14" cy="18" r="1.4"/><circle cx="9.8" cy="7.8" r="1"/><circle cx="18.2" cy="7.8" r="1"/><circle cx="9.8" cy="16.2" r="1"/><circle cx="18.2" cy="16.2" r="1"/></g></svg>
+        <div><b>Theta</b>, in charge. Results come back here.</div>
+        <svg viewBox="0 0 28 24" aria-hidden="true"><circle cx="14" cy="12" r="8" fill="none" stroke="var(--job)" stroke-width="1.5"/><ellipse cx="14" cy="12" rx="5" ry="2" fill="var(--job)" opacity=".5"/></svg>
+        <div><b>An agent</b>, in its own look and color.</div>
+        <svg viewBox="0 0 28 24" aria-hidden="true"><rect x="7" y="6" width="13" height="13" rx="4" fill="none" stroke="var(--money)" stroke-width="1.5"/><circle cx="11.3" cy="11.5" r="1.3" fill="var(--eye)"/><circle cx="15.7" cy="11.5" r="1.3" fill="var(--eye)"/></svg>
+        <div><b>A worker</b>, acting out its step: search, read, write.</div>
+        <svg viewBox="0 0 28 24" aria-hidden="true"><path d="M6 8h6l2 2h8v9H6z" fill="none" stroke="var(--trip)" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        <div><b>A folder</b>, showing the last file saved.</div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const TAU = Math.PI * 2;
+  const root = getComputedStyle(document.documentElement);
+  const tok = n => root.getPropertyValue(n).trim();
+  const C = {card: tok("--card"), text: tok("--text"), muted: tok("--muted"), faint: tok("--faint"),
+             paper: tok("--paper"), eye: tok("--eye"), theta: tok("--theta")};
+  const rgb = h => { h = h.replace("#", ""); if (h.length === 3) h = h.replace(/./g, "$&$&"); const n = parseInt(h, 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+  const rgba = (h, a) => { const [r, g, b] = rgb(h); return `rgba(${r},${g},${b},${Math.max(0, Math.min(1, a))})`; };
+  const mixW = (h, k) => { const [r, g, b] = rgb(h); const m = v => Math.round(v + (255 - v) * k).toString(16).padStart(2, "0"); return `#${m(r)}${m(g)}${m(b)}`; };
+  const ease = k => k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  const AGENTS = [
+    {name: "Job hunter", fam: "marble", col: tok("--job"),
+     files: ["Cover letter.docx", "PM jobs.csv", "Resume.pdf", "Follow-up.eml"]},
+    {name: "Money", fam: "forms", col: tok("--money"),
+     files: ["Card receipts.pdf", "Nov statement.csv", "Subscriptions.md", "Budget.xlsx"]},
+    {name: "Trip planner", fam: "dots", col: tok("--trip"),
+     files: ["Zion itinerary.md", "Flights.pdf", "Trail map.pdf", "Lodge stay.pdf"]},
+  ];
+  const LOADS = [
+    {label: "Calm", n: [2, 1, 2], period: 7.0, down: 4.8, spin: .10},
+    {label: "Working", n: [4, 3, 3], period: 4.8, down: 2.8, spin: .16},
+    {label: "Flat out", n: [9, 8, 7], period: 3.1, down: 1.5, spin: .26},
+  ];
+  const LINES = ["Thread", "Dotted", "Rail"];
+  const VIEWS = ["All", "Job hunter", "Money", "Trip planner"];
+  const STEP = [[0, .32, "search"], [.32, .56, "read"], [.56, .86, "write"], [.86, 1, "hand"]];
+  const VERB = {search: "searching", read: "reading", write: "writing", hand: "handing in"};
+
+  const state = {load: 1, line: 0, view: 0};
+  const cv = document.getElementById("cv"), g = cv.getContext("2d");
+  let W = 0, H = 0, L = null, t = 0, last = performance.now();
+  const flights = [], ripples = [];
+  let nextDown = 1.2, downIdx = 0;
+
+  // ---------- controls
+  function seg(id, items, key, after) {
+    const box = document.getElementById(id);
+    items.forEach((label, i) => {
+      const b = document.createElement("button"); b.type = "button"; b.textContent = label;
+      b.setAttribute("aria-pressed", String(state[key] === i));
+      b.addEventListener("click", () => {
+        state[key] = i; [...box.children].forEach((c, j) => c.setAttribute("aria-pressed", String(i === j)));
+        if (after) after();
+      });
+      box.append(b);
+    });
+  }
+  seg("load", LOADS.map(l => l.label), "load", () => syncWorkers());
+  seg("lines", LINES, "line");
+  seg("views", VIEWS, "view", () => say(state.view ? `${AGENTS[state.view - 1].name}: ${crewLine(AGENTS[state.view - 1])}` : `Theta is running ${AGENTS.length} agents and ${countWorkers()} workers`, state.view ? AGENTS[state.view - 1].col : C.theta, true));
+
+  // ---------- ticker
+  const tk = document.getElementById("tk"), tkdot = document.getElementById("tkdot");
+  let lastSay = -9;
+  function say(html, col, force) {
+    if (!force && t - lastSay < 1.6) return;
+    lastSay = t; tk.innerHTML = html; tkdot.style.background = col;
+  }
+  const esc = s => s.replace(/[&<>]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;"}[c]));
+  const visible = a => state.view === 0 || AGENTS[state.view - 1] === a;
+  function crewLine(a) {
+    const n = {}; a.workers.forEach(w => { const s = stepOf(w.p)[2]; n[s] = (n[s] || 0) + 1; });
+    return Object.keys(n).map(k => `${n[k]} ${VERB[k]}`).join(", ");
+  }
+  const countWorkers = () => AGENTS.reduce((s, a) => s + a.workers.length, 0);
+
+  // ---------- points for the dot avatars
+  function fib(n) { const out = []; for (let i = 0; i < n; i++) { const y = 1 - (i + .5) / n * 2, r = Math.sqrt(1 - y * y), th = i * 2.39996; out.push([Math.cos(th) * r, y, Math.sin(th) * r]); } return out; }
+  const THETA_PTS = fib(200), TRIP_PTS = fib(64);
+  const LATTICE = []; for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) LATTICE.push([x, y, z]);
+
+  // ---------- layout
+  function layout() {
+    const r = cv.getBoundingClientRect(); W = r.width; H = r.height;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const s = clamp(Math.min(H / 470, W / 360), .8, 1.32);
+    const colW = W / 3;
+    const R0 = 32 * s, ty = 60 * s + R0;
+    const R1 = 20 * s, ay = ty + R0 + 66 * s;
+    const nameY = ay + R1 + 19 * s, statusY = nameY + 16 * s, labelBottom = statusY + 9 * s;
+    const busY = labelBottom + 9 * s;
+    const cell = Math.min((colW - 14) / 3, 40 * s);
+    const gridTop = busY + 8 * s;
+    const gridBottom = gridTop + 3 * cell;
+    const botBus = gridBottom + 6 * s;
+    const folderY = botBus + 22 * s;
+    const fileY = folderY + 25 * s;
+    L = {s, colW, R0, ty, tx: W / 2, R1, ay, nameY, statusY, labelBottom, busY, cell, gridTop, gridBottom, botBus, folderY, fileY,
+         nameF: Math.max(13, Math.round(13.5 * s)), smallF: Math.max(11, Math.round(11 * s)), thetaF: Math.max(15, Math.round(16.5 * s))};
+    AGENTS.forEach((a, i) => { a.cx = colW * (i + .5); });
+    AGENTS.forEach(a => placeWorkers(a, true));
+  }
+
+  // ---------- workers
+  AGENTS.forEach((a, i) => { a.workers = []; a.pulse = -9; a.pulseCol = a.col; a.pending = 0; a.nextUp = 0; a.fileIdx = 0; a.file = a.files[0]; a.fileFlash = -9; a.fbump = -9; a.idx = i; });
+  function syncWorkers() {
+    const want = LOADS[state.load].n;
+    AGENTS.forEach((a, i) => {
+      while (a.workers.length < want[i]) a.workers.push({a, p: Math.random(), born: t, blink: Math.random() * 4, x: a.cx, y: L ? L.gridTop : 0, seed: Math.random()});
+      if (a.workers.length > want[i]) a.workers.length = want[i];
+      if (L) placeWorkers(a, false);
+    });
+  }
+  function placeWorkers(a, snap) {
+    const n = a.workers.length, cols = n <= 3 ? n : n === 4 ? 2 : 3;
+    a.cols = [];
+    for (let k = 0; k < cols; k++) a.cols.push(a.cx + (k - (cols - 1) / 2) * L.cell);
+    a.rows = Math.ceil(n / cols);
+    a.botBus = L.gridTop + a.rows * L.cell + 4 * L.s;
+    a.workers.forEach((w, j) => {
+      w.col = j % cols; w.row = Math.floor(j / cols);
+      w.tx = a.cols[w.col]; w.ty = L.gridTop + L.cell * (w.row + .5);
+      if (snap || w.born === t) { w.x = w.tx; w.y = w.ty; }
+    });
+  }
+  const stepOf = p => STEP.find(s => p >= s[0] && p < s[1]) || STEP[3];
+
+  // ---------- flights (things moving along the lines)
+  function polyAt(pts, k) {
+    let tot = 0; const seg = [];
+    for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(d); tot += d; }
+    let d = k * tot;
+    for (let i = 0; i < seg.length; i++) { if (d <= seg[i] || i === seg.length - 1) { const q = seg[i] ? clamp(d / seg[i], 0, 1) : 1; return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * q, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * q]; } d -= seg[i]; }
+    return pts[pts.length - 1];
+  }
+  function bez(p0, p1, p2, p3, k) { const u = 1 - k; return [u*u*u*p0[0] + 3*u*u*k*p1[0] + 3*u*k*k*p2[0] + k*k*k*p3[0], u*u*u*p0[1] + 3*u*u*k*p1[1] + 3*u*k*k*p2[1] + k*k*k*p3[1]]; }
+  function thetaCurve(a) {
+    const p0 = [L.tx, L.ty + L.R0 + 6 * L.s], p3 = [a.cx, L.ay - L.R1 - 8 * L.s], dy = p3[1] - p0[1];
+    return [p0, [p0[0], p0[1] + dy * .55], [p3[0], p3[1] - dy * .55], p3];
+  }
+  function handIn(w) {
+    const a = w.a, colX = a.cols[w.col];
+    flights.push({kind: "up", a, t0: t, dur: .9, pts: [[colX, w.y - L.cell * .3], [colX, L.busY], [a.cx, L.busY], [a.cx, L.labelBottom]]});
+    flights.push({kind: "file", a, t0: t + .05, dur: 1.0, pts: [[colX, w.y + L.cell * .2], [colX, a.botBus], [a.cx, a.botBus], [a.cx, L.folderY - 6 * L.s]]});
+  }
+  function land(f) {
+    const a = f.a;
+    if (f.kind === "up") { a.pending++; a.pulse = t; a.pulseCol = a.col; }
+    if (f.kind === "file") {
+      a.fileIdx = (a.fileIdx + 1) % a.files.length; a.file = a.files[a.fileIdx]; a.fileFlash = t; a.fbump = t;
+      if (visible(a)) say(`<b>${esc(a.name)}</b> saved ${esc(a.file)}`, a.col);
+    }
+    if (f.kind === "theta") { if (visible(a)) ripples.push({t0: t, col: a.col}); if (visible(a)) say(`<b>${esc(a.name)}</b> reported back to Theta`, a.col); }
+    if (f.kind === "down") { a.pulse = t; a.pulseCol = C.theta; if (visible(a)) say(`<b>Theta</b> gave ${esc(a.name)} a new job`, C.theta); }
+  }
+
+  // ---------- drawing: lines
+  function stroke(path, col, alpha, dir) {
+    const s = L.s, st = state.line;
+    g.lineCap = "round"; g.lineJoin = "round";
+    if (st === 0) { g.setLineDash([]); g.strokeStyle = rgba(col, .32 * alpha); g.lineWidth = 1.2 * s; path(); g.stroke(); }
+    else if (st === 1) { g.setLineDash([0.01, 6 * s]); g.lineDashOffset = (dir || 1) * t * 10 * s * (LOADS[state.load].spin / .16); g.strokeStyle = rgba(col, .5 * alpha); g.lineWidth = 2.1 * s; path(); g.stroke(); g.setLineDash([]); }
+    else { g.setLineDash([]); g.strokeStyle = rgba(col, .26 * alpha); g.lineWidth = 5.5 * s; path(); g.stroke(); g.strokeStyle = C.card; g.lineWidth = 2.6 * s; path(); g.stroke(); }
+  }
+  const polyPath = pts => () => { g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); };
+
+  function drawLane(a) {
+    const s = L.s, al = visible(a) ? 1 : .22, gap = 6 * s;
+    const x0 = L.colW * a.idx + gap, w = L.colW - gap * 2, y0 = L.ay - L.R1 - 16 * s, y1 = Math.min(H - 8, L.fileY + 14 * s);
+    g.fillStyle = `rgba(255,255,255,${.018 * al})`; g.strokeStyle = state.view && visible(a) ? rgba(a.col, .28) : `rgba(255,255,255,${.05 * al})`; g.lineWidth = 1;
+    g.beginPath(); g.roundRect(x0, y0, w, y1 - y0, 16 * s); g.fill(); g.stroke();
+    // the crew's wiring: top bus to the agent, a drop per column, bottom bus to the folder
+    const left = a.cols[0], right = a.cols[a.cols.length - 1], lastRowY = L.gridTop + L.cell * (a.rows - .5);
+    stroke(polyPath([[a.cx, L.labelBottom], [a.cx, L.busY]]), a.col, al * .9, 1);
+    if (right > left) stroke(polyPath([[left, L.busY], [right, L.busY]]), a.col, al * .9);
+    a.cols.forEach(x => stroke(polyPath([[x, L.busY], [x, a.botBus]]), a.col, al * .55, 1));
+    if (right > left) stroke(polyPath([[left, a.botBus], [right, a.botBus]]), a.col, al * .9);
+    stroke(polyPath([[a.cx, a.botBus], [a.cx, L.folderY - 8 * s]]), a.col, al * .55, -1);
+    void lastRowY;
+  }
+  function drawThetaLinks() {
+    AGENTS.forEach(a => {
+      const [p0, p1, p2, p3] = thetaCurve(a);
+      stroke(() => { g.beginPath(); g.moveTo(p0[0], p0[1]); g.bezierCurveTo(p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]); }, a.col, visible(a) ? 1 : .25, -1);
+    });
+  }
+
+  // ---------- drawing: Theta (Default dots, its own color)
+  function drawTheta(spin) {
+    const {tx, ty, R0, s} = L, breathe = 1 + .018 * Math.sin(t * 1.3);
+    const R = R0 * breathe;
+    const halo = g.createRadialGradient(tx, ty, R * .2, tx, ty, R * 1.75);
+    halo.addColorStop(0, rgba(C.theta, .16)); halo.addColorStop(1, rgba(C.theta, 0));
+    g.fillStyle = halo; g.beginPath(); g.arc(tx, ty, R * 1.75, 0, TAU); g.fill();
+    // ripples from results arriving
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const k = (t - ripples[i].t0) / 1.3; if (k >= 1) { ripples.splice(i, 1); continue; }
+      g.strokeStyle = rgba(ripples[i].col, .45 * (1 - k)); g.lineWidth = 1.3 * s;
+      g.beginPath(); g.arc(tx, ty, R * (1.06 + .3 * ease(k)), 0, TAU); g.stroke();
+    }
+    const ya = t * spin, ca = Math.cos(ya), sa = Math.sin(ya), tilt = .38, ct = Math.cos(tilt), st = Math.sin(tilt);
+    const hot = ripples.length ? Math.max(...ripples.map(r => 1 - (t - r.t0) / 1.3)) : 0;
+    const front = mixW(C.theta, .45);
+    for (const [x0, y0, z0] of THETA_PTS) {
+      const x = x0 * ca + z0 * sa, z1 = z0 * ca - x0 * sa, y = y0 * ct - z1 * st, z = y0 * st + z1 * ct;
+      const d = (z + 1) / 2, rr = R * (1 + hot * .04 * Math.sin(y0 * 6 + t * 8));
+      g.fillStyle = d > .6 ? front : C.theta; g.globalAlpha = .18 + .82 * d;
+      g.beginPath(); g.arc(tx + x * rr, ty + y * rr, (.7 + 1.3 * d) * s, 0, TAU); g.fill();
+    }
+    g.globalAlpha = 1;
+    g.textAlign = "center"; g.textBaseline = "alphabetic";
+    g.fillStyle = C.text; g.font = `650 ${L.thetaF}px Inter,-apple-system,system-ui,sans-serif`;
+    g.fillText("Theta", tx, 24 * s + 4);
+    g.fillStyle = C.muted; g.font = `400 ${L.smallF}px Inter,-apple-system,system-ui,sans-serif`;
+    g.fillText(`${AGENTS.length} agents · ${countWorkers()} workers`, tx, 24 * s + 4 + L.smallF + 5);
+  }
+
+  // ---------- drawing: agents, each in its own family
+  function drawAgent(a) {
+    const {R1, s} = L, x = a.cx, y = L.ay, al = visible(a) ? 1 : .25, col = a.col;
+    g.globalAlpha = al;
+    const pk = (t - a.pulse) / .8;
+    if (pk >= 0 && pk < 1) { g.strokeStyle = rgba(a.pulseCol, .55 * (1 - pk)); g.lineWidth = 1.3 * s; g.beginPath(); g.arc(x, y, R1 * (1.12 + .45 * ease(pk)), 0, TAU); g.stroke(); }
+    const halo = g.createRadialGradient(x, y, R1 * .3, x, y, R1 * 1.6);
+    halo.addColorStop(0, rgba(col, .12)); halo.addColorStop(1, rgba(col, 0));
+    g.fillStyle = halo; g.beginPath(); g.arc(x, y, R1 * 1.6, 0, TAU); g.fill();
+    if (a.fam === "marble") {
+      g.fillStyle = "#0b0f0d"; g.beginPath(); g.arc(x, y, R1, 0, TAU); g.fill();
+      g.save(); g.beginPath(); g.arc(x, y, R1 * .96, 0, TAU); g.clip();
+      for (let k = 0; k < 2; k++) {
+        g.save(); g.translate(x, y); g.rotate(t * (.45 + k * .2) + k * 2.1); g.scale(1, .34 + .08 * Math.sin(t * .8 + k));
+        const gr = g.createRadialGradient(0, 0, 0, 0, 0, R1 * .95);
+        gr.addColorStop(0, rgba(mixW(col, .5), .95)); gr.addColorStop(.5, rgba(col, .45)); gr.addColorStop(1, rgba(col, 0));
+        g.fillStyle = gr; g.beginPath(); g.arc(0, 0, R1 * .95, 0, TAU); g.fill(); g.restore();
+      }
+      g.restore();
+      g.strokeStyle = rgba(mixW(col, .3), .75); g.lineWidth = 1.2 * s; g.beginPath(); g.arc(x, y, R1, 0, TAU); g.stroke();
+      g.fillStyle = "rgba(255,255,255,.28)"; g.beginPath(); g.ellipse(x - R1 * .38, y - R1 * .45, R1 * .22, R1 * .13, -.6, 0, TAU); g.fill();
+    } else if (a.fam === "forms") {
+      const ya = t * .35, ca = Math.cos(ya), sa = Math.sin(ya), tl = .5, ct = Math.cos(tl), st = Math.sin(tl);
+      const pts = LATTICE.map(([px, py, pz]) => { const X = px * ca + pz * sa, Z1 = pz * ca - px * sa; return [X, py * ct - Z1 * st, py * st + Z1 * ct]; }).sort((p, q) => p[2] - q[2]);
+      const sp = R1 * .5;
+      for (const [X, Y, Z] of pts) { const d = (Z + 1.6) / 3.2, q = R1 * (.11 + .09 * d); g.fillStyle = rgba(d > .6 ? mixW(col, .3) : col, .3 + .7 * d); g.beginPath(); g.roundRect(x + X * sp - q / 2, y + Y * sp - q / 2, q, q, q * .25); g.fill(); }
+    } else {
+      const ya = t * .3, ca = Math.cos(ya), sa = Math.sin(ya);
+      for (const [x0, y0, z0] of TRIP_PTS) {
+        const X = x0 * ca + z0 * sa, Z = z0 * ca - x0 * sa, d = (Z + 1) / 2;
+        g.fillStyle = d > .6 ? mixW(col, .35) : col; g.globalAlpha = al * (.22 + .78 * d);
+        g.beginPath(); g.arc(x + X * R1, y + y0 * R1, (.9 + 1.4 * d) * s, 0, TAU); g.fill();
+      }
+      g.globalAlpha = al;
+    }
+    // labels
+    g.textAlign = "center"; g.textBaseline = "alphabetic";
+    const maxW = L.colW - 22 * s;
+    g.fillStyle = C.text; g.font = `600 ${L.nameF}px Inter,-apple-system,system-ui,sans-serif`;
+    g.fillText(fit(a.name, maxW), x, L.nameY);
+    g.fillStyle = C.muted; g.font = `400 ${L.smallF}px Inter,-apple-system,system-ui,sans-serif`;
+    g.fillText(fit(`${a.workers.length} ${a.workers.length === 1 ? "worker" : "workers"}`, maxW), x, L.statusY);
+    // folder
+    const fb = (t - a.fbump) / .5, bump = fb >= 0 && fb < 1 ? Math.sin(fb * Math.PI) * 2.2 * s : 0;
+    const fw = 26 * s, fh = 17 * s, fx = x - fw / 2, fy = L.folderY - fh / 2 - bump;
+    g.fillStyle = rgba(col, .16); g.strokeStyle = rgba(col, .7); g.lineWidth = 1.2 * s; g.lineJoin = "round";
+    g.beginPath(); g.moveTo(fx, fy + fh); g.lineTo(fx, fy - 3 * s); g.lineTo(fx + fw * .38, fy - 3 * s); g.lineTo(fx + fw * .48, fy); g.lineTo(fx + fw, fy); g.lineTo(fx + fw, fy + fh); g.closePath(); g.fill(); g.stroke();
+    const ff = clamp(1 - (t - a.fileFlash) / 1.4, 0, 1);
+    g.fillStyle = ff > 0 ? mixW(C.muted, .6 * ff) : C.muted; g.font = `${ff > .3 ? 500 : 400} ${L.smallF}px Inter,-apple-system,system-ui,sans-serif`;
+    g.fillText(fit(a.file, maxW), x, L.fileY);
+    g.globalAlpha = 1;
+  }
+  function fit(str, max) {
+    if (g.measureText(str).width <= max) return str;
+    while (str.length > 1 && g.measureText(str + "…").width > max) str = str.slice(0, -1);
+    return str + "…";
+  }
+
+  // ---------- drawing: a worker, a little character acting out its step
+  function drawWorker(w) {
+    const a = w.a, col = a.col, s = L.s, r = L.cell * .27;
+    const [, , step] = stepOf(w.p);
+    const born = clamp((t - w.born) / .45, 0, 1), sc = born < 1 ? ease(born) : 1;
+    let y = w.y, x = w.x - r * .35;
+    let k = 0;
+    if (step === "hand") { k = (w.p - .86) / .14; y -= Math.sin(k * Math.PI) * r * .7; }
+    else y += Math.sin(t * 5 + w.seed * 9) * r * .04;
+    g.save(); g.translate(x, y); g.scale(sc, sc);
+    g.globalAlpha = visible(a) ? 1 : .25;
+    // body in the agent's family
+    g.lineWidth = 1.25 * s;
+    if (a.fam === "marble") {
+      g.fillStyle = "#0d1310"; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill();
+      g.strokeStyle = rgba(col, .55); g.lineWidth = 1.6 * s; g.beginPath(); g.arc(0, 0, r * .7, .15 + Math.sin(t * 1.5 + w.seed * 7) * .2, 1.25 + Math.sin(t * 1.5 + w.seed * 7) * .2); g.stroke(); g.lineWidth = 1.25 * s;
+      g.strokeStyle = rgba(mixW(col, .2), .9); g.beginPath(); g.arc(0, 0, r, 0, TAU); g.stroke();
+      g.fillStyle = "rgba(255,255,255,.3)"; g.beginPath(); g.ellipse(-r * .42, -r * .5, r * .2, r * .11, -.6, 0, TAU); g.fill();
+    } else if (a.fam === "forms") {
+      g.fillStyle = "#12110b"; g.beginPath(); g.roundRect(-r, -r, 2 * r, 2 * r, r * .42); g.fill();
+      g.strokeStyle = rgba(col, .2); g.beginPath(); g.moveTo(-r * .33, r * .25); g.lineTo(-r * .33, r); g.moveTo(r * .33, r * .25); g.lineTo(r * .33, r); g.moveTo(-r, r * .45); g.lineTo(r, r * .45); g.stroke();
+      g.strokeStyle = rgba(col, .9); g.beginPath(); g.roundRect(-r, -r, 2 * r, 2 * r, r * .42); g.stroke();
+    } else {
+      g.fillStyle = rgba(col, .12); g.beginPath(); g.arc(0, 0, r * .92, 0, TAU); g.fill();
+      g.fillStyle = col;
+      for (let i = 0; i < 10; i++) { const an = i / 10 * TAU + t * .4 + w.seed; g.beginPath(); g.arc(Math.cos(an) * r * .9, Math.sin(an) * r * .9, r * .15, 0, TAU); g.fill(); }
+    }
+    // eyes: they look at the work
+    let look = 0;
+    if (step === "search") look = Math.sin(t * 2.2 + w.seed * 5) * .5 + .3;
+    if (step === "read") look = .35 + Math.sin(t * 3.5) * .25;
+    if (step === "write") look = .45;
+    if (step === "hand") look = 0;
+    const bl = ((t + w.blink) % 4.2) < .12 ? .15 : 1;
+    g.fillStyle = C.eye;
+    for (const ex of [-.34, .34]) { g.beginPath(); g.ellipse(ex * r + look * r * .14, -r * .1, r * .15, r * .19 * bl, 0, 0, TAU); g.fill(); }
+    // the prop
+    g.lineWidth = 1.2 * s; g.lineCap = "round";
+    const px = r * 1.25, py = -r * .15;
+    if (step === "search") {
+      const sw = Math.sin(t * 2.2 + w.seed * 5) * r * .25;
+      const lx = px + sw * .4, ly = py - r * .2 + sw * .3, lr = r * .38;
+      g.strokeStyle = C.paper; g.beginPath(); g.moveTo(lx - lr * .7, ly + lr * .7); g.lineTo(lx - lr * 1.5, ly + lr * 1.6); g.stroke();
+      g.fillStyle = rgba(col, .22); g.beginPath(); g.arc(lx, ly, lr, 0, TAU); g.fill(); g.stroke();
+    } else if (step === "read" || step === "write") {
+      const pw = r * .82, ph = r * 1.06, x0 = px - pw * .35, y0 = py - ph * .45;
+      g.fillStyle = C.paper; g.beginPath(); g.roundRect(x0, y0, pw, ph, r * .1); g.fill();
+      const kk = step === "write" ? (w.p - .56) / .3 : 1;
+      g.strokeStyle = "rgba(20,22,30,.5)"; g.lineWidth = .9 * s;
+      for (let i = 0; i < 3; i++) {
+        const len = step === "write" ? clamp(kk * 3 - i, 0, 1) : 1;
+        if (len <= 0) continue;
+        const ly = y0 + ph * (.28 + i * .22);
+        g.beginPath(); g.moveTo(x0 + pw * .18, ly); g.lineTo(x0 + pw * .18 + pw * .64 * len, ly); g.stroke();
+        if (step === "write" && len < 1) { // the pen
+          const pxn = x0 + pw * .18 + pw * .64 * len;
+          g.strokeStyle = col; g.lineWidth = 1.6 * s; g.beginPath(); g.moveTo(pxn, ly); g.lineTo(pxn + r * .3, ly - r * .45); g.stroke();
+          g.strokeStyle = "rgba(20,22,30,.5)"; g.lineWidth = .9 * s;
+        }
+      }
+    }
+    g.restore();
+  }
+
+  function drawFlight(f) {
+    const k = clamp((t - f.t0) / f.dur, 0, 1); if (t < f.t0) return;
+    const e = ease(k), s = L.s, a = f.a, al = visible(a) ? 1 : .25;
+    if (f.kind === "theta" || f.kind === "down") {
+      const [p0, p1, p2, p3] = thetaCurve(a), kk = f.kind === "theta" ? 1 - e : e;
+      const col = f.kind === "theta" ? a.col : C.theta;
+      for (let j = 3; j >= 0; j--) {
+        const q = clamp(f.kind === "theta" ? kk + j * .025 : kk - j * .025, 0, 1), [x, y] = bez(p0, p1, p2, p3, q);
+        g.fillStyle = rgba(j ? col : mixW(col, .5), al * (j ? .5 - j * .11 : 1)); g.beginPath(); g.arc(x, y, (j ? 2.2 - j * .35 : 2.6) * s, 0, TAU); g.fill();
+      }
+      return;
+    }
+    const [x, y] = polyAt(f.pts, e);
+    if (f.kind === "up") {
+      const fade = f.pts[f.pts.length - 1][1];
+      const vis = y < fade + 4 * s ? clamp((y - fade) / (4 * s), 0, 1) : 1;
+      g.fillStyle = rgba(mixW(a.col, .35), al * vis); g.beginPath(); g.arc(x, y, 2.3 * s, 0, TAU); g.fill();
+    } else {
+      g.fillStyle = rgba(C.paper, al * (k > .9 ? (1 - k) * 10 : 1)); g.beginPath(); g.roundRect(x - 3 * s, y - 4 * s, 6 * s, 8 * s, 1 * s); g.fill();
+    }
+  }
+
+  // ---------- loop
+  function frame(now) {
+    const dt = Math.min(.1, (now - last) / 1000); last = now; t += dt;
+    const ld = LOADS[state.load];
+    // simulate
+    AGENTS.forEach(a => {
+      a.workers.forEach(w => {
+        const before = w.p; w.p = (w.p + dt / ld.period) % 1;
+        if (t - w.born > .45 && before < .86 && w.p >= .86) handIn(w);
+        w.x += (w.tx - w.x) * Math.min(1, dt * 6); w.y += (w.ty - w.y) * Math.min(1, dt * 6);
+      });
+      if (a.pending > 0 && t >= a.nextUp) { flights.push({kind: "theta", a, t0: t + .15, dur: 1.3}); a.pending = 0; a.nextUp = t + ld.down * .7; }
+    });
+    if (t >= nextDown) { const a = AGENTS[downIdx++ % 3]; flights.push({kind: "down", a, t0: t, dur: 1.3}); nextDown = t + ld.down; }
+    for (let i = flights.length - 1; i >= 0; i--) { const f = flights[i]; if (t >= f.t0 + f.dur) { flights.splice(i, 1); land(f); } }
+    // draw
+    g.clearRect(0, 0, W, H);
+    AGENTS.forEach(drawLane);
+    drawThetaLinks();
+    flights.forEach(drawFlight);
+    drawTheta(ld.spin);
+    AGENTS.forEach(drawAgent);
+    AGENTS.forEach(a => a.workers.forEach(drawWorker));
+    requestAnimationFrame(frame);
+  }
+
+  layout(); syncWorkers(); AGENTS.forEach(a => placeWorkers(a, true));
+  new ResizeObserver(() => layout()).observe(cv);
+  requestAnimationFrame(frame);
+})();
+</script>
