@@ -31,6 +31,7 @@
 
   async function render() {
     const box = el("div", "pj");
+    if (T.workspace && T.workspace.projectsSection) T.workspace.projectsSection(box); // Workspaces section at the top
     let ws = [], ps = [];
     if (!T.state.demo) {
       try { ws = (await T.api("/api/watches")).watches || []; } catch (e) { /* none */ }

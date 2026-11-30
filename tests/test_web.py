@@ -57,14 +57,14 @@ class WebApp(unittest.TestCase):
         self.assertIn("viewport-fit=cover", html)
 
     def test_no_external_urls_in_code(self):
-        for name in ("app.js", "orb.js", "sw.js", "style.css"):
+        for name in ("app.js", "orb.js", "sw.js", "style.css", "features/workspace.js"):
             src = read(name)
             self.assertNotRegex(src, r"""(import|url\(|fetch\()\s*["']?https?://""", name)
             self.assertNotIn("@import", src, name)
 
     def test_no_innerhtml(self):
         # model text is rendered by building DOM nodes; nothing assigns HTML strings
-        for name in ("app.js", "orb.js", "demo.js"):
+        for name in ("app.js", "orb.js", "demo.js", "features/workspace.js"):
             src = read(name)
             for bad in (".innerHTML", ".outerHTML", ".insertAdjacentHTML", "document.write", "eval(", "new Function"):
                 self.assertNotIn(bad, src, f"{name} uses {bad}")
@@ -117,6 +117,37 @@ class WebApp(unittest.TestCase):
         self.assertIn("text/event-stream", demo)
         self.assertIn("8000", demo, "one proactive message after about 8 s")
         self.assertIn("proactive: true", demo)
+
+    def test_workspace_feature(self):
+        # features.js loads it, the Projects sheet lists it at the top, and the tab bar
+        # keeps Projects active while a workspace is open (web/features/tabbar.js sheetTab)
+        self.assertIn('FEATURES.push("workspace")', read("features.js"), "features.js loads the workspace feature")
+        self.assertTrue(os.path.isfile(os.path.join(WEB, "features", "workspace.js")), "features/workspace.js")
+        self.assertIn("T.workspace.projectsSection", read("features/projects.js"), "Projects lists Workspaces at its top")
+        tabbar = read("features/tabbar.js")
+        self.assertIn('"workspace"', tabbar)
+        self.assertIn('return "projects"', tabbar, "the Workspace screen keeps the Projects tab active")
+        ws = read("features/workspace.js")
+        self.assertIn("T.workspace = {", ws, "the feature registers on window.Theta")
+        self.assertIn("projectsSection", ws)
+        self.assertIn("open:", ws)
+
+    def test_workspace_api_contract(self):
+        ws = read("features/workspace.js")
+        for path in ("/api/workspaces", "/api/workspaces/", "/chat", "/chat/stop", "/chat/steer",
+                     "/compact", "/artifacts", "/run-background", "/instructions", "/memory"):
+            self.assertIn(path, ws, path)
+        # SSE events in order: thought -> tool -> text -> artifact -> done
+        for ev in ('ev === "thought"', 'ev === "tool"', 'ev === "text"', 'ev === "artifact"', 'ev === "done"'):
+            self.assertIn(ev, ws, ev)
+        self.assertIn("T.state.demo", ws, "demo mode never calls the API")
+        self.assertIn("Demo mode", ws)
+        self.assertIn('"Job hunt"', ws, "the demo workspace drives the shots states")
+        self.assertNotIn("Loading...", ws, "the working indicator never says Loading...")
+        # the design contract's visible anchors: collapsed CoT summary, 62vh detent, artifact pills
+        for needle in ("Thought for ", " file", " checked", "Workspace Context", "62vh", "Export .md",
+                       "Export .txt", "Export .pdf", "Save to Workspace Context", "Run in Background"):
+            self.assertIn(needle, ws, needle)
 
 
 class VersionInStep(unittest.TestCase):
