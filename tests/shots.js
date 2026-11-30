@@ -441,6 +441,7 @@ async function waitUp(url) {
 
     // large text (the iPhone's text size at about 150%): everything scales with it, nothing runs off the side
     const p5 = await ctx.newPage();
+    const e5 = []; p5.on("pageerror", e => e5.push(String(e))); p5.on("console", m => { if (m.type() === "error") e5.push(m.text()); });
     await p5.addInitScript(() => { document.addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = "26px"; }); });
     await p5.goto(base + "/?demo=1");
     await p5.waitForSelector("#home:not([hidden])", {timeout: 8000}); await sleep(900);
@@ -451,6 +452,24 @@ async function waitUp(url) {
     await p5.screenshot({path: path.join(OUT, "11-large-text.png")});
     await p5.click("#home-bot"); await sleep(700);
     await p5.screenshot({path: path.join(OUT, "11b-large-text-chat.png")});
+    { // Workspaces at large text: the screen and the Context detent open, nothing sticks out sideways
+      await p5.evaluate(() => window.Theta.workspace.open("demo"));
+      await p5.waitForSelector("#workspace:not([hidden])", {timeout: 4000});
+      await sleep(600);
+      await p5.screenshot({path: path.join(OUT, "11c-large-text-workspace.png")});
+      const bigWs = await p5.evaluate(() => ({title: (document.querySelector("#workspace .ws-title") || {}).textContent,
+        wide: [...document.querySelectorAll("#workspace *")].filter(e => e.getClientRects().length && e.getBoundingClientRect().right > innerWidth + 1).length}));
+      check(/Job hunt/.test(bigWs.title || "") && bigWs.wide === 0, "large text: the workspace opens and nothing sticks out sideways: " + JSON.stringify(bigWs));
+      await p5.click("#workspace .ws-ctxpill");
+      await p5.waitForSelector(".ws-detent", {timeout: 3000});
+      await sleep(300);
+      const bigCtx = await p5.evaluate(() => { const d = document.querySelector(".ws-detent"), r = d.getBoundingClientRect();
+        return {h: Math.round(r.height), vh: innerHeight, tabs: [...d.querySelectorAll(".ws-seg button")].map(b => b.textContent)}; });
+      check(bigCtx.h <= Math.round(bigCtx.vh * 0.62) + 1 && bigCtx.tabs.join("|") === "Files (2)|Instructions|Memory",
+        "large text: the Context sheet stays a medium detent with its three tabs: " + JSON.stringify(bigCtx));
+      await p5.screenshot({path: path.join(OUT, "11d-large-text-context.png")});
+      check(e5.length === 0, "large-text workspace: no errors" + (e5.length ? ": " + e5.join(" | ") : ""));
+    }
     await p5.close();
 
     // a server that's down (a 503, then back): never the built-in demo's made-up data, and it reconnects by itself
@@ -567,6 +586,18 @@ async function waitUp(url) {
       const after = await p3.evaluate(() => ({items: document.querySelectorAll("#c-queued .q-item").length,
         sent: [...document.querySelectorAll("#thread .msg.u")].some(e => e.textContent.includes("And the day after"))}));
       check(after.sent && after.items === 0, "and it sends itself once the reply is done: " + JSON.stringify(after));
+    }
+    { // Workspaces on desktop: the screen opens, the feed stays capped, nothing sticks out sideways
+      await p3.evaluate(() => window.Theta.workspace.open("demo"));
+      await p3.waitForSelector("#workspace:not([hidden])", {timeout: 4000});
+      await sleep(500);
+      { const f = path.join(OUT, "13b-desktop-workspace.png"); await p3.screenshot({path: f}); console.log("shot " + f); }
+      const dw = await p3.evaluate(() => ({title: (document.querySelector("#workspace .ws-title") || {}).textContent,
+        feed: Math.round(document.querySelector("#workspace .ws-feed").getBoundingClientRect().width),
+        wide: [...document.querySelectorAll("#workspace *")].filter(e => e.getClientRects().length && e.getBoundingClientRect().right > innerWidth + 1).length}));
+      check(/Job hunt/.test(dw.title || "") && dw.feed <= 700 && dw.wide === 0, "desktop: the workspace opens, feed capped, nothing sticks out: " + JSON.stringify(dw));
+      await p3.click("#workspace .ws-x"); await sleep(300);
+      check(await p3.isHidden("#workspace"), "desktop: the X closes the workspace");
     }
     check(e3.length === 0, "desktop page has no errors" + (e3.length ? ": " + e3.join(" | ") : ""));
     await dctx.close();
@@ -857,6 +888,118 @@ async function waitUp(url) {
               "the HDR glow is brighter than SDR white (more while speaking, capped under about 2.5x) and fades to nothing: " + JSON.stringify(peak));
       } else console.log("skip HDR glow check (no WebGPU here): " + JSON.stringify(peak));
       await hb.close();
+    }
+    { // Workspaces (web/features/workspace.js): the demo Job-hunt workspace — a turn working
+      // (auto-expanded CoT, 3-dot indicator, live status), then finished (one quiet row),
+      // the Context medium-detent sheet, and the artifact sheet
+      const errs0 = errors.length;
+      await page.goto(base + "/?demo=1");
+      await page.waitForSelector("#home:not([hidden]) .tabbar", {timeout: 8000});
+      await sleep(500);
+      check(await page.evaluate(() => !!window.Theta.workspace && typeof window.Theta.workspace.open === "function"
+        && typeof window.Theta.workspace.projectsSection === "function"), "the workspace feature registers on window.Theta");
+      await page.click("#home .tabbar [data-tab=projects]");
+      await page.waitForSelector("#projects:not([hidden])", {timeout: 4000});
+      await sleep(500);
+      const entry = await page.evaluate(() => ({h3: [...document.querySelectorAll("#projects h3")].map(h => h.textContent),
+        cards: [...document.querySelectorAll("#projects .pj-card b")].map(b => b.textContent)}));
+      check(entry.h3.includes("Workspaces"), "Projects lists a Workspaces section at the top: " + entry.h3.join(", "));
+      check(entry.cards.includes("Job hunt"),
+        "the Workspaces section lists the demo Job hunt workspace (BUG: in demo the list never renders — projectsSection returns early on !box.isConnected before render() attaches the box; non-demo awaits the API first, so it works there): " + entry.cards.join(", "));
+      // the Projects entry is broken in demo, so drive the four states through the public API instead
+      await page.evaluate(() => window.Theta.workspace.open("demo"));
+      await page.waitForSelector("#workspace:not([hidden])", {timeout: 4000});
+      await sleep(500);
+      const wsHead = await page.evaluate(() => ({title: document.querySelector("#workspace .ws-title").textContent,
+        sub: document.querySelector("#workspace .ws-sub").textContent,
+        ctx: document.querySelector("#workspace .ws-ctxpill").textContent,
+        tab: [...document.querySelectorAll("[data-tab=projects].on")].map(b => b.dataset.tab),
+        note: (document.querySelector("#workspace .ws-note") || {}).textContent || ""}));
+      check(/Job hunt/.test(wsHead.title) && /Balanced/.test(wsHead.sub) && /Context \(2\)/.test(wsHead.ctx),
+        "the Workspace screen: Job hunt, theta@home · Balanced, Context (2): " + JSON.stringify(wsHead));
+      check(wsHead.tab.includes("projects"), "the tab bar keeps Projects active while a workspace is open");
+      check(/Demo mode/.test(wsHead.note), "demo mode says so instead of calling the API (BUG: the note never survives opening — openWorkspace renders it, then the sheet's on-open refresh() re-renders the feed and demoNoteShown is already true, so it is wiped and never re-added)");
+      // the finished turn from the demo thread: one quiet collapsed row
+      const old = await page.evaluate(() => { const c = document.querySelector("#workspace .ws-cot");
+        return c ? {status: c.querySelector(".ws-status").textContent, open: c.querySelector(".ws-cot-body").style.display !== "none",
+          chev: c.querySelector(".ws-chev").textContent} : null; });
+      check(old && /^Thought for 6s · 3 tools used · 2 files checked$/.test(old.status) && !old.open && old.chev === "⌄",
+        "a finished turn collapses to one quiet row: " + JSON.stringify(old));
+      // the floating tab bar sits over the composer: check the Send button is actually tappable
+      const hit = await page.evaluate(() => { const s = document.querySelector("#workspace .ws-send").getBoundingClientRect();
+        const el = document.elementFromPoint(s.left + s.width / 2, s.top + s.height / 2);
+        return el ? (el.closest("button") || el).outerHTML.slice(0, 110) : null; });
+      check(/ws-send/.test(hit || ""), "the Send button is tappable (BUG: .tb-float covers the composer — elementFromPoint at its centre hits the Apps tab): " + hit);
+      // send a turn: while it works the CoT is expanded, with the 3-dot indicator and live status
+      // (keyboard Enter: the Send button itself is under the floating tab bar, see the check above)
+      await page.fill("#workspace .ws-composer textarea", "Draft a cover letter for the Acme role using my resume.");
+      await page.press("#workspace .ws-composer textarea", "Enter");
+      await page.waitForFunction(() => document.querySelector("#workspace .ws-send").getAttribute("aria-label") === "Stop", null, {timeout: 3000});
+      await sleep(1500);
+      const mid = await page.evaluate(() => { const rows = [...document.querySelectorAll("#workspace .ws-msg-a")], last = rows.pop();
+        const c = last.querySelector(".ws-cot"), dot = c.querySelector(".ws-dots i");
+        return {status: c.querySelector(".ws-status").textContent, open: c.querySelector(".ws-cot-body").style.display !== "none",
+          chev: c.querySelector(".ws-chev").textContent, dots: c.querySelectorAll(".ws-dots i").length,
+          dotBg: dot ? getComputedStyle(dot).backgroundColor : null,
+          rows: [...c.querySelectorAll(".ws-cot-body > *")].map(e => e.textContent),
+          ph: document.querySelector("#workspace .ws-composer textarea").placeholder,
+          loading: document.body.innerText.includes("Loading...")}; });
+      check(mid.open && mid.dots === 3 && mid.dotBg === "rgb(110, 231, 255)" && mid.chev === "⌃"
+        && /Checking (Resume\.pdf|Acme job post\.md)|Drafting/.test(mid.status) && mid.rows.length >= 1,
+        "mid-work: the CoT auto-expands, 3 blue-cyan dots, live status, thought rows: " + JSON.stringify(mid));
+      check(mid.ph === "Steer theta@home…" && !mid.loading, "while working the box steers, and nothing says Loading...");
+      await shot("29-ws-midwork");
+      await page.waitForFunction(() => document.querySelector("#workspace .ws-send").getAttribute("aria-label") === "Send", null, {timeout: 10000});
+      await sleep(400);
+      const fin = await page.evaluate(() => { const rows = [...document.querySelectorAll("#workspace .ws-msg-a")], last = rows.pop();
+        const c = last.querySelector(".ws-cot");
+        return {status: c.querySelector(".ws-status").textContent, open: c.querySelector(".ws-cot-body").style.display !== "none",
+          chev: c.querySelector(".ws-chev").textContent, art: !!last.querySelector(".ws-art"),
+          reply: (last.querySelector(".ws-reply") || {}).textContent || ""}; });
+      check(fin && /^Thought for 2s · 3 tools used · 2 files checked$/.test(fin.status) && !fin.open && fin.chev === "⌄" && fin.art,
+        "when done it collapses to one quiet row, with the saved artifact card: " + JSON.stringify(fin));
+      check(/short draft/.test(fin.reply), "the finished reply lands under the collapsed row");
+      await shot("29b-ws-finished");
+      // Context: a medium-detent sheet (62vh), drag handle, Files/Instructions/Memory tabs
+      await page.click("#workspace .ws-ctxpill");
+      await page.waitForSelector(".ws-detent", {timeout: 3000});
+      await sleep(300);
+      const ctx = await page.evaluate(() => { const d = document.querySelector(".ws-detent"), r = d.getBoundingClientRect();
+        return {h: Math.round(r.height), vh: innerHeight, grab: !!d.querySelector(".grab"),
+          head: (d.querySelector(".ws-detent-head b") || {}).textContent,
+          gauge: (d.querySelector(".ws-gauge") || {}).textContent,
+          tabs: [...d.querySelectorAll(".ws-seg button")].map(b => b.textContent),
+          files: d.innerText}; });
+      check(ctx.grab && ctx.head === "Workspace Context" && ctx.gauge === "22% used · Compact" && ctx.tabs.join("|") === "Files (2)|Instructions|Memory",
+        "Context opens as a sheet: drag handle, gauge, three tabs: " + JSON.stringify({grab: ctx.grab, head: ctx.head, gauge: ctx.gauge, tabs: ctx.tabs}));
+      check(ctx.h <= Math.round(ctx.vh * 0.62) + 1 && ctx.h > 200, "the Context sheet is a medium detent (62vh), not a full-screen void: " + ctx.h + " of " + ctx.vh);
+      check(/Resume\.pdf/.test(ctx.files) && /Acme job post\.md/.test(ctx.files), "the Files tab lists the workspace files with summaries");
+      await shot("29c-ws-context");
+      await page.click('.ws-detent .ws-seg button >> text=Memory');
+      await sleep(200);
+      check(await page.evaluate(() => document.querySelector(".ws-detent").innerText.includes("Prefers concise cover letters")),
+        "the Memory tab shows the workspace-scoped facts");
+      await page.click("#workspace .ws-ctxpill"); // toggles the sheet shut
+      await sleep(200);
+      check(await page.$(".ws-detent") === null, "the Context sheet closes");
+      // Artifact: version switcher, Copy/Export pills
+      await page.click('#workspace .ws-art [aria-label="Open artifact"]');
+      await page.waitForSelector("#ws-artifact:not([hidden])", {timeout: 4000});
+      await sleep(300);
+      const art = await page.evaluate(() => ({vers: [...document.querySelectorAll("#ws-artifact .ws-avers button")].map(b => b.textContent),
+        pills: [...document.querySelectorAll("#ws-artifact .ws-aactions button")].map(b => b.textContent),
+        body: document.querySelector("#ws-artifact .ws-acontent").textContent}));
+      check(art.vers.join() === "v1" && ["Copy", "Export .md", "Export .txt", "Export .pdf", "Save to Workspace Context", "Run in Background"].every(p => art.pills.includes(p)),
+        "the artifact sheet: version switcher and Copy/Export pills: " + JSON.stringify(art));
+      check(/Dear Acme hiring team/.test(art.body), "the artifact sheet shows the saved version");
+      await shot("29d-ws-artifact");
+      await page.evaluate(() => window.Theta.close());
+      await sleep(300);
+      check(await page.isHidden("#ws-artifact") && !await page.isHidden("#workspace"), "closing the artifact sheet leaves the workspace open");
+      await page.click("#workspace .ws-x");
+      await sleep(400);
+      check(await page.isHidden("#workspace"), "the X closes the workspace");
+      check(errors.length === errs0, "workspace: no console errors" + (errors.length > errs0 ? ": " + errors.slice(errs0).join(" | ") : ""));
     }
   } catch (e) {
     problems.push(String(e && e.stack || e));

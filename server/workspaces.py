@@ -1,0 +1,1013 @@
+"""Workspaces: a long-lived place to work on something with Theta (a job hunt, a trip, a document),
+with its own files, threads, memory and artifacts.
+
+    workspaces / workspace_files / workspace_threads / workspace_messages / workspace_artifacts
+    (SQLite tables, created lazily by ensure_tables(); file bytes under
+    <data>/workspaces/<ws_id>/files/<file_id>_<safe name>)
+
+Chat turns run through the same agent loop as the main chat (server/agent.py), with the workspace
+tools forced into the active set; the context block carries instructions, memory facts, a compacted
+summary and a compact manifest (filename + one-line summary per file -- never full file contents).
+Artifact saves are write-risk scoped to the workspace; file reads are read-risk; nothing here sends
+anything or bypasses approvals. "Run in Background" hands off through bg_tasks.start.
+"""
+import json
+import os
+import re
+import secrets
+import threading
+import time
+
+from . import db
+from .tools import ToolError
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS workspaces (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, instructions TEXT NOT NULL DEFAULT '',
+    memory_json TEXT NOT NULL DEFAULT '[]', default_effort TEXT NOT NULL DEFAULT 'Balanced',
+    created_at REAL NOT NULL, updated_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS workspace_files (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, workspace_id TEXT NOT NULL, name TEXT NOT NULL,
+    mime TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL DEFAULT 0, summary TEXT NOT NULL DEFAULT '',
+    content_path TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS workspace_threads (
+    id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '',
+    parent_thread_id TEXT, branch_msg_id INTEGER, compacted_summary TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL, updated_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS workspace_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id TEXT NOT NULL, role TEXT NOT NULL,
+    content TEXT NOT NULL DEFAULT '', thoughts_json TEXT NOT NULL DEFAULT '[]',
+    tools_json TEXT NOT NULL DEFAULT '[]', duration_ms INTEGER NOT NULL DEFAULT 0,
+    created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS workspace_artifacts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, workspace_id TEXT NOT NULL, thread_id TEXT NOT NULL,
+    title TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1, kind TEXT NOT NULL DEFAULT 'text',
+    content TEXT NOT NULL DEFAULT '', source_files_json TEXT NOT NULL DEFAULT '[]',
+    created_at REAL NOT NULL
+);
+"""
+
+EFFORTS = {"Fast": (8, 1200), "Balanced": (16, 2400), "Deep": (28, 4000)}
+CONTEXT_BUDGET = 100_000  # tokens; the gauge's budget (used ~= chars // 4)
+MAX_FILE_BYTES = 200 * 1024  # text upload cap
+READ_CAP = 6000  # chars a file read returns at most
+SEARCH_SNIPPET = 300
+
+_lock = threading.Lock()
+_LIVE = {}  # thread_id -> {"stop": bool, "steer": [texts]} for the turn now running (stop / steer)
+
+
+def ensure_tables():
+    db._conn().executescript(_SCHEMA)
+
+
+# ---------------------------------------------------------------- row shapes
+
+def _ws(row):
+    return {"id": row["id"], "name": row["name"], "instructions": row["instructions"],
+            "memory": json.loads(row["memory_json"] or "[]"), "default_effort": row["default_effort"],
+            "created_at": row["created_at"], "updated_at": row["updated_at"]}
+
+
+def _file(row):
+    return {"id": row["id"], "workspace_id": row["workspace_id"], "name": row["name"],
+            "mime": row["mime"], "size": row["size"], "summary": row["summary"],
+            "content_path": row["content_path"], "created_at": row["created_at"],
+            "url": row["content_path"][4:] if (row["content_path"] or "").startswith("url:") else None}
+
+
+def _thread(row):
+    return {"id": row["id"], "workspace_id": row["workspace_id"], "title": row["title"],
+            "parent_thread_id": row["parent_thread_id"], "branch_msg_id": row["branch_msg_id"],
+            "compacted_summary": row["compacted_summary"],
+            "created_at": row["created_at"], "updated_at": row["updated_at"]}
+
+
+def _msg(row):
+    return {"id": row["id"], "thread_id": row["thread_id"], "role": row["role"],
+            "content": row["content"], "thoughts": json.loads(row["thoughts_json"] or "[]"),
+            "tools": json.loads(row["tools_json"] or "[]"), "duration_ms": row["duration_ms"],
+            "created_at": row["created_at"]}
+
+
+def _artifact(row):
+    return {"id": row["id"], "workspace_id": row["workspace_id"], "thread_id": row["thread_id"],
+            "title": row["title"], "version": row["version"], "kind": row["kind"],
+            "content": row["content"], "source_files": json.loads(row["source_files_json"] or "[]"),
+            "created_at": row["created_at"]}
+
+
+def _get_ws(ws_id):
+    ensure_tables()
+    row = db._conn().execute("SELECT * FROM workspaces WHERE id = ?", (str(ws_id or ""),)).fetchone()
+    return _ws(row) if row else None
+
+
+def _require_ws(ws_id):
+    ws = _get_ws(ws_id)
+    if not ws:
+        raise ToolError("no such workspace")
+    return ws
+
+
+def _get_thread(ws_id, thread_id):
+    ensure_tables()
+    row = db._conn().execute("SELECT * FROM workspace_threads WHERE id = ? AND workspace_id = ?",
+                             (str(thread_id or ""), str(ws_id or ""))).fetchone()
+    return _thread(row) if row else None
+
+
+def _require_thread(ws_id, thread_id):
+    t = _get_thread(ws_id, thread_id)
+    if not t:
+        raise ToolError("no such thread in this workspace")
+    return t
+
+
+# ---------------------------------------------------------------- workspaces
+
+def create_workspace(name, instructions="", default_effort="Balanced"):
+    ensure_tables()
+    name = re.sub(r"\s+", " ", str(name or "")).strip()[:80]
+    if not name:
+        raise ToolError("name is empty")
+    effort = default_effort if default_effort in EFFORTS else "Balanced"
+    now = time.time()
+    ws_id = secrets.token_hex(4)
+    db._conn().execute("INSERT INTO workspaces (id, name, instructions, memory_json, default_effort, created_at, updated_at) "
+                       "VALUES (?, ?, ?, '[]', ?, ?, ?)",
+                       (ws_id, name, str(instructions or "")[:4000], effort, now, now))
+    return _get_ws(ws_id)
+
+
+def list_workspaces():
+    ensure_tables()
+    rows = db._conn().execute("SELECT * FROM workspaces ORDER BY updated_at DESC").fetchall()
+    return [_ws(r) for r in rows]
+
+
+def update_workspace(ws_id, name=None, instructions=None, default_effort=None):
+    ws = _require_ws(ws_id)
+    if name is not None:
+        ws["name"] = re.sub(r"\s+", " ", str(name or "")).strip()[:80] or ws["name"]
+    if instructions is not None:
+        ws["instructions"] = str(instructions or "")[:4000]
+    if default_effort in EFFORTS:
+        ws["default_effort"] = default_effort
+    db._conn().execute("UPDATE workspaces SET name = ?, instructions = ?, default_effort = ?, updated_at = ? WHERE id = ?",
+                       (ws["name"], ws["instructions"], ws["default_effort"], time.time(), ws["id"]))
+    return _get_ws(ws["id"])
+
+
+def delete_workspace(ws_id):
+    ws = _require_ws(ws_id)
+    c = db._conn()
+    c.execute("DELETE FROM workspace_artifacts WHERE workspace_id = ?", (ws["id"],))
+    c.execute("DELETE FROM workspace_messages WHERE thread_id IN "
+              "(SELECT id FROM workspace_threads WHERE workspace_id = ?)", (ws["id"],))
+    c.execute("DELETE FROM workspace_threads WHERE workspace_id = ?", (ws["id"],))
+    c.execute("DELETE FROM workspace_files WHERE workspace_id = ?", (ws["id"],))
+    c.execute("DELETE FROM workspaces WHERE id = ?", (ws["id"],))
+    try:  # the file bytes go too (best effort; the rows are already gone)
+        import shutil
+        shutil.rmtree(os.path.join(db.data_dir(), "workspaces", ws["id"]), ignore_errors=True)
+    except Exception:  # noqa: BLE001
+        pass
+    return True
+
+
+def set_instructions(ws_id, text):
+    return update_workspace(ws_id, instructions=text)
+
+
+def memory_op(ws_id, op, fact=None, index=None):
+    """op add (fact) | remove (index into the facts list, or the fact text)."""
+    ws = _require_ws(ws_id)
+    facts = list(ws["memory"])
+    if op == "add":
+        fact = str(fact or "").strip()[:500]
+        if not fact:
+            raise ToolError("fact is empty")
+        if fact not in facts:
+            facts.append(fact)
+    elif op == "remove":
+        if index is not None:
+            try:
+                del facts[int(index)]
+            except (TypeError, ValueError, IndexError):
+                raise ToolError("no fact at that index") from None
+        elif fact is not None:
+            if str(fact) not in facts:
+                raise ToolError("no such fact")
+            facts.remove(str(fact))
+        else:
+            raise ToolError("remove needs index or fact")
+    else:
+        raise ToolError("op must be add or remove")
+    db._conn().execute("UPDATE workspaces SET memory_json = ?, updated_at = ? WHERE id = ?",
+                       (json.dumps(facts, ensure_ascii=False), time.time(), ws["id"]))
+    return _get_ws(ws["id"])
+
+
+# ---------------------------------------------------------------- files
+
+def _safe_name(name):
+    base = os.path.basename(str(name or "file").strip()) or "file"
+    base = re.sub(r"[^A-Za-z0-9._-]+", "_", base)[:120].strip("._") or "file"
+    return base
+
+
+def _summary_of(text):
+    for line in (text or "").splitlines():
+        line = line.strip()
+        if line:
+            return line[:120]
+    return ""
+
+
+def add_file(ws_id, name, content=None, mime="", url=None):
+    """A text file (content, capped 200 KB) or a link file (url, no content)."""
+    ws = _require_ws(ws_id)
+    name = _safe_name(name)
+    now = time.time()
+    c = db._conn()
+    if url:
+        url = str(url).strip()
+        if not url:
+            raise ToolError("url is empty")
+        cur = c.execute("INSERT INTO workspace_files (workspace_id, name, mime, size, summary, content_path, created_at) "
+                        "VALUES (?, ?, ?, 0, ?, ?, ?)",
+                        (ws["id"], name, str(mime or "text/uri-list"), _summary_of(url), "url:" + url, now))
+        return _file(c.execute("SELECT * FROM workspace_files WHERE id = ?", (cur.lastrowid,)).fetchone())
+    data = b"" if content is None else str(content).encode("utf-8")
+    if len(data) > MAX_FILE_BYTES:
+        raise ToolError("file is over the 200 KB text cap")
+    cur = c.execute("INSERT INTO workspace_files (workspace_id, name, mime, size, summary, content_path, created_at) "
+                    "VALUES (?, ?, ?, ?, ?, '', ?)",
+                    (ws["id"], name, str(mime or "text/plain"), len(data), _summary_of(str(content or "")), now))
+    fid = cur.lastrowid
+    folder = os.path.join(db.data_dir(), "workspaces", ws["id"], "files")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, f"{fid}_{name}")
+    with open(path, "wb") as f:
+        f.write(data)
+    c.execute("UPDATE workspace_files SET content_path = ? WHERE id = ?", (path, fid))
+    return _file(c.execute("SELECT * FROM workspace_files WHERE id = ?", (fid,)).fetchone())
+
+
+def list_files(ws_id):
+    _require_ws(ws_id)
+    rows = db._conn().execute("SELECT * FROM workspace_files WHERE workspace_id = ? ORDER BY id",
+                              (str(ws_id),)).fetchall()
+    return [_file(r) for r in rows]
+
+
+def get_file(ws_id, file_id):
+    """One file row, scoped to the workspace (a file from another workspace is unreachable)."""
+    ensure_tables()
+    row = db._conn().execute("SELECT * FROM workspace_files WHERE id = ? AND workspace_id = ?",
+                             (int(file_id), str(ws_id))).fetchone()
+    return _file(row) if row else None
+
+
+def _find_file(ws_id, file):
+    """A file by id or name, scoped to the workspace; None when it isn't there (or isn't this workspace's)."""
+    ensure_tables()
+    c = db._conn()
+    row = None
+    try:
+        row = c.execute("SELECT * FROM workspace_files WHERE id = ? AND workspace_id = ?",
+                        (int(file), str(ws_id))).fetchone()
+    except (TypeError, ValueError):
+        row = None
+    if row is None:
+        row = c.execute("SELECT * FROM workspace_files WHERE name = ? AND workspace_id = ? ORDER BY id DESC LIMIT 1",
+                        (str(file), str(ws_id))).fetchone()
+    return _file(row) if row else None
+
+
+def _file_text(f):
+    if f.get("url"):
+        return ""
+    try:
+        with open(f["content_path"], "rb") as fh:
+            return fh.read().decode("utf-8", "replace")
+    except OSError:
+        return ""
+
+
+def delete_file(ws_id, file_id):
+    f = get_file(ws_id, file_id)
+    if not f:
+        raise ToolError("no such file in this workspace")
+    db._conn().execute("DELETE FROM workspace_files WHERE id = ?", (f["id"],))
+    if not f.get("url"):
+        try:
+            os.remove(f["content_path"])
+        except OSError:
+            pass
+    return True
+
+
+def manifest(ws_id):
+    """Compact: filename + one-line summary only, never file contents (P4 progressive disclosure)."""
+    ensure_tables()
+    lines = [f"- {f['name']}: {f['summary'] or '(no summary)'}" + (f" (link: {f['url']})" if f.get("url") else "")
+             for f in list_files(ws_id)]
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- threads + messages
+
+def create_thread(ws_id, title=""):
+    ws = _require_ws(ws_id)
+    now = time.time()
+    tid = secrets.token_hex(4)
+    db._conn().execute("INSERT INTO workspace_threads (id, workspace_id, title, created_at, updated_at) "
+                       "VALUES (?, ?, ?, ?, ?)",
+                       (tid, ws["id"], re.sub(r"\s+", " ", str(title or "")).strip()[:80], now, now))
+    return _get_thread(ws["id"], tid)
+
+
+def list_threads(ws_id):
+    _require_ws(ws_id)
+    rows = db._conn().execute("SELECT * FROM workspace_threads WHERE workspace_id = ? ORDER BY updated_at DESC",
+                              (str(ws_id),)).fetchall()
+    return [_thread(r) for r in rows]
+
+
+def thread_messages(thread_id):
+    ensure_tables()
+    rows = db._conn().execute("SELECT * FROM workspace_messages WHERE thread_id = ? ORDER BY id",
+                              (str(thread_id),)).fetchall()
+    return [_msg(r) for r in rows]
+
+
+def get_thread_with_messages(ws_id, thread_id):
+    t = _require_thread(ws_id, thread_id)
+    t["messages"] = thread_messages(thread_id)
+    t["artifacts"] = artifacts(ws_id, thread_id)
+    t["gauge"] = context_gauge(ws_id, thread_id)
+    return t
+
+
+def add_message(thread_id, role, content, thoughts=None, tools_used=None, duration_ms=0):
+    ensure_tables()
+    now = time.time()
+    c = db._conn()
+    cur = c.execute("INSERT INTO workspace_messages (thread_id, role, content, thoughts_json, tools_json, duration_ms, created_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (str(thread_id), role, content or "",
+                     json.dumps(list(thoughts or []), ensure_ascii=False),
+                     json.dumps(list(tools_used or []), ensure_ascii=False), int(duration_ms or 0), now))
+    c.execute("UPDATE workspace_threads SET updated_at = ? WHERE id = ?", (now, str(thread_id)))
+    row = c.execute("SELECT * FROM workspace_messages WHERE id = ?", (cur.lastrowid,)).fetchone()
+    return _msg(row)
+
+
+def branch_thread(ws_id, thread_id, message_id):
+    """A new thread from `thread_id` at `message_id`: messages up to and including it are copied,
+    and the artifact versions in the thread are copied into the new thread."""
+    t = _require_thread(ws_id, thread_id)
+    msgs = thread_messages(thread_id)
+    if not any(m["id"] == int(message_id) for m in msgs):
+        raise ToolError("no such message in this thread")
+    branch = create_thread(ws_id, title=(t["title"] or "Branch"))
+    for m in msgs:
+        if m["id"] <= int(message_id):
+            add_message(branch["id"], m["role"], m["content"], m["thoughts"], m["tools"], m["duration_ms"])
+        else:
+            break
+    for a in artifacts(ws_id, thread_id):
+        save_artifact(ws_id, branch["id"], a["title"], a["kind"], a["content"], a["source_files"],
+                      version=a["version"])
+    db._conn().execute("UPDATE workspace_threads SET parent_thread_id = ?, branch_msg_id = ? WHERE id = ?",
+                       (thread_id, int(message_id), branch["id"]))
+    return _get_thread(ws_id, branch["id"])
+
+
+def rewind_thread(ws_id, thread_id, message_id):
+    """Delete messages after `message_id` in this thread, and artifact rows in this thread created
+    after that message's created_at (artifacts revert to the version at that point)."""
+    t = _require_thread(ws_id, thread_id)
+    msgs = thread_messages(thread_id)
+    target = next((m for m in msgs if m["id"] == int(message_id)), None)
+    if not target:
+        raise ToolError("no such message in this thread")
+    c = db._conn()
+    c.execute("DELETE FROM workspace_messages WHERE thread_id = ? AND id > ?", (t["id"], target["id"]))
+    c.execute("DELETE FROM workspace_artifacts WHERE thread_id = ? AND created_at > ?",
+              (t["id"], target["created_at"]))
+    c.execute("UPDATE workspace_threads SET updated_at = ? WHERE id = ?", (time.time(), t["id"]))
+    return _get_thread(ws_id, thread_id)
+
+
+# ---------------------------------------------------------------- artifacts
+
+def artifacts(ws_id, thread_id=None):
+    ensure_tables()
+    c = db._conn()
+    if thread_id:
+        rows = c.execute("SELECT * FROM workspace_artifacts WHERE workspace_id = ? AND thread_id = ? ORDER BY id",
+                         (str(ws_id), str(thread_id))).fetchall()
+    else:
+        rows = c.execute("SELECT * FROM workspace_artifacts WHERE workspace_id = ? ORDER BY id",
+                         (str(ws_id),)).fetchall()
+    return [_artifact(r) for r in rows]
+
+
+def get_artifact(ws_id, artifact_id):
+    ensure_tables()
+    row = db._conn().execute("SELECT * FROM workspace_artifacts WHERE id = ? AND workspace_id = ?",
+                             (int(artifact_id), str(ws_id))).fetchone()
+    return _artifact(row) if row else None
+
+
+def save_artifact(ws_id, thread_id, title, kind, content, source_files=None, version=None):
+    """A new version of the artifact (max+1 for that title in the workspace), or an exact copy
+    at `version` (branching)."""
+    _require_ws(ws_id)
+    _require_thread(ws_id, thread_id)
+    title = re.sub(r"\s+", " ", str(title or "")).strip()[:120]
+    if not title:
+        raise ToolError("title is empty")
+    c = db._conn()
+    if version is None:
+        row = c.execute("SELECT MAX(version) AS v FROM workspace_artifacts WHERE workspace_id = ? AND title = ?",
+                        (str(ws_id), title)).fetchone()
+        version = int(row["v"] or 0) + 1
+    now = time.time()
+    cur = c.execute("INSERT INTO workspace_artifacts (workspace_id, thread_id, title, version, kind, content, source_files_json, created_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (str(ws_id), str(thread_id), title, int(version), str(kind or "text")[:40],
+                     str(content or ""), json.dumps(list(source_files or []), ensure_ascii=False), now))
+    row = c.execute("SELECT * FROM workspace_artifacts WHERE id = ?", (cur.lastrowid,)).fetchone()
+    return _artifact(row)
+
+
+# ---------------------------------------------------------------- context + gauge
+
+def context_block(ws_id, thread_id=None):
+    """Instructions + memory facts + compacted summary + compact manifest only. Never file contents."""
+    ws = _require_ws(ws_id)
+    parts = [f"Workspace: {ws['name']}"]
+    if ws["instructions"].strip():
+        parts.append("Workspace instructions:\n" + ws["instructions"].strip())
+    if ws["memory"]:
+        parts.append("Workspace memory:\n" + "\n".join(f"- {f}" for f in ws["memory"]))
+    man = manifest(ws_id)
+    parts.append("Workspace files (read one with workspace_read_file when you need its contents):\n" +
+                 (man or "(no files)"))
+    if thread_id:
+        t = _get_thread(ws_id, thread_id)
+        if t and t["compacted_summary"].strip():
+            parts.append("Summary of earlier turns in this thread:\n" + t["compacted_summary"].strip())
+    return "\n\n".join(parts)
+
+
+def context_gauge(ws_id, thread_id=None):
+    """used_tokens ~= chars // 4 over a 100,000-token budget."""
+    ws = _require_ws(ws_id)
+    chars = len(context_block(ws_id, thread_id))
+    if thread_id:
+        chars += sum(len(m["content"]) for m in thread_messages(thread_id)[-8:])
+    used = chars // 4
+    pct = min(100, used * 100 // CONTEXT_BUDGET) if CONTEXT_BUDGET else 0
+    return {"used_tokens": used, "budget": CONTEXT_BUDGET, "pct": pct,
+            "label": f"{pct}% used · Compact"}
+
+
+# ---------------------------------------------------------------- compaction
+
+def _extractive_summary(ws_id, thread_id, msgs, existing):
+    """No model: the first user message + artifact titles + the last summary line."""
+    lines = []
+    first = next((m for m in msgs if m["role"] == "user"), None)
+    if first:
+        lines.append("First: " + first["content"][:300])
+    titles = sorted({a["title"] for a in artifacts(ws_id, thread_id)})
+    if titles:
+        lines.append("Artifacts: " + ", ".join(titles))
+    if existing and existing.strip():
+        lines.append(existing.strip().splitlines()[-1])
+    return "\n".join(lines) or "(nothing to compact)"
+
+
+def compact_thread(ws_id, thread_id, summarizer=None):
+    """Fold all but the last 4 turns into compacted_summary. `summarizer` is a callable
+    (text) -> summary for tests; the default is a quick model call (max_tokens 400).
+    On ModelError, fall back to the extractive summary."""
+    t = _require_thread(ws_id, thread_id)
+    msgs = thread_messages(thread_id)
+    if len(msgs) <= 12:
+        return t
+    keep = msgs[-8:]  # the last 4 turns stay raw
+    fold = msgs[:-8]
+    text = "\n\n".join(f"{m['role']}: {m['content']}"[:1500] for m in fold)
+    summary = None
+    if summarizer is not None:
+        try:
+            summary = summarizer(text)
+        except Exception as e:  # noqa: BLE001  a stubbed summarizer that fails like a model does
+            from . import models
+            if isinstance(e, models.ModelError):
+                summary = None
+            else:
+                raise
+    else:
+        from . import models, router
+        try:
+            cands = router.candidates("quick")
+            if not cands:
+                raise models.ModelError("no model provider is configured", retryable=False)
+            provider, model = cands[0]
+            r = models.call(provider, model,
+                            [{"role": "user", "content": ("Summarize this conversation so far in a few short lines, "
+                                                          "keeping decisions, facts and open questions:\n\n" + text[:6000])}],
+                            max_tokens=400)
+            summary = (r.get("text") or "").strip()
+        except models.ModelError:
+            summary = None
+    if not summary:
+        summary = _extractive_summary(ws_id, thread_id, fold, t["compacted_summary"])
+    if t["compacted_summary"].strip():
+        summary = t["compacted_summary"].strip() + "\n" + summary
+    db._conn().execute("UPDATE workspace_threads SET compacted_summary = ?, updated_at = ? WHERE id = ?",
+                       (summary, time.time(), t["id"]))
+    return _get_thread(ws_id, thread_id)
+
+
+# ---------------------------------------------------------------- tools (in workspaces.TOOLS)
+
+def _t_read_file(args, ctx):
+    ws_id = str(args.get("workspace") or (ctx or {}).get("workspace_id") or "")
+    f = _find_file(ws_id, args.get("file"))
+    if not f:
+        raise ToolError("no such file in this workspace")
+    if f.get("url"):
+        return f"Link file {f['name']}: {f['url']}\nSummary: {f['summary']}"
+    text = _file_text(f)
+    section = str(args.get("section") or "").strip()
+    if section:
+        m = re.match(r"(?i)lines?\s+(\d+)\s*-\s*(\d+)", section)
+        lines = text.splitlines()
+        if m:
+            a, b = max(1, int(m.group(1))), int(m.group(2))
+            text = "\n".join(lines[a - 1:b])
+        else:  # a heading substring: from that heading to the next heading
+            idx = next((i for i, ln in enumerate(lines) if section.lower() in ln.lower()), None)
+            if idx is None:
+                raise ToolError(f"no section matching {section!r} in {f['name']}")
+            end = next((i for i in range(idx + 1, len(lines))
+                        if re.match(r"^#{1,6}\s", lines[i])), len(lines))
+            text = "\n".join(lines[idx:end])
+    if len(text) > READ_CAP:
+        text = text[:READ_CAP] + f"\n…({len(text) - READ_CAP} more chars; narrow with section=)"
+    return f"{f['name']}:\n{text}"
+
+
+def _t_search(args, ctx):
+    ws_id = str(args.get("workspace") or (ctx or {}).get("workspace_id") or "")
+    _require_ws(ws_id)
+    q = str(args.get("query") or "").strip()
+    if not q:
+        raise ToolError("query is empty")
+    ql = q.lower()
+    hits = []
+    for f in list_files(ws_id):
+        hay = (f["summary"] + "\n" + _file_text(f)) if not f.get("url") else (f["summary"] + "\n" + (f["url"] or ""))
+        i = hay.lower().find(ql)
+        if i >= 0:
+            start = max(0, i - 80)
+            hits.append(f"file {f['name']}: …{hay[start:i + len(q) + SEARCH_SNIPPET].strip()}…")
+    for t in list_threads(ws_id):
+        for m in thread_messages(t["id"]):
+            i = m["content"].lower().find(ql)
+            if i >= 0:
+                start = max(0, i - 80)
+                hits.append(f"thread {t['id']} ({m['role']}): …{m['content'][start:i + len(q) + SEARCH_SNIPPET].strip()}…")
+    if not hits:
+        return f"Nothing in this workspace mentions {q!r}."
+    return "\n".join(hits[:10])
+
+
+def _t_save_artifact(args, ctx):
+    ws_id = str(args.get("workspace") or (ctx or {}).get("workspace_id") or "")
+    thread_id = str(args.get("thread") or (ctx or {}).get("thread_id") or "")
+    a = save_artifact(ws_id, thread_id, args.get("title"), args.get("kind") or "text",
+                      args.get("content") or "",
+                      [str(x) for x in (args.get("source_files") or [])])
+    hook = (ctx or {}).get("on_artifact")
+    if callable(hook):
+        try:
+            hook(a)
+        except Exception:  # noqa: BLE001  the save stands; the stream just misses the event
+            pass
+    return f"Saved {a['title']} v{a['version']} in this workspace."
+
+
+_S = {"type": "string"}
+TOOLS = [
+    {"name": "workspace_read_file", "risk": "read", "run": _t_read_file,
+     "description": ("Read a file in this workspace (workspace_read_file, workspace_search and "
+                     "workspace_save_artifact are the workspace tools). Pass workspace= the workspace id and "
+                     "file= its name or id; section= is optional, \"lines A-B\" or a heading. "
+                     "Example: {\"workspace\": \"ab12\", \"file\": \"Resume.pdf\", \"section\": \"lines 1-40\"}."),
+     "params": {"type": "object", "properties": {"workspace": _S, "file": _S, "section": _S},
+                "required": ["workspace", "file"]}},
+    {"name": "workspace_search", "risk": "read", "run": _t_search,
+     "description": ("Search this workspace's files (contents and summaries) and thread messages for a phrase. "
+                     "Example: {\"workspace\": \"ab12\", \"query\": \"salary\"}."),
+     "params": {"type": "object", "properties": {"workspace": _S, "query": _S},
+                "required": ["workspace", "query"]}},
+    {"name": "workspace_save_artifact", "risk": "write", "run": _t_save_artifact,
+     "description": ("Save a draft or document as a versioned artifact in this workspace (a new version of the "
+                     "same title each time). Pass workspace=, thread=, title=, kind= (e.g. \"cover-letter\"), "
+                     "content= the full text, and source_files= the workspace file names it used. "
+                     "Example: {\"workspace\": \"ab12\", \"thread\": \"cd34\", \"title\": \"Cover Letter\", "
+                     "\"kind\": \"cover-letter\", \"content\": \"...\"}."),
+     "params": {"type": "object", "properties": {"workspace": _S, "thread": _S, "title": _S, "kind": _S,
+                                                 "content": _S, "source_files": {"type": "array", "items": _S}},
+                "required": ["workspace", "thread", "title", "content"]}},
+]
+RELEVANT = r"\bworkspace\b"
+
+
+# ---------------------------------------------------------------- live turns: stop / steer
+
+def _live(thread_id, create=False):
+    with _lock:
+        entry = _LIVE.get(str(thread_id))
+        if entry is None and create:
+            entry = _LIVE[str(thread_id)] = {"stop": False, "steer": []}
+        return entry
+
+
+def stop_turn(thread_id):
+    """Set the stop flag for the turn now running in this thread (False when none is)."""
+    entry = _live(thread_id)
+    if entry is None:
+        return False
+    with _lock:
+        entry["stop"] = True
+    return True
+
+
+def steer_turn(thread_id, text):
+    """Queue a steer for the running turn (drained between steps); kept for the next turn if none is running."""
+    entry = _live(thread_id, create=True)
+    with _lock:
+        entry["steer"].append(str(text or "").strip()[:2000])
+    return True
+
+
+# ---------------------------------------------------------------- the chat turn
+
+def _default_runner(route, msgs, emit, info, ctx, on_note=None, on_update=None, max_steps=16, max_tokens=2400):
+    from . import agent
+    return agent.run(route, msgs, emit, info=info, ctx=ctx, on_note=on_note, on_update=on_update,
+                     max_steps=max_steps, max_tokens=max_tokens)
+
+
+def run_workspace_turn(ws, thread, text, emit, effort=None, runner=None, client_id=None):
+    """One chat turn in a workspace thread. `emit(event, data)` gets, in order: thought (live status
+    lines), tool, text (streamed reply), artifact (when one is saved), then done (the stored message
+    + artifacts + a collapsed summary). `runner` is the agent-run seam (tests pass a fake); it
+    defaults to the real agent.run wrapper. Returns the stored assistant message."""
+    ensure_tables()
+    ws_id, thread_id = ws["id"], thread["id"]
+    effort = effort if effort in EFFORTS else ws.get("default_effort") or "Balanced"
+    max_steps, max_tokens = EFFORTS[effort]
+    t0 = time.monotonic()
+    live = _live(thread_id, create=True)
+    text = (text or "").strip()
+    history = thread_messages(thread_id)  # before the new user message, like app._chat_worker
+    user_msg = add_message(thread_id, "user", text)
+    emit("user", {"id": user_msg["id"], "text": text})
+    history_dicts = [{"role": m["role"], "text": m["content"], "meta": {}} for m in history]
+    if thread.get("compacted_summary"):
+        history_dicts = history_dicts[-8:]  # only the last 4 turns raw; the rest is in the summary
+    from . import persona, router
+    context = context_block(ws_id, thread_id)
+    msgs = persona.build(history_dicts, text, bot="theta", context=context)
+    route = router.pick(text, [{"role": m["role"], "content": m["content"]} for m in history])
+    thoughts, tools_used, artifacts, text_parts = [], [], [], []
+
+    def on_artifact(a):
+        artifacts.append(a)
+        emit("artifact", a)
+
+    def drain():
+        with _lock:
+            out, live["steer"][:] = list(live["steer"]), []
+        return out
+
+    ctx = {"bot": "theta", "user_text": text,
+           "recent_tools": ["workspace_read_file", "workspace_search", "workspace_save_artifact"],
+           "workspace_id": ws_id, "thread_id": thread_id, "on_artifact": on_artifact,
+           "stopped": lambda: bool(_live(thread_id) and _live(thread_id)["stop"]),
+           "inbox": drain}
+    if client_id:
+        ctx["client_id"] = client_id
+    info = {}
+
+    def on_note(note):
+        if note:
+            thoughts.append(note)
+            emit("thought", {"text": note})
+
+    def on_update(line):
+        if line:
+            thoughts.append(line)
+            emit("thought", {"text": line})
+
+    def _emit(ev, data):
+        if ev == "delta":
+            chunk = (data or {}).get("text") or ""
+            if chunk:
+                text_parts.append(chunk)
+                emit("text", {"text": chunk})
+        elif ev == "tool":
+            if (data or {}).get("name"):
+                tools_used.append(data["name"])
+            emit("tool", data or {})
+        elif ev in ("approval", "reset", "route", "progress"):
+            emit(ev, data or {})  # passthrough: the phone already knows these shapes
+
+    run = runner or _default_runner
+    final = ""
+    error = None
+    try:
+        final = run(route, msgs, _emit, info, ctx, on_note=on_note, on_update=on_update,
+                    max_steps=max_steps, max_tokens=max_tokens) or ""
+    except Exception as e:  # noqa: BLE001  a failed turn still stores what there is, then reports the error
+        from . import models
+        error = str(e)[:300]
+        if isinstance(e, models.ModelError):
+            final = final or ""
+    duration_ms = int((time.monotonic() - t0) * 1000)
+    stopped = bool(live["stop"])
+    if stopped and "(Stopped" not in final:
+        final = (final + "\n\n(Stopped.)").strip()
+    stored = add_message(thread_id, "assistant", final, thoughts, tools_used, duration_ms)
+    with _lock:
+        _LIVE.pop(thread_id, None)
+    secs = max(1, duration_ms // 1000)
+    summary = f"Thought for {secs}s · {len(tools_used)} tool{'s' if len(tools_used) != 1 else ''} used"
+    if thoughts:
+        summary += f" · {thoughts[-1][:80]}"
+    done = {"message": stored, "artifacts": artifacts, "summary": summary,
+            "stopped": stopped, "duration_ms": duration_ms}
+    if error:
+        done["error"] = error
+        emit("error", {"error": error})
+    emit("done", done)
+    return stored
+
+
+# ---------------------------------------------------------------- background handoff
+
+def run_artifact_background(ws_id, artifact_id, goal=None):
+    """Hand an artifact's next step to a background task (bg_tasks.start): the result lands in the
+    main Theta chat + push, and the new artifact version appears in the workspace."""
+    from . import bg_tasks
+    a = get_artifact(ws_id, artifact_id)
+    if not a:
+        raise ToolError("no such artifact in this workspace")
+    ws = _require_ws(ws_id)
+    goal = (str(goal or "").strip() or
+            f"Improve the artifact \"{a['title']}\" (v{a['version']}) in workspace {ws_id}.")
+    full_goal = (f"{goal}\n\nWorkspace id: {ws_id}\nArtifact: {a['title']} (v{a['version']}, kind {a['kind']})\n"
+                 f"Current content:\n{a['content'][:4000]}\n\n"
+                 f"Workspace files (manifest):\n{manifest(ws_id) or '(no files)'}\n\n"
+                 f"When you have the new version, save it with workspace_save_artifact with "
+                 f"workspace={ws_id}, thread={a['thread_id']}, title={a['title']!r}, kind={a['kind']!r}.")
+    return bg_tasks.start(bot="theta", title=f"Workspace: {a['title']}", goal=full_goal)
+
+
+# ---------------------------------------------------------------- routes
+
+def _sse(event, data):
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n".encode()
+
+
+def _body(req):
+    from .app import HTTPError
+    try:
+        return req.json()
+    except Exception as e:  # noqa: BLE001
+        raise HTTPError(400, "body must be a JSON object") from e
+
+
+def _err404(what):
+    from .app import HTTPError
+    raise HTTPError(404, f"no such {what}")
+
+
+def route(req, start):
+    """One dispatcher for /api/workspaces and everything under /api/workspaces/ (signed-in only)."""
+    from .app import HTTPError, respond_json
+    import queue
+    ensure_tables()
+    m, path = req.method, req.path.rstrip("/") or "/api/workspaces"
+    rest = path[len("/api/workspaces"):]
+    parts = [p for p in rest.split("/") if p]
+
+    def need_ws():
+        ws = _get_ws(parts[0]) if parts else None
+        if not ws:
+            _err404("workspace")
+        return ws
+
+    def need_thread(ws):
+        t = _get_thread(ws["id"], parts[2]) if len(parts) > 2 else None
+        if not t:
+            _err404("thread")
+        return t
+
+    # -- /api/workspaces
+    if not parts:
+        if m == "GET":
+            return respond_json(start, {"workspaces": list_workspaces()})
+        if m == "POST":
+            b = _body(req)
+            ws = create_workspace(b.get("name"), b.get("instructions") or "", b.get("default_effort") or "Balanced")
+            return respond_json(start, {"workspace": ws}, status=201)
+        raise HTTPError(405, "method not allowed")
+
+    ws = need_ws()
+
+    # -- /api/workspaces/<id>
+    if len(parts) == 1:
+        if m == "GET":
+            out = dict(ws)
+            out["files"] = list_files(ws["id"])
+            out["threads"] = list_threads(ws["id"])
+            out["artifacts"] = artifacts(ws["id"])
+            return respond_json(start, {"workspace": out})
+        if m == "POST":
+            b = _body(req)
+            return respond_json(start, {"workspace": update_workspace(ws["id"], b.get("name"), b.get("instructions"),
+                                                                      b.get("default_effort"))})
+        if m == "DELETE":
+            delete_workspace(ws["id"])
+            return respond_json(start, {"ok": True})
+        raise HTTPError(405, "method not allowed")
+
+    seg = parts[1]
+
+    # -- files
+    if seg == "files":
+        if len(parts) == 2:
+            if m == "GET":
+                return respond_json(start, {"files": list_files(ws["id"])})
+            if m == "POST":
+                b = _body(req)
+                if not (b.get("name") or "").strip():
+                    raise HTTPError(400, "name is required")
+                try:
+                    f = add_file(ws["id"], b["name"], b.get("content"), b.get("mime") or "", b.get("url"))
+                except ToolError as e:
+                    raise HTTPError(400, str(e)) from e
+                return respond_json(start, {"file": f}, status=201)
+            raise HTTPError(405, "method not allowed")
+        if len(parts) == 3 and m == "DELETE":
+            try:
+                delete_file(ws["id"], parts[2])
+            except ToolError as e:
+                raise HTTPError(404, str(e)) from e
+            return respond_json(start, {"ok": True})
+        raise HTTPError(405, "method not allowed")
+
+    # -- threads
+    if seg == "threads":
+        if len(parts) == 2:
+            if m == "GET":
+                return respond_json(start, {"threads": list_threads(ws["id"])})
+            if m == "POST":
+                b = _body(req)
+                return respond_json(start, {"thread": create_thread(ws["id"], b.get("title") or "")}, status=201)
+            raise HTTPError(405, "method not allowed")
+        t = need_thread(ws)
+        if len(parts) == 3:
+            if m == "GET":
+                return respond_json(start, {"thread": get_thread_with_messages(ws["id"], t["id"])})
+            raise HTTPError(405, "method not allowed")
+        if len(parts) == 4 and m == "POST":
+            b = _body(req)
+            if seg == "threads" and parts[3] == "branch":
+                if b.get("message_id") is None:
+                    raise HTTPError(400, "message_id is required")
+                try:
+                    return respond_json(start, {"thread": branch_thread(ws["id"], t["id"], b["message_id"])}, status=201)
+                except ToolError as e:
+                    raise HTTPError(404, str(e)) from e
+            if parts[3] == "rewind":
+                if b.get("message_id") is None:
+                    raise HTTPError(400, "message_id is required")
+                try:
+                    return respond_json(start, {"thread": rewind_thread(ws["id"], t["id"], b["message_id"])})
+                except ToolError as e:
+                    raise HTTPError(404, str(e)) from e
+        raise HTTPError(405, "method not allowed")
+
+    # -- chat
+    if seg == "chat":
+        if len(parts) == 2 and m == "POST":
+            b = _body(req)
+            text = (b.get("text") or "").strip()
+            if not text:
+                raise HTTPError(400, "text is required")
+            tid = b.get("thread_id")
+            t = _get_thread(ws["id"], tid) if tid else None
+            if tid and not t:
+                _err404("thread")
+            if not t:
+                t = create_thread(ws["id"], title=text[:60])
+            effort = b.get("effort") or ws["default_effort"]
+            q = queue.Queue()
+
+            def work():
+                try:
+                    run_workspace_turn(ws, t, text, lambda e, d: q.put((e, d)), effort=effort,
+                                       client_id=b.get("client_id"))
+                except Exception as e:  # noqa: BLE001  the stream reports it, it never hangs
+                    q.put(("error", {"error": f"{type(e).__name__}: {str(e)[:200]}"}))
+            threading.Thread(target=work, name="workspace-chat", daemon=True).start()
+
+            def gen():
+                yield b": stream open\n\n"
+                while True:
+                    ev, data = q.get()
+                    yield _sse(ev, data)
+                    if ev in ("done", "error"):
+                        return
+            start("200 OK", [("Content-Type", "text/event-stream; charset=utf-8"),
+                             ("Cache-Control", "no-cache, no-transform"), ("X-Accel-Buffering", "no")])
+            return gen()
+        if len(parts) == 3 and m == "POST" and parts[2] == "stop":
+            b = _body(req)
+            return respond_json(start, {"ok": True, "stopped": stop_turn(b.get("thread_id"))})
+        if len(parts) == 3 and m == "POST" and parts[2] == "steer":
+            b = _body(req)
+            if not (b.get("text") or "").strip():
+                raise HTTPError(400, "text is required")
+            steer_turn(b.get("thread_id"), b["text"])
+            return respond_json(start, {"ok": True, "queued": True})
+        raise HTTPError(405, "method not allowed")
+
+    # -- compact
+    if seg == "compact" and len(parts) == 2 and m == "POST":
+        b = _body(req)
+        tid = b.get("thread_id")
+        t = _get_thread(ws["id"], tid) if tid else None
+        if tid and not t:
+            _err404("thread")
+        if not t:
+            threads = list_threads(ws["id"])
+            if not threads:
+                raise HTTPError(404, "no thread to compact")
+            t = threads[0]
+        t = compact_thread(ws["id"], t["id"])
+        return respond_json(start, {"thread": t, "gauge": context_gauge(ws["id"], t["id"])})
+
+    # -- artifacts
+    if seg == "artifacts":
+        if len(parts) == 2 and m == "GET":
+            return respond_json(start, {"artifacts": artifacts(ws["id"], req.query.get("thread"))})
+        if len(parts) == 3 and m == "GET":
+            a = get_artifact(ws["id"], parts[2])
+            if not a:
+                _err404("artifact")
+            return respond_json(start, {"artifact": a})
+        if len(parts) == 4 and m == "POST" and parts[3] == "run-background":
+            b = _body(req)
+            try:
+                rec = run_artifact_background(ws["id"], parts[2], b.get("goal"))
+            except ToolError as e:
+                raise HTTPError(400, str(e)) from e
+            return respond_json(start, {"task": rec})
+        raise HTTPError(405, "method not allowed")
+
+    # -- memory / instructions
+    if seg == "memory" and len(parts) == 2 and m == "POST":
+        b = _body(req)
+        try:
+            ws = memory_op(ws["id"], b.get("op"), b.get("fact"), b.get("index"))
+        except ToolError as e:
+            raise HTTPError(400, str(e)) from e
+        return respond_json(start, {"workspace": ws})
+    if seg == "instructions" and len(parts) == 2 and m == "POST":
+        b = _body(req)
+        if not isinstance(b.get("text"), str):
+            raise HTTPError(400, "text is required")
+        return respond_json(start, {"workspace": set_instructions(ws["id"], b["text"])})
+
+    raise HTTPError(404, "unknown workspace route")
+
+
+ROUTES = {"/api/workspaces": route, "/api/workspaces/": route}

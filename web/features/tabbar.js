@@ -54,6 +54,7 @@ html.kb .tabbar { display: none !important; }
   const bars = [];
   // which tab's screen is showing: a tab's sheet when one is open, else the chat or Home
   function sheetTab() {
+    const w = $("workspace"); if (w && !w.hidden) return "projects"; // the Workspace screen keeps the Projects tab active
     for (const [tab, id] of Object.entries(SHEET_OF)) {
       const s = $(id); if (!s || s.hidden) continue;
       if (tab === "apps" && $("tab-connections") && $("tab-connections").hidden) continue;  // Settings, but not its Apps page
@@ -180,5 +181,5 @@ html.kb .tabbar { display: none !important; }
   const watch = new MutationObserver(() => mark(false));
   for (const id of ["home", "chat", "projects", "calendar", "settings", "tab-connections"]) { const v = $(id); if (v) watch.observe(v, {attributes: true, attributeFilter: ["hidden"]}); }
   // sheets made later (projects, calendar) are watched once they exist
-  setTimeout(() => { for (const id of ["projects", "calendar"]) { const v = $(id); if (v) watch.observe(v, {attributes: true, attributeFilter: ["hidden"]}); } }, 1500);
+  setTimeout(() => { for (const id of ["projects", "calendar", "workspace"]) { const v = $(id); if (v) watch.observe(v, {attributes: true, attributeFilter: ["hidden"]}); } }, 1500);
 })();
