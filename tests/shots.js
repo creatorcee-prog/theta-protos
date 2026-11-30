@@ -918,6 +918,14 @@ async function waitUp(url) {
       check(/Job hunt/.test(wsHead.title) && /Balanced/.test(wsHead.sub) && /Context \(2\)/.test(wsHead.ctx),
         "the Workspace screen: Job hunt, theta@home · Balanced, Context (2): " + JSON.stringify(wsHead));
       check(wsHead.tab.includes("projects"), "the tab bar keeps Projects active while a workspace is open");
+      // header: the sheet already pads for the safe area, so the head must not add it again
+      // (BUG: padding-top: calc(var(--sat) + 10px) put the header 128px down at sat=59px)
+      const headTop = await page.evaluate(() => {
+        document.documentElement.style.setProperty("--sat", "59px");
+        const t = Math.round(document.querySelector("#workspace .ws-head").getBoundingClientRect().top);
+        document.documentElement.style.removeProperty("--sat");
+        return t; });
+      check(headTop <= 80, "the header sits near the top with a 59px safe area (not a whole safe-area lower): " + headTop + "px");
       check(/Demo mode/.test(wsHead.note), "demo mode says so instead of calling the API (BUG: the note never survives opening — openWorkspace renders it, then the sheet's on-open refresh() re-renders the feed and demoNoteShown is already true, so it is wiped and never re-added)");
       // the finished turn from the demo thread: one quiet collapsed row
       const old = await page.evaluate(() => { const c = document.querySelector("#workspace .ws-cot");
@@ -974,6 +982,18 @@ async function waitUp(url) {
         "Context opens as a sheet: drag handle, gauge, three tabs: " + JSON.stringify({grab: ctx.grab, head: ctx.head, gauge: ctx.gauge, tabs: ctx.tabs}));
       check(ctx.h <= Math.round(ctx.vh * 0.62) + 1 && ctx.h > 200, "the Context sheet is a medium detent (62vh), not a full-screen void: " + ctx.h + " of " + ctx.vh);
       check(/Resume\.pdf/.test(ctx.files) && /Acme job post\.md/.test(ctx.files), "the Files tab lists the workspace files with summaries");
+      // a real tap on a Context text box must focus it and take typing (BUG: the detent lived on
+      // document.body, outside dialogs.js's modal bookkeeping, so any #app mutation yanked focus
+      // back to the workspace's close button and no detent input would take text)
+      const nameBox = await (await page.$(".ws-add input")).boundingBox();
+      await page.touchscreen.tap(nameBox.x + nameBox.width / 2, nameBox.y + nameBox.height / 2);
+      await sleep(250);
+      await page.keyboard.type("z");
+      await sleep(150);
+      const nameTyped = await page.evaluate(() => ({active: document.activeElement === document.querySelector(".ws-add input"),
+        value: document.querySelector(".ws-add input").value}));
+      check(nameTyped.active && nameTyped.value === "z", "tapping the Files name box focuses it and typing lands: " + JSON.stringify(nameTyped));
+      await page.evaluate(() => { document.querySelector(".ws-add input").value = ""; });
       await shot("29c-ws-context");
       await page.click('.ws-detent .ws-seg button >> text=Memory');
       await sleep(200);

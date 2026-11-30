@@ -36,7 +36,8 @@
    floating bar while the workspace sheet is open instead. The Projects tab stays .on
    (tabbar.js sheetTab), only the floating bar is hidden, and it returns on every other screen. */
 body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
-#workspace .sheet-head { padding-top: calc(var(--sat, 0px) + 10px); }
+#workspace .sheet-head { padding-top: 10px; }  /* the sheet itself already adds var(--sat) (.sheet.full);
+  adding it again here put the header a whole safe-area too low on notched phones (128px at sat=59px) */
 .ws-head { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; }
 .ws-x { flex: none; width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(255,255,255,.12);
   background: rgba(255,255,255,.06); color: var(--text); display: flex; align-items: center; justify-content: center; padding: 0; }
@@ -476,6 +477,10 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
     updateHeader(); scrollFeed();
   }
   async function refresh() {
+    // A detent left open when the sheet closed hid with it; drop the stale ref so the next
+    // Context/switcher tap opens a fresh one instead of just removing the hidden one.
+    if (ctxSheet) { ctxSheet.remove(); ctxSheet = null; }
+    if (swSheet) { swSheet.remove(); swSheet = null; }
     if (!S.ws) { openSwitcher(); return; }
     try {
       const msgs = S.thread ? await loadThread(S.thread.id) : [];
@@ -767,7 +772,14 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
   function makeDetent() {
     const d = el("div", "ws-detent");
     const grab = el("div", "grab"); d.append(grab);
-    document.body.append(d);
+    // Inside the workspace sheet, NOT document.body: dialogs.js treats everything outside the
+    // top modal as escaped focus, so a body-level detent's inputs got focus and then had it yanked
+    // back to the sheet's first button (.ws-x) on the next #app mutation; it also stayed tappable
+    // above sheets opened later (e.g. the artifact sheet), since setInert() never saw it. As a
+    // child of the sheet it is inert exactly when the sheet is, and focus inside it counts as
+    // inside the modal. position:fixed still anchors to the viewport once the sheet's open
+    // animation has finished (and the sheet is inset:0, so even during it the box matches).
+    sh.root.append(d);
     let y0 = null, dy = 0;
     d.addEventListener("pointerdown", e => {
       const r = d.getBoundingClientRect();
