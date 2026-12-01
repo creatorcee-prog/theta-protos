@@ -698,6 +698,16 @@ details > summary { min-height: 44px; display: flex; align-items: center; }
 .msg h5 { margin: 8px 0 2px; font-size: var(--fs-s); font-weight: 650; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); }
 .msg hr { border: 0; border-top: 1px solid var(--fill-2); margin: 12px 0; }
 .msg .md-table { overflow-x: auto; margin: 8px 0; max-width: 100%; -webkit-overflow-scrolling: touch; }
+.msg .md-table table { border-collapse: separate; border-spacing: 0; } /* separate: a sticky header needs it */
+.msg .md-table th { position: sticky; top: 0; z-index: 1; background: #161617; }
+.msg .md-table tbody tr:nth-child(even) td { background: rgba(255,255,255,.02); }
+/* fenced code blocks (md() in app.js): a Copy button over the block's top-right corner */
+.msg .md-code { position: relative; margin: 8px 0 0; }
+.msg .md-code pre { margin: 0; }
+.md-code { position: relative; }
+.md-code pre { margin: 0; }
+.md-copy { position: absolute; top: 6px; right: 6px; z-index: 1; border: 1px solid rgba(255,255,255,.12); border-radius: 999px;
+  padding: 4px 10px; background: rgba(255,255,255,.12); color: var(--text); font: inherit; font-size: 12px; font-weight: 600; }
 .msg table { border-collapse: collapse; font-size: var(--fs-m); min-width: 100%; }
 .msg th, .msg td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--fill-2); vertical-align: top; white-space: nowrap; }
 .msg td { white-space: normal; min-width: 4.5em; overflow-wrap: normal; word-break: normal; }  /* whole words: a wide table scrolls */
