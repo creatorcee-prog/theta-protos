@@ -123,7 +123,12 @@ class WebApp(unittest.TestCase):
         # keeps Projects active while a workspace is open (web/features/tabbar.js sheetTab)
         self.assertIn('FEATURES.push("workspace")', read("features.js"), "features.js loads the workspace feature")
         self.assertTrue(os.path.isfile(os.path.join(WEB, "features", "workspace.js")), "features/workspace.js")
-        self.assertIn("T.workspace.projectsSection", read("features/projects.js"), "Projects lists Workspaces at its top")
+        # the redesigned Projects tab renders the Workspaces segment itself (segmented
+        # control + workspace cards from /api/workspaces), not via workspace.js projectsSection
+        pj = read("features/projects.js")
+        self.assertIn("pj-seg", pj, "Projects has the Workspaces | Watching | Artifacts segmented control")
+        self.assertIn("/api/workspaces", pj, "Projects lists workspaces from the API")
+        self.assertIn("wsCard", pj, "Projects renders workspace cards")
         tabbar = read("features/tabbar.js")
         self.assertIn('"workspace"', tabbar)
         self.assertIn('return "projects"', tabbar, "the Workspace screen keeps the Projects tab active")
@@ -131,6 +136,11 @@ class WebApp(unittest.TestCase):
         self.assertIn("T.workspace = {", ws, "the feature registers on window.Theta")
         self.assertIn("projectsSection", ws)
         self.assertIn("open:", ws)
+        # T.open() must not push a duplicate history entry for the sheet already on
+        # top: T.close() is a single history.back(), so the duplicate left the sheet
+        # open after one X tap (found via the switcher row tap re-opening the workspace)
+        app = read("app.js")
+        self.assertIn("c.sheet === id", app, "T.open dedupes a re-open of the top sheet")
 
     def test_workspace_api_contract(self):
         ws = read("features/workspace.js")

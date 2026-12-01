@@ -901,22 +901,39 @@ async function waitUp(url) {
       await page.click("#home .tabbar [data-tab=projects]");
       await page.waitForSelector("#projects:not([hidden])", {timeout: 4000});
       await sleep(500);
-      const entry = await page.evaluate(() => ({h3: [...document.querySelectorAll("#projects h3")].map(h => h.textContent),
+      const entry = await page.evaluate(() => ({title: (document.querySelector("#projects .pj-title") || {}).textContent,
+        plus: !!document.querySelector("#projects .pj-plus"),
+        tabs: [...document.querySelectorAll("#projects .pj-seg button")].map(b => b.textContent),
         cards: [...document.querySelectorAll("#projects .pj-card b")].map(b => b.textContent),
-        hub: [...document.querySelectorAll("#projects .ws-hub .pj-card")].map(c => c.textContent),
-        newWs: [...document.querySelectorAll("#projects button")].some(b => b.textContent.includes("+ New Workspace")),
-        secs: [...document.querySelectorAll("#projects .pj-sec-head")].map(h => ({t: h.querySelector("span").textContent, hidden: h.nextElementSibling.hidden})),
-        secBodies: [...document.querySelectorAll("#projects .pj-sec-body")].map(b => b.textContent)}));
-      check(entry.h3.includes("Workspaces"), "Projects lists a Workspaces section at the top: " + entry.h3.join(", "));
-      check(entry.hub.some(t => /Job hunt/.test(t) && /2 files · 1 artifact · 1 thread/.test(t) && /ago/.test(t)) && entry.newWs,
-        "the hub lists the demo workspace with counts + last-active, and a + New Workspace button: " + JSON.stringify(entry.hub));
-      check(entry.secs.find(s => s.t === "Watching").hidden && entry.secs.find(s => s.t === "Projects").hidden
-        && entry.secs.find(s => s.t === "Workers") && !entry.secs.find(s => s.t === "Workers").hidden,
-        "Watching and Projects start collapsed, Workers starts open: " + JSON.stringify(entry.secs));
-      check(/w1\.theta@home/.test(entry.secBodies[2] || ""),
-        "the Workers section lists live/recent workers with their address: " + (entry.secBodies[2] || "").slice(0, 120));
-      check(entry.cards.includes("Job hunt"),
-        "the Workspaces section lists the demo Job hunt workspace (BUG: in demo the list never renders — projectsSection returns early on !box.isConnected before render() attaches the box; non-demo awaits the API first, so it works there): " + entry.cards.join(", "));
+        meta: [...document.querySelectorAll("#projects .pj-meta")].map(b => b.textContent),
+        sums: [...document.querySelectorAll("#projects .pj-sum")].map(b => b.textContent),
+        running: [...document.querySelectorAll("#projects .pj-runrow")].map(r => r.textContent),
+        hist: [...document.querySelectorAll("#projects .pj-histrow")].map(r => r.textContent)}));
+      check(entry.title === "Projects" && entry.plus && entry.tabs.join("|") === "Workspaces|Watching|Artifacts",
+        "Projects header + circular + button and the Workspaces | Watching | Artifacts segmented control: " + JSON.stringify({title: entry.title, plus: entry.plus, tabs: entry.tabs}));
+      check(entry.cards.includes("Job hunt") && entry.meta.some(t => /2 files · 1 artifact · 1 thread/.test(t) && /ago/.test(t)),
+        "the Workspaces tab lists the demo workspace with counts + last-active: " + JSON.stringify(entry.meta));
+      check(entry.sums.length >= 1 && entry.sums.every(s => s.length <= 160),
+        "workspace cards show a clean 1–2 line summary, never a raw prompt dump: " + JSON.stringify(entry.sums));
+      check(entry.running.length === 1 && /Bose QC Ultra/.test(entry.running[0]) && /running/.test(entry.running[0]),
+        "running workers pin to the top with a live strip: " + JSON.stringify(entry.running));
+      check(entry.hist.some(t => /Sony WH-1000XM6/.test(t)),
+        "done workers collapse to slim history rows: " + JSON.stringify(entry.hist));
+      // bottom scroll padding: the last card must clear the floating tab bar when scrolled to the end
+      const bleed = await page.evaluate(() => { const body = document.querySelector("#projects .sheet-body");
+        body.scrollTop = body.scrollHeight;
+        const last = [...document.querySelectorAll("#projects .pj-card")].pop();
+        const r = last.getBoundingClientRect(), tb = document.querySelector(".tb-float").getBoundingClientRect();
+        return {cardBottom: Math.round(r.bottom), tabTop: Math.round(tb.top)}; });
+      check(bleed.cardBottom <= bleed.tabTop, "no card bleeds behind the floating tab bar: " + JSON.stringify(bleed));
+      // Artifacts tab: the demo cover-letter artifact, title + version + workspace
+      await page.click("#projects .pj-seg button >> text=Artifacts");
+      await sleep(400);
+      const arts = await page.evaluate(() => [...document.querySelectorAll("#projects .pj-card")].map(c => c.textContent));
+      check(arts.some(t => /Cover Letter/.test(t) && /v1/.test(t) && /Job hunt/.test(t)),
+        "the Artifacts tab lists artifacts with title, version and workspace: " + JSON.stringify(arts));
+      await page.click("#projects .pj-seg button >> text=Workspaces");
+      await sleep(300);
       // the Projects entry is broken in demo, so drive the four states through the public API instead
       await page.evaluate(() => window.Theta.workspace.open("demo"));
       await page.waitForSelector("#workspace:not([hidden])", {timeout: 4000});
@@ -989,14 +1006,17 @@ async function waitUp(url) {
       await sleep(400);
       const fin = await page.evaluate(() => { const rows = [...document.querySelectorAll("#workspace .ws-msg-a")], last = rows.pop();
         const c = last.querySelector(".ws-cot");
+        const dot = c.querySelector(".ws-dots i");
         return {status: c.querySelector(".ws-status").textContent, open: c.querySelector(".ws-cot-body").style.display !== "none",
           chev: c.querySelector(".ws-chev").textContent, art: !!last.querySelector(".ws-art"),
-          dots: c.querySelectorAll(".ws-dots").length, hair: getComputedStyle(c).borderLeftColor,
+          dots: c.querySelectorAll(".ws-dots").length, calm: !!c.querySelector(".ws-dots.ws-calm"),
+          anim: dot ? getComputedStyle(dot).animationName : null,
+          hair: getComputedStyle(c).borderLeftColor,
           reply: (last.querySelector(".ws-reply") || {}).textContent || ""}; });
       check(fin && /^Thought for 2s · 3 tools used · 2 files checked$/.test(fin.status) && !fin.open && fin.chev === "⌄" && fin.art,
         "when done it collapses to one quiet row, with the saved artifact card: " + JSON.stringify(fin));
-      check(fin.dots === 0 && fin.hair === "rgba(0, 0, 0, 0)",
-        "collapsed CoT row: no dots, no left hairline: " + JSON.stringify({dots: fin.dots, hair: fin.hair}));
+      check(fin.dots === 1 && fin.calm && fin.anim === "none" && fin.hair === "rgba(0, 0, 0, 0)",
+        "collapsed CoT row: calm (frozen, dimmed) 3-dot indicator stays left of the row, no hairline: " + JSON.stringify({dots: fin.dots, calm: fin.calm, anim: fin.anim, hair: fin.hair}));
       check(/short draft/.test(fin.reply), "the finished reply lands under the collapsed row");
       await shot("29b-ws-finished");
       // no bare Branch/Rewind buttons under replies: one ··· menu button each, and the menu
@@ -1008,8 +1028,12 @@ async function waitUp(url) {
       await page.click("#workspace .ws-msg-a:last-child .ws-menu-btn");
       await sleep(300);
       const menuItems = await page.evaluate(() => [...document.querySelectorAll(".ws-pop button")].map(b => b.textContent));
-      check(["Copy", "Branch from here", "Rewind to here"].every(t => menuItems.includes(t)),
-        "the action menu contains Copy, Branch from here, Rewind to here: " + menuItems.join(", "));
+      check(["Copy", "Branch from here", "Rewind to here", "Save as Artifact"].every(t => menuItems.includes(t)),
+        "the action menu contains Copy, Branch from here, Rewind to here, Save as Artifact: " + menuItems.join(", "));
+      const popRect = await page.evaluate(() => { const p = document.querySelector(".ws-pop"); if (!p) return null;
+        const r = p.getBoundingClientRect(); return {left: Math.round(r.left), right: Math.round(r.right), w: innerWidth}; });
+      check(popRect && popRect.left >= 0 && popRect.right <= popRect.w,
+        "the action menu sits 100% inside the viewport (left-anchored + clamped): " + JSON.stringify(popRect));
       await page.click(".ws-pop button >> text=Copy");
       await sleep(200);
       check(await page.evaluate(() => !document.querySelector(".ws-pop")), "the menu closes after Copy");
@@ -1082,6 +1106,28 @@ async function waitUp(url) {
       await page.evaluate(() => window.Theta.close());
       await sleep(300);
       check(await page.isHidden("#ws-artifact") && !await page.isHidden("#workspace"), "closing the artifact sheet leaves the workspace open");
+      // Switcher: the title opens it — + New pill, no redundant WORKSPACES sublabel,
+      // 2-line rows with a ✓ on the open workspace
+      await page.click("#workspace .ws-title");
+      await page.waitForSelector(".ws-detent", {timeout: 3000});
+      await sleep(300);
+      const sw = await page.evaluate(() => { const d = document.querySelector(".ws-detent");
+        return {head: (d.querySelector(".ws-detent-head b") || {}).textContent,
+          newPill: [...d.querySelectorAll(".ws-detent-head button")].map(b => b.textContent),
+          sublabel: [...d.querySelectorAll(".ws-detent-body h3")].map(h => h.textContent),
+          rows: [...d.querySelectorAll(".ws-sw-rowwrap")].map(r => r.textContent),
+          check: !!d.querySelector(".ws-sw-check")}; });
+      check(sw.head === "Workspaces" && sw.newPill.includes("+ New") && !sw.sublabel.includes("Workspaces"),
+        "the switcher header has + New and no redundant WORKSPACES sublabel (the Threads section keeps its own h3): " + JSON.stringify({head: sw.head, newPill: sw.newPill, sublabel: sw.sublabel}));
+      check(sw.rows.some(t => /Job hunt/.test(t) && /2 files/.test(t) && /1 artifact/.test(t)) && sw.check,
+        "switcher rows are 2-line with a ✓ on the open workspace: " + JSON.stringify(sw.rows));
+      await page.click("#workspace .ws-detent .ws-sw-main");
+      await sleep(400);
+      check(await page.$(".ws-detent") === null, "tapping a switcher row closes the switcher");
+      // the row tap re-opens the workspace (load + render + T.open): let it settle
+      // before closing, or the X click races the open transition and gets dropped
+      await page.waitForSelector("#workspace:not([hidden])", {timeout: 4000});
+      await sleep(600);
       await page.click("#workspace .ws-x");
       await sleep(400);
       check(await page.isHidden("#workspace"), "the X closes the workspace");
