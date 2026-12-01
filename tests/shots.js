@@ -902,8 +902,19 @@ async function waitUp(url) {
       await page.waitForSelector("#projects:not([hidden])", {timeout: 4000});
       await sleep(500);
       const entry = await page.evaluate(() => ({h3: [...document.querySelectorAll("#projects h3")].map(h => h.textContent),
-        cards: [...document.querySelectorAll("#projects .pj-card b")].map(b => b.textContent)}));
+        cards: [...document.querySelectorAll("#projects .pj-card b")].map(b => b.textContent),
+        hub: [...document.querySelectorAll("#projects .ws-hub .pj-card")].map(c => c.textContent),
+        newWs: [...document.querySelectorAll("#projects button")].some(b => b.textContent.includes("+ New Workspace")),
+        secs: [...document.querySelectorAll("#projects .pj-sec-head")].map(h => ({t: h.querySelector("span").textContent, hidden: h.nextElementSibling.hidden})),
+        secBodies: [...document.querySelectorAll("#projects .pj-sec-body")].map(b => b.textContent)}));
       check(entry.h3.includes("Workspaces"), "Projects lists a Workspaces section at the top: " + entry.h3.join(", "));
+      check(entry.hub.some(t => /Job hunt/.test(t) && /2 files · 1 artifact · 1 thread/.test(t) && /ago/.test(t)) && entry.newWs,
+        "the hub lists the demo workspace with counts + last-active, and a + New Workspace button: " + JSON.stringify(entry.hub));
+      check(entry.secs.find(s => s.t === "Watching").hidden && entry.secs.find(s => s.t === "Projects").hidden
+        && entry.secs.find(s => s.t === "Workers") && !entry.secs.find(s => s.t === "Workers").hidden,
+        "Watching and Projects start collapsed, Workers starts open: " + JSON.stringify(entry.secs));
+      check(/w1\.theta@home/.test(entry.secBodies[2] || ""),
+        "the Workers section lists live/recent workers with their address: " + (entry.secBodies[2] || "").slice(0, 120));
       check(entry.cards.includes("Job hunt"),
         "the Workspaces section lists the demo Job hunt workspace (BUG: in demo the list never renders — projectsSection returns early on !box.isConnected before render() attaches the box; non-demo awaits the API first, so it works there): " + entry.cards.join(", "));
       // the Projects entry is broken in demo, so drive the four states through the public API instead
@@ -926,6 +937,12 @@ async function waitUp(url) {
         document.documentElement.style.removeProperty("--sat");
         return t; });
       check(headTop <= 80, "the header sits near the top with a 59px safe area (not a whole safe-area lower): " + headTop + "px");
+      const clip = await page.evaluate(() => { const t = document.querySelector("#workspace .ws-title"), s = document.querySelector("#workspace .ws-sub");
+        return {titleClip: t.scrollWidth > t.clientWidth + 1, subClip: s.scrollWidth > s.clientWidth + 1}; });
+      check(!clip.titleClip && !clip.subClip, "the header title/subtitle never clip at 390px: " + JSON.stringify(clip));
+      const sendEmpty = await page.evaluate(() => { const b = document.querySelector("#workspace .ws-send");
+        return getComputedStyle(b).backgroundColor; });
+      check(sendEmpty === "rgba(255, 255, 255, 0.12)", "with an empty box the Send circle is dim dark glass: " + sendEmpty);
       check(/Demo mode/.test(wsHead.note), "demo mode says so instead of calling the API (BUG: the note never survives opening — openWorkspace renders it, then the sheet's on-open refresh() re-renders the feed and demoNoteShown is already true, so it is wiped and never re-added)");
       // the finished turn from the demo thread: one quiet collapsed row
       const old = await page.evaluate(() => { const c = document.querySelector("#workspace .ws-cot");
@@ -941,6 +958,13 @@ async function waitUp(url) {
       // send a turn: while it works the CoT is expanded, with the 3-dot indicator and live status
       // (keyboard Enter: the Send button itself is under the floating tab bar, see the check above)
       await page.fill("#workspace .ws-composer textarea", "Draft a cover letter for the Acme role using my resume.");
+      // the Send circle's background-color animates over .15s (the app's global button
+      // transition), so wait for it to settle on white before reading it
+      await page.waitForFunction(() => getComputedStyle(document.querySelector("#workspace .ws-send")).backgroundColor === "rgb(255, 255, 255)", null, {timeout: 2000});
+      const sendState = await page.evaluate(() => { const b = document.querySelector("#workspace .ws-send");
+        const cs = getComputedStyle(b); return {bg: cs.backgroundColor, color: cs.color, attach: !!document.querySelector("#workspace .ws-attach")}; });
+      check(sendState.bg === "rgb(255, 255, 255)" && sendState.color === "rgb(0, 0, 0)" && sendState.attach,
+        "with text present the Send arrow is black (#000000) in a white button, and the + attach button is there: " + JSON.stringify(sendState));
       await page.press("#workspace .ws-composer textarea", "Enter");
       await page.waitForFunction(() => document.querySelector("#workspace .ws-send").getAttribute("aria-label") === "Stop", null, {timeout: 3000});
       await sleep(1500);
@@ -949,12 +973,16 @@ async function waitUp(url) {
         return {status: c.querySelector(".ws-status").textContent, open: c.querySelector(".ws-cot-body").style.display !== "none",
           chev: c.querySelector(".ws-chev").textContent, dots: c.querySelectorAll(".ws-dots i").length,
           dotBg: dot ? getComputedStyle(dot).backgroundColor : null,
+          dotTops: [...c.querySelectorAll(".ws-dots i")].map(d => Math.round(d.getBoundingClientRect().top)),
+          hair: getComputedStyle(c).borderLeftColor,
           rows: [...c.querySelectorAll(".ws-cot-body > *")].map(e => e.textContent),
           ph: document.querySelector("#workspace .ws-composer textarea").placeholder,
           loading: document.body.innerText.includes("Loading...")}; });
       check(mid.open && mid.dots === 3 && mid.dotBg === "rgb(110, 231, 255)" && mid.chev === "⌃"
         && /Checking (Resume\.pdf|Acme job post\.md)|Drafting/.test(mid.status) && mid.rows.length >= 1,
         "mid-work: the CoT auto-expands, 3 blue-cyan dots, live status, thought rows: " + JSON.stringify(mid));
+      check(mid.dotTops[1] < mid.dotTops[0] && mid.dotTops[1] < mid.dotTops[2] && mid.hair === "rgba(255, 255, 255, 0.12)",
+        "mid-work: the middle dot sits raised above the outer two (arch) and the expanded CoT has its hairline: " + JSON.stringify({tops: mid.dotTops, hair: mid.hair}));
       check(mid.ph === "Steer theta@home…" && !mid.loading, "while working the box steers, and nothing says Loading...");
       await shot("29-ws-midwork");
       await page.waitForFunction(() => document.querySelector("#workspace .ws-send").getAttribute("aria-label") === "Send", null, {timeout: 10000});
@@ -963,11 +991,49 @@ async function waitUp(url) {
         const c = last.querySelector(".ws-cot");
         return {status: c.querySelector(".ws-status").textContent, open: c.querySelector(".ws-cot-body").style.display !== "none",
           chev: c.querySelector(".ws-chev").textContent, art: !!last.querySelector(".ws-art"),
+          dots: c.querySelectorAll(".ws-dots").length, hair: getComputedStyle(c).borderLeftColor,
           reply: (last.querySelector(".ws-reply") || {}).textContent || ""}; });
       check(fin && /^Thought for 2s · 3 tools used · 2 files checked$/.test(fin.status) && !fin.open && fin.chev === "⌄" && fin.art,
         "when done it collapses to one quiet row, with the saved artifact card: " + JSON.stringify(fin));
+      check(fin.dots === 0 && fin.hair === "rgba(0, 0, 0, 0)",
+        "collapsed CoT row: no dots, no left hairline: " + JSON.stringify({dots: fin.dots, hair: fin.hair}));
       check(/short draft/.test(fin.reply), "the finished reply lands under the collapsed row");
       await shot("29b-ws-finished");
+      // no bare Branch/Rewind buttons under replies: one ··· menu button each, and the menu
+      // holds Copy, Branch from here, Rewind to here (Like/Dislike deliberately absent)
+      const acts = await page.evaluate(() => ({rowBtns: [...document.querySelectorAll("#workspace .ws-rowacts button")].map(b => b.textContent),
+        bare: [...document.querySelectorAll("#workspace .ws-msg-a button")].some(b => b.textContent === "Branch from here" || b.textContent === "Rewind to here")}));
+      check(acts.rowBtns.length > 0 && acts.rowBtns.every(t => t === "···") && !acts.bare,
+        "no bare Branch/Rewind buttons under replies — one ··· menu button each: " + JSON.stringify(acts));
+      await page.click("#workspace .ws-msg-a:last-child .ws-menu-btn");
+      await sleep(300);
+      const menuItems = await page.evaluate(() => [...document.querySelectorAll(".ws-pop button")].map(b => b.textContent));
+      check(["Copy", "Branch from here", "Rewind to here"].every(t => menuItems.includes(t)),
+        "the action menu contains Copy, Branch from here, Rewind to here: " + menuItems.join(", "));
+      await page.click(".ws-pop button >> text=Copy");
+      await sleep(200);
+      check(await page.evaluate(() => !document.querySelector(".ws-pop")), "the menu closes after Copy");
+      // hero: a fresh thread shows "Start the thread"; sending the first message collapses it
+      await page.click("#workspace .ws-more");
+      await sleep(300);
+      await page.click(".ws-pop button >> text=New thread");
+      await sleep(400);
+      check(await page.evaluate(() => { const h = document.querySelector("#workspace .ws-hero");
+        return !!h && h.textContent.includes("Start the thread"); }), "a new thread shows the Start the thread hero");
+      await page.fill("#workspace .ws-composer textarea", "Draft a cover letter for the Acme role using my resume.");
+      await page.press("#workspace .ws-composer textarea", "Enter");
+      await page.waitForFunction(() => document.querySelector("#workspace .ws-send").getAttribute("aria-label") === "Stop", null, {timeout: 3000});
+      const heroMid = await page.evaluate(() => { const h = document.querySelector("#workspace .ws-hero");
+        return h ? h.classList.contains("ws-hero-hide") : "gone"; });
+      check(heroMid === true || heroMid === "gone", "sending the first message cross-fades and collapses the hero: " + heroMid);
+      await page.waitForFunction(() => document.querySelector("#workspace .ws-send").getAttribute("aria-label") === "Send", null, {timeout: 10000});
+      await sleep(400);
+      const heroFin = await page.evaluate(() => ({hero: !!document.querySelector("#workspace .ws-hero"),
+        handoff: !!document.querySelector("#workspace .cards-handoff"),
+        moveBtn: (document.querySelector("#workspace .cards-handoff") || {}).textContent || ""}));
+      check(!heroFin.hero, "after the first message the hero is gone");
+      check(heroFin.handoff && /Move to Workspace/.test(heroFin.moveBtn),
+        "the done event's handoff card renders under the reply: " + JSON.stringify(heroFin));
       // Context: a medium-detent sheet (62vh), drag handle, Files/Instructions/Memory tabs
       await page.click("#workspace .ws-ctxpill");
       await page.waitForSelector(".ws-detent", {timeout: 3000});

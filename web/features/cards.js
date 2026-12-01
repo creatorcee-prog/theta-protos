@@ -200,6 +200,9 @@
 .cards-connect ol { margin: 0; padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 7px; font-size: var(--fs-sm); color: #dcdcdc; }
 .cards-connect ol li::marker { color: var(--accent); font-weight: 600; }
 .cards-connect code { font: 0.7647rem ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--fill); border-radius: var(--r-xs); padding: 1px 5px; color: #fff; overflow-wrap: anywhere; }
+
+/* handoff: dark-glass iOS card like the others; the buttons carry it */
+.cards-handoff { gap: 12px; }
 `;
   document.head.append(style);
 
@@ -666,6 +669,52 @@
     n.dataset.service = c.service || "";
     return n;
   };
+
+  // handoff: a thread that fits better elsewhere (server/workspaces.py suggests the move and
+  // attaches this card). handoff is NOT a TRAY kind, so in Main Chat it renders full under the
+  // bubble via app.js item(); in workspace threads finishTurn renders it the same way with
+  // T.renderCard. "Move..." POSTs /api/workspaces/handoff/accept {packet_id}; the server says
+  // where it went. "Stay here" just removes the card.
+  R.handoff = c => {
+    const toWs = c.target === "workspace";
+    const n = wrap("cards-handoff", [kicker("Handoff"),
+      el("div", "cards-title", toWs
+        ? "This fits better in a Workspace — want to move it there so we can track drafts and files?"
+        : "This looks like everyday life stuff — want to move it to Main Chat?")]);
+    if (c.handoff_goal) n.append(el("div", "cards-sub", c.handoff_goal));
+    else if (c.reason) n.append(el("div", "cards-sub", c.reason));
+    if (c.workspace_name && toWs) n.append(el("div", "cards-sub", "Workspace: " + c.workspace_name));
+    if (c.context_notes) n.append(el("div", "cards-sub", c.context_notes));
+    const btns = el("div", "cards-btns");
+    const move = btn(toWs ? "Move to Workspace" : "Move to Chat", {primary: true});
+    const stay = btn("Stay here", {});
+    move.addEventListener("click", async () => {
+      move.disabled = true; stay.disabled = true;
+      if (T.state.demo) { acceptHandoff(c, {target: c.target, workspace_id: c.workspace_id || "demo", seed_text: c.seed_text || ""}); n.remove(); return; }
+      try {
+        const r = await T.post("/api/workspaces/handoff/accept", {packet_id: c.packet_id});
+        acceptHandoff(c, r || {});
+      } catch (e) { move.disabled = false; stay.disabled = false; T.toast("Couldn't move it. Try again."); return; }
+      n.remove();
+    });
+    stay.addEventListener("click", () => n.remove());
+    btns.append(move, stay); n.append(btns);
+    return n;
+  };
+  function acceptHandoff(c, r) {
+    const target = r.target || c.target;
+    if (target === "workspace") {
+      const wsId = r.workspace_id || c.workspace_id;
+      if (wsId && T.workspace && T.workspace.open) T.workspace.open(wsId, r.thread_id);
+      else T.toast("Couldn't open that workspace.");
+    } else {
+      // back to Main Chat: close the workspace sheet if one is open, then send the seed text
+      // (T.send switches to the chat tab itself)
+      const seed = r.seed_text || c.seed_text || "";
+      T.close();
+      setTimeout(() => { if (seed) T.send(seed); }, 300);
+    }
+  }
 
   for (const [type, fn] of Object.entries(R)) T.card(type, fn);
 

@@ -9,8 +9,10 @@
  *   GET/POST /api/workspaces/<id>/threads, GET .../threads/<tid>
  *   POST .../threads/<tid>/branch {message_id}, POST .../threads/<tid>/rewind {message_id}
  *   POST /api/workspaces/<id>/chat {thread_id, text, effort?} — SSE thought -> tool -> text ->
- *     artifact -> done (plus error). Stop/steer are POST .../chat/stop and .../chat/steer,
+ *     artifact -> done (plus error). The "done" event may carry "cards" (card dicts), rendered
+ *     under the reply with T.renderCard. Stop/steer are POST .../chat/stop and .../chat/steer,
  *     both taking {thread_id} (+ {text} for steer) in the body.
+ *   POST /api/workspaces/handoff/accept {packet_id} — the handoff card's move (cards.js R.handoff).
  *   POST /api/workspaces/<id>/compact {thread_id?} — one-tap compaction; gauge is
  *     used_tokens ~= chars//4 over a 100_000-token budget.
  *   GET .../artifacts, GET .../artifacts/<aid>, POST .../artifacts/<aid>/run-background {goal?}
@@ -38,7 +40,7 @@
 body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
 #workspace .sheet-head { padding-top: 10px; }  /* the sheet itself already adds var(--sat) (.sheet.full);
   adding it again here put the header a whole safe-area too low on notched phones (128px at sat=59px) */
-.ws-head { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; }
+.ws-head { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; }
 .ws-x { flex: none; width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(255,255,255,.12);
   background: rgba(255,255,255,.06); color: var(--text); display: flex; align-items: center; justify-content: center; padding: 0; }
 .ws-x svg { width: 16px; height: 16px; }
@@ -47,18 +49,28 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
   padding: 2px 4px; margin-left: -4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .ws-sub { border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm);
   padding: 0 4px; margin-left: -4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+/* narrow phones (390px): the subtitle "theta@home · Balanced ⌄" needs ~180px at 14px but the
+   title column only gets ~153px next to the Context pill — step it down so it never clips */
+@media (max-width: 420px) { .ws-sub { font-size: var(--fs-xs); } }
 .ws-head .ws-ctxpill { flex: none; }
 .ws-ctxpill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid rgba(255,255,255,.1);
-  border-radius: 999px; padding: 7px 11px; background: rgba(255,255,255,.06); color: var(--text);
+  border-radius: 999px; padding: 6px 9px; background: rgba(255,255,255,.06); color: var(--text);
   font: inherit; font-size: var(--fs-sm); font-weight: 600; white-space: nowrap;
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 .ws-ctxpill svg { width: 15px; height: 15px; }
 .ws-more { flex: none; width: 32px; height: 32px; border-radius: 50%; border: 0; background: rgba(255,255,255,.06);
   color: var(--text); display: flex; align-items: center; justify-content: center; padding: 0; }
 .ws-more svg { width: 18px; height: 18px; }
-.ws-feed { display: flex; flex-direction: column; gap: 14px; padding: 10px 4px 24px; max-width: 680px; margin: 0 auto;
+.ws-feed { display: flex; flex-direction: column; gap: 14px; padding: 10px 0 24px; max-width: 680px; margin: 0 auto;
   scroll-padding-top: 12px; }
-#workspace .sheet-body { padding-top: 6px; scroll-padding-top: 12px; background: #000; }
+#workspace .sheet-body { padding-top: 6px; scroll-padding-top: 12px; background: #000;
+  /* assistant replies sit nearer the left border: the sheet body's 16px side padding + the
+     feed's 4px put the reply text ~20px in; 8px here + 0 in the feed leaves a readable 8px */
+  padding-left: calc(var(--sal) + 8px); padding-right: calc(var(--sar) + 12px); }
+/* the empty-state hero ("Start the thread"): collapses with a cross-fade once the first message
+   is sent (see send()), instead of vanishing instantly */
+.ws-hero { overflow: hidden; transition: opacity .35s ease, height .35s ease; }
+.ws-hero.ws-hero-hide { opacity: 0; }
 .ws-note { color: var(--muted); font-size: var(--fs-sm); text-align: center; padding: 8px 16px; }
 .ws-msg-u { align-self: flex-end; max-width: 85%; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.08);
   border-radius: 18px 18px 6px 18px; padding: 10px 13px; font-size: var(--fs-body); line-height: 1.45; overflow-wrap: anywhere; }
@@ -66,9 +78,16 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
 .ws-reply { font-size: var(--fs-body); line-height: 1.5; overflow-wrap: anywhere; }
 .ws-reply p { margin: 0 0 8px; } .ws-reply p:last-child { margin-bottom: 0; }
 .ws-rowacts { display: flex; gap: 14px; }
-.ws-rowacts button { border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); padding: 2px 0; }
-/* chain of thought: borderless, indented, faint left hairline; no orb avatar anywhere here */
-.ws-cot { margin-left: 2px; border-left: 1px solid rgba(255,255,255,.12); padding-left: 12px; }
+/* one "···" per reply opens the action menu (Copy / Branch / Rewind); the bare Branch/Rewind
+   text buttons are gone. No Like/Dislike here: workspace messages share no feedback store with
+   main chat and their integer ids can collide with main-chat message ids, so /api/feedback
+   cannot take them. */
+.ws-rowacts .ws-menu-btn { border: 0; background: none; color: var(--muted); font: inherit; font-size: 18px;
+  letter-spacing: 2px; padding: 2px 6px; line-height: 1; }
+/* chain of thought: borderless, indented, faint left hairline ONLY while expanded; a collapsed
+   row has no hairline */
+.ws-cot { margin-left: 2px; border-left: 1px solid transparent; padding-left: 12px; }
+.ws-cot.ws-open { border-left-color: rgba(255,255,255,.12); }
 .ws-cot-head { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; color: var(--text-2);
   font: inherit; font-size: var(--fs-sm); padding: 4px 0; text-align: left; }
 .ws-cot-head .ws-status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -79,14 +98,18 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
 .ws-tool svg { width: 14px; height: 14px; flex: none; color: var(--muted); }
 .ws-tool code { font: inherit; color: var(--muted); overflow-wrap: anywhere; }
 .ws-steer-note { color: var(--muted); font-size: var(--fs-sm); font-style: italic; }
-/* the working indicator: three small blue-cyan dots pulsing in place (same family as the page
-   indicator), beside live status text. No spinner, no orb, and never the L-word. */
-.ws-dots { display: inline-flex; gap: 3px; flex: none; align-items: center; }
+/* the working indicator: three small blue-cyan dots in a shallow arch — the middle dot sits
+   raised above the outer two, pulsing in a staggered wave with a cyan glow. There is no such
+   animation in the repo's Calendar code (its loading state is "Loading…" text and .cal-dots are
+   static event-color dots); the arch comes from the Oct 25 recording frames, rendered in
+   Theta's existing blue-cyan glow style. Shown ONLY while a turn is live (see syncCotHead). */
+.ws-dots { display: inline-flex; gap: 4px; flex: none; align-items: flex-end; height: 10px; }
 .ws-dots i { width: 5px; height: 5px; border-radius: 50%; background: #6ee7ff; box-shadow: 0 0 6px rgba(110,231,255,.8);
-  animation: wsPulse 1.1s ease-in-out infinite; }
-.ws-dots i:nth-child(2) { animation-delay: .18s; } .ws-dots i:nth-child(3) { animation-delay: .36s; }
-@keyframes wsPulse { 0%, 100% { opacity: .35; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.15); } }
-@media (prefers-reduced-motion: reduce) { .ws-dots i { animation: none; opacity: .8; } }
+  --dy: 0px; animation: wsArch 1.1s ease-in-out infinite; }
+.ws-dots i:nth-child(2) { --dy: -3px; animation-delay: .18s; } .ws-dots i:nth-child(3) { animation-delay: .36s; }
+@keyframes wsArch { 0%, 100% { opacity: .35; transform: translateY(var(--dy)) scale(.8); }
+  50% { opacity: 1; transform: translateY(calc(var(--dy) - 2px)) scale(1.15); } }
+@media (prefers-reduced-motion: reduce) { .ws-dots i { animation: none; opacity: .8; transform: translateY(var(--dy)); } }
 /* artifact card: dark glass, file icon + title + version badge + expand arrow */
 .ws-art { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); border-radius: 16px;
   padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
@@ -113,10 +136,16 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
   background: rgba(255,255,255,.06); color: var(--text); font: inherit; font-size: var(--fs-body);
   padding: 10px 14px; resize: none; max-height: 140px; line-height: 1.4; }
 .ws-composer textarea::placeholder { color: var(--muted); }
-.ws-send { flex: none; width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--accent, #0a84ff);
-  color: #fff; display: flex; align-items: center; justify-content: center; padding: 0; }
+.ws-send { flex: none; width: 38px; height: 38px; border-radius: 50%; border: 0;
+  /* empty box: dim dark glass; text present (.ws-has-text): white button, black arrow */
+  background: rgba(255,255,255,.12); color: var(--text); display: flex; align-items: center; justify-content: center; padding: 0; }
 .ws-send svg { width: 17px; height: 17px; }
+.ws-send.ws-has-text { background: #fff; color: #000000; }
 .ws-send.ws-stop { background: rgba(255,255,255,.12); color: var(--text); }
+/* "+" attach button on the left of the composer: files land in the workspace (see attachWorkspaceFile) */
+.ws-attach { flex: none; width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(255,255,255,.1);
+  background: rgba(255,255,255,.06); color: var(--text); display: flex; align-items: center; justify-content: center; padding: 0; }
+.ws-attach svg { width: 18px; height: 18px; }
 /* medium-detent bottom sheets (Context, switcher): half-height, expandable, drag handle — never a void */
 .ws-detent { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; height: auto; max-height: 62vh;
   display: flex; flex-direction: column; border-radius: 28px 28px 0 0; border-top: 1px solid rgba(255,255,255,.08);
@@ -152,6 +181,12 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
 .ws-sw-row b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .ws-sw-row small { color: var(--muted); font-size: var(--fs-sm); flex: none; }
 .ws-sw h3 { margin: 14px 0 2px; font-size: var(--fs-xs); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+/* Projects hub rows: clean iOS-native #000000 list; the whole row opens the workspace */
+.ws-hub-list { display: flex; flex-direction: column; gap: 10px; }
+.ws-hub .pj-card { background: #000000; border: 1px solid rgba(255,255,255,.1); cursor: pointer; }
+.ws-hub-row { display: flex; align-items: center; gap: 10px; }
+.ws-hub-row .pj-grow { flex: 1; min-width: 0; }
+.ws-hub-chev { flex: none; color: var(--muted); font-size: 20px; }
 .ws-pop { position: absolute; z-index: 70; min-width: 180px; max-width: 260px; border-radius: 14px; padding: 6px;
   background: rgba(44,44,46,.97); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 12px 32px rgba(0,0,0,.5); }
 .ws-pop button { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; color: var(--text);
@@ -298,15 +333,62 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
   // composer in the sheet foot
   const box = el("textarea"); box.rows = 1; box.placeholder = "Message theta@home…";
   box.setAttribute("aria-label", "Message theta@home");
-  box.addEventListener("input", () => { box.style.height = "auto"; box.style.height = Math.min(140, box.scrollHeight) + "px"; });
+  box.addEventListener("input", () => { box.style.height = "auto"; box.style.height = Math.min(140, box.scrollHeight) + "px";
+    sendBtn.classList.toggle("ws-has-text", box.value.trim().length > 0); });
   box.addEventListener("keydown", e => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submitComposer(); }
   });
   const sendBtn = el("button", "ws-send"); sendBtn.type = "button"; sendBtn.setAttribute("aria-label", "Send");
   sendBtn.append(svg("i-up"));
   sendBtn.addEventListener("click", () => { if (S.running) stopTurn(); else submitComposer(); });
-  const composer = el("div", "ws-composer"); composer.append(box, sendBtn);
+  // "+" on the left: files/images land in the workspace via the same add-file path the Context
+  // sheet Files tab uses (POST /api/workspaces/<ws>/files; non-text goes through the chat
+  // attach upload /api/files first and is stored as a workspace link file, exactly as the
+  // Files tab stores links).
+  const attachInp = el("input"); attachInp.type = "file"; attachInp.hidden = true;
+  attachInp.setAttribute("aria-label", "Attach a file to this workspace");
+  const attachBtn = el("button", "ws-attach"); attachBtn.type = "button"; attachBtn.setAttribute("aria-label", "Attach a file");
+  attachBtn.append(svg("i-plus"));
+  attachBtn.addEventListener("click", () => attachInp.click());
+  attachInp.addEventListener("change", () => {
+    const files = [...attachInp.files]; attachInp.value = "";
+    for (const f of files) attachWorkspaceFile(f);
+  });
+  const composer = el("div", "ws-composer"); composer.append(attachBtn, box, sendBtn, attachInp);
   sh.foot.replaceChildren(composer);
+
+  const WS_FILE_CAP = 200 * 1024; // the Files tab's server cap for pasted text content
+  const isWsTextFile = f => (f.type || "").startsWith("text/")
+    || /\.(md|txt|json|csv|js|ts|py|html|css|xml|yml|yaml)$/i.test(f.name || "");
+  async function attachWorkspaceFile(f) {
+    if (!S.ws) return;
+    if (T.state.demo) {
+      if (isWsTextFile(f)) {
+        const text = await f.text().catch(() => "");
+        S.files.push({id: Date.now(), name: f.name, size: text.length,
+          summary: text.split("\n").find(l => l.trim()) || "(no summary)", url: null});
+      } else {
+        S.files.push({id: Date.now(), name: f.name, size: f.size, summary: "Attached file.", url: null});
+      }
+      updateHeader(); T.toast("Demo mode: attached locally only."); return;
+    }
+    try {
+      let j;
+      if (isWsTextFile(f)) {
+        if (f.size > WS_FILE_CAP) { T.toast("That file is over the 200 KB workspace cap."); return; }
+        j = await post(`/api/workspaces/${encodeURIComponent(S.ws.id)}/files`, {name: f.name, content: await f.text()});
+      } else {
+        // chat attach flow: upload the bytes, then store the result as a workspace link file
+        const r = await T.http("/api/files", {method: "POST",
+          headers: {"content-type": f.type || "application/octet-stream", "x-file-name": encodeURIComponent(f.name)}, body: f});
+        const up = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(up.error || "upload failed");
+        j = await post(`/api/workspaces/${encodeURIComponent(S.ws.id)}/files`, {name: f.name, url: "/api/files/" + up.id});
+      }
+      if (j.file) S.files.push(j.file);
+      updateHeader(); T.toast("Added to Workspace Context.");
+    } catch (e) { T.toast("Couldn't attach that file."); }
+  }
 
   function setRunningUI(on) {
     box.placeholder = on ? "Steer theta@home…" : "Message theta@home…";
@@ -317,7 +399,9 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
   function updateHeader() {
     titleBtn.textContent = (S.ws ? S.ws.name : "Workspace") + " ⌄";
     subBtn.textContent = "theta@home · " + S.effort + " ⌄";
-    ctxPill.querySelector("span").textContent = "Context (" + S.files.length + ")";
+    // compact pill: just the stacked-layers icon + "0" with no files, "Context (N)" with files —
+    // the full "Context (0)" never fits next to "theta@home · Balanced" at 390px
+    ctxPill.querySelector("span").textContent = S.files.length ? "Context (" + S.files.length + ")" : "0";
   }
   function scrollFeed() { requestAnimationFrame(() => { sh.body.scrollTop = sh.body.scrollHeight; }); }
 
@@ -384,22 +468,28 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
   // ---- transcript ------------------------------------------------------------
   function cotSummary(thoughts, tools, duration_ms) {
     const secs = fmtSecs(duration_ms);
+    const nTools = (tools || []).length;
     const files = (tools || []).filter(t => t === "workspace_read_file").length;
-    let s = "Thought for " + secs + "s · " + (tools || []).length + " tool" + ((tools || []).length === 1 ? "" : "s") + " used";
-    if (files) s += " · " + files + " file" + (files === 1 ? "" : "s") + " checked";
-    return s;
+    // zero segments are omitted ("Thought for 1s" alone when nothing ran); the joined format
+    // with N > 0 is unchanged ("Thought for 6s · 3 tools used · 2 files checked")
+    const parts = ["Thought for " + secs + "s"];
+    if (nTools) parts.push(nTools + " tool" + (nTools === 1 ? "" : "s") + " used");
+    if (files) parts.push(files + " file" + (files === 1 ? "" : "s") + " checked");
+    return parts.join(" · ");
   }
   // One assistant turn: collapsible chain-of-thought block above the reply. Auto-expanded
   // while working, auto-collapsed to one quiet row when finished (unless the user pinned it open).
+  // The dots render ONLY while the turn is live; the hairline shows only while expanded.
   function cotBlock(msg, live) {
     const wrap = el("div", "ws-cot");
     const headBtn = el("button", "ws-cot-head"); headBtn.type = "button";
     const status = el("span", "ws-status", live ? "Working…" : cotSummary(msg.thoughts, msg.tools, msg.duration_ms));
     const chev = el("span", "ws-chev", live ? "⌃" : "⌄");
-    headBtn.append(dots(), status, chev);
+    if (live) headBtn.append(dots(), status, chev); else headBtn.append(status, chev);
     const body = el("div", "ws-cot-body");
     const state = {expanded: !!live, pinned: false, thoughts: (msg.thoughts || []).slice(),
-      tools: (msg.tools || []).slice(), statusEl: status, chevEl: chev, bodyEl: body, live: !!live};
+      tools: (msg.tools || []).slice(), statusEl: status, chevEl: chev, bodyEl: body, live: !!live,
+      wrap, headBtn};
     headBtn.addEventListener("click", () => {
       state.expanded = !state.expanded; state.pinned = state.expanded;
       renderCotBody(state); syncCotHead(state);
@@ -412,6 +502,10 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
   function syncCotHead(st) {
     st.bodyEl.style.display = st.expanded ? "" : "none";
     st.chevEl.textContent = st.expanded ? "⌃" : "⌄";
+    st.wrap.classList.toggle("ws-open", st.expanded);
+    const hasDots = st.headBtn.querySelector(".ws-dots");
+    if (st.live && !hasDots) st.headBtn.prepend(dots());
+    if (!st.live && hasDots) hasDots.remove();
     st.statusEl.textContent = st.live
       ? (st.lastStatus || "Working…")
       : cotSummary(st.thoughts, st.tools, st.duration_ms || 0);
@@ -445,13 +539,31 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
     d.append(T.md(content || "", false));
     return d;
   }
+  // Copy with the same approach as app.js Copy: the secure-context clipboard, textarea +
+  // execCommand fallback, one toast either way.
+  function copyWsText(text) {
+    const fallback = () => {
+      const t = el("textarea"); t.value = text; t.setAttribute("readonly", ""); t.setAttribute("aria-hidden", "true");
+      t.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none";
+      document.body.append(t); t.select(); try { t.setSelectionRange(0, text.length); } catch (e) {}
+      let ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+      t.remove(); return ok;
+    };
+    const done = ok => T.toast(ok ? "Copied" : "Couldn't copy. Select the text instead.");
+    if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(() => done(true), () => done(fallback()));
+    } else done(fallback());
+  }
   function rowActions(msg) {
     const row = el("div", "ws-rowacts");
-    const br = el("button", null, "Branch from here"); br.type = "button";
-    br.addEventListener("click", () => branchThread(msg.id));
-    const rw = el("button", null, "Rewind to here"); rw.type = "button";
-    rw.addEventListener("click", () => rewindThread(msg.id));
-    row.append(br, rw); return row;
+    const menu = el("button", "ws-menu-btn", "···"); menu.type = "button";
+    menu.setAttribute("aria-label", "Message actions"); menu.setAttribute("aria-haspopup", "menu");
+    menu.addEventListener("click", () => openPop(menu, [
+      {label: "Copy", fn: () => copyWsText(msg.content || "")},
+      {label: "Branch from here", fn: () => branchThread(msg.id)},
+      {label: "Rewind to here", fn: () => rewindThread(msg.id)},
+    ]));
+    row.append(menu); return row;
   }
   function renderMessages(msgs) {
     feed.replaceChildren();
@@ -459,7 +571,9 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
     // which re-renders the feed and wipes the note, so a flag would leave it gone.
     if (T.state.demo) feed.append(el("p", "ws-note", "Demo mode — a sample workspace. Nothing here is sent or saved."));
     if (!msgs.length) {
-      feed.append(T.empty("i-sparkle", "Start the thread", "Ask about this workspace's files, or paste something new to work on."));
+      const hero = el("div", "ws-hero");
+      hero.append(T.empty("i-sparkle", "Start the thread", "Ask about this workspace's files, or paste something new to work on."));
+      feed.append(hero);
     }
     const artsByMsg = new Map(); // artifacts arrive with the done event; also render thread artifacts after the turn that saved them
     for (const m of msgs) {
@@ -528,7 +642,7 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
   function submitComposer() {
     const text = box.value.trim();
     if (!text) return;
-    box.value = ""; box.style.height = "auto";
+    box.value = ""; box.style.height = "auto"; sendBtn.classList.remove("ws-has-text");
     if (S.running) { steer(text); return; }
     send(text);
   }
@@ -558,6 +672,13 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
   }
   function send(text) {
     if (!S.ws) { openSwitcher(); return; }
+    // the hero cross-fades and collapses so the conversation anchors at the top
+    const hero = feed.querySelector(".ws-hero");
+    if (hero) {
+      hero.style.height = hero.offsetHeight + "px"; void hero.offsetHeight;
+      hero.classList.add("ws-hero-hide"); hero.style.height = "0px";
+      setTimeout(() => hero.remove(), 400);
+    }
     feed.append(el("div", "ws-msg-u", text));
     const wrap = el("div", "ws-msg-a");
     const cot = cotBlock({thoughts: [], tools: [], duration_ms: 0}, true);
@@ -621,8 +742,16 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
       const wrap = run.replyEl.closest(".ws-msg-a");
       if (wrap && !wrap.querySelector(`[data-art="${a.id}"]`)) wrap.append(artifactCard(a));
     }
+    // cards the turn attached (SSE "done" event's cards): render each under the reply with the
+    // registered card renderer (app.js T.renderCard); a handoff card works the same here as in
+    // Main Chat, since handoff is not a TRAY kind
+    const wrap = run.replyEl.closest(".ws-msg-a");
+    for (const c of (done && done.cards) || []) {
+      if (!wrap || !T.renderCard) continue;
+      try { const node = T.renderCard(c, (done && done.message) || null); if (node) wrap.append(node); }
+      catch (e) { console.error(e); }
+    }
     if (done && done.message && done.message.id) {
-      const wrap = run.replyEl.closest(".ws-msg-a");
       if (wrap && !wrap.querySelector(".ws-rowacts")) wrap.append(rowActions(done.message));
     }
     if (done && done.stopped) T.toast("Stopped.");
@@ -644,6 +773,9 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
       onStream(run, "text", {text: "Here is a short draft — it pulls the two strongest lines from your resume against the Acme post."});
       finishTurn(run, {summary: "Thought for 2s · 3 tools used · Drafting a short cover letter…",
         duration_ms: 2100, artifacts: [DEMO.artifacts[0]],
+        // demo turn attaches a handoff card, so the done-cards path renders in demo too
+        cards: [{type: "handoff", packet_id: "demo-handoff-1", target: "workspace", workspace_name: "Job hunt",
+          handoff_goal: "Draft the Acme cover letter", reason: "This thread is building a draft from workspace files."}],
         message: {id: 99, role: "assistant", content: "Here is a short draft — it pulls the two strongest lines from your resume against the Acme post.",
           thoughts: steps, tools: ["workspace_read_file", "workspace_read_file", "workspace_save_artifact"], duration_ms: 2100}});
     };
@@ -993,23 +1125,35 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
       thSec.append(nt); body.append(thSec);
     }
   }
-  async function openWorkspace(id) {
+  async function openWorkspace(id, threadId) {
     try {
       await loadWorkspace(id);
+      if (threadId) S.thread = S.threads.find(t => t.id === threadId) || S.thread;
       if (S.thread) { const msgs = await loadThread(S.thread.id); renderMessages(msgs); renderThreadArtifacts(); }
       else renderMessages([]);
       T.open("workspace");
     } catch (e) { T.toast("Couldn't open that workspace."); }
   }
 
+  function fmtRel(ts) {
+    const t = Number(ts) || 0, ms = t > 1e12 ? t : t * 1000, s = Math.max(0, (Date.now() - ms) / 1000);
+    if (s < 60) return "just now";
+    if (s < 3600) return Math.floor(s / 60) + "m ago";
+    if (s < 86400) return Math.floor(s / 3600) + "h ago";
+    if (s < 86400 * 7) return Math.floor(s / 86400) + "d ago";
+    return new Date(ms).toLocaleDateString([], {month: "short", day: "numeric"});
+  }
+
   // ---- Projects-sheet entry + public handle --------------------------------------
   // Called from projects.js render(): a "Workspaces" section at the top of the Projects sheet.
+  // Clean iOS-native #000000 list: title, file/artifact/thread counts, relative last-active,
+  // "+ New Workspace" (the existing create flow: the workspace switcher's inline Create).
   async function projectsSection(box) {
-    const sec = el("div");
+    const sec = el("div", "ws-hub");
     sec.append(el("h3", null, "Workspaces"));
-    const listEl = el("div");
+    const listEl = el("div", "ws-hub-list");
     sec.append(listEl);
-    const mk = el("button", "pj-ask", "+ New workspace"); mk.type = "button";
+    const mk = el("button", "pj-ask", "+ New Workspace"); mk.type = "button";
     mk.addEventListener("click", () => {
       if (T.state.demo) { T.toast("Demo mode: creating is off."); return; }
       T.close();
@@ -1019,7 +1163,7 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
     box.prepend(sec);
     let list = [];
     if (T.state.demo) {
-      list = [DEMO.ws];
+      list = [Object.assign({}, DEMO.ws, {counts: {files: 2, artifacts: 1, threads: 1}, updated_at: Date.now() / 1000 - 300})];
       // Demo has no API await to yield on, so this runs before render() attaches the
       // box and the isConnected guard below would drop the list. Yield one tick so
       // render() finishes attaching the box first; the guard still drops stale renders.
@@ -1032,16 +1176,29 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
     listEl.replaceChildren();
     if (!list.length) listEl.append(el("p", "pj-sub", "No workspaces yet. A workspace keeps one project's files, instructions and memory together."));
     for (const w of list) {
-      const c = el("div", "pj-card");
-      c.append(el("b", null, w.name));
-      c.append(el("div", "pj-sub", "Workspace · " + (w.default_effort || "Balanced") + " effort"));
-      const openBtn = el("button", "pj-ask", "Open workspace"); openBtn.type = "button";
-      openBtn.addEventListener("click", () => { T.close(); setTimeout(() => openWorkspace(w.id), 300); });
-      c.append(openBtn); listEl.append(c);
+      const counts = w.counts || {};
+      // the list API carries flat numeric counts (w.files is a number); the single-workspace
+      // GET carries arrays — accept either, so the hub never shows "undefined"
+      const num = v => (typeof v === "number" ? v : (Array.isArray(v) ? v.length : 0));
+      const nFiles = counts.files != null ? num(counts.files) : num(w.files);
+      const nArts = counts.artifacts != null ? num(counts.artifacts) : num(w.artifacts);
+      const nThreads = counts.threads != null ? num(counts.threads) : num(w.threads);
+      const sub = [nFiles + " file" + (nFiles === 1 ? "" : "s"), nArts + " artifact" + (nArts === 1 ? "" : "s"),
+        nThreads + " thread" + (nThreads === 1 ? "" : "s")].join(" · ")
+        + (w.updated_at ? " · " + fmtRel(w.updated_at) : "");
+      const c = el("div", "pj-card"); c.setAttribute("role", "button"); c.tabIndex = 0;
+      const row = el("div", "ws-hub-row"), t = el("div", "pj-grow");
+      t.append(el("b", null, w.name), el("div", "pj-sub", sub));
+      row.append(t, el("span", "ws-hub-chev", "›"));
+      c.append(row);
+      const open = () => { T.close(); setTimeout(() => openWorkspace(w.id), 300); };
+      c.addEventListener("click", open);
+      c.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
+      listEl.append(c);
     }
   }
   T.workspace = {
-    open: id => (id ? openWorkspace(id) : (S.ws ? T.open("workspace") : openSwitcher())),
+    open: (id, threadId) => (id ? openWorkspace(id, threadId) : (S.ws ? T.open("workspace") : openSwitcher())),
     projectsSection,
   };
   T.menu("Workspace", "i-book", () => T.workspace.open());

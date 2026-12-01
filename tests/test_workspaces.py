@@ -119,6 +119,7 @@ SEEN_CTX = {}
 
 def fake_runner(route, msgs, emit, info, ctx, on_note=None, on_update=None, max_steps=16, max_tokens=2400):
     SEEN_CTX.update(ctx)
+    SEEN_CTX["msgs"] = msgs
     SEEN_CTX["max_steps"], SEEN_CTX["max_tokens"] = max_steps, max_tokens
     SEEN_CTX["route"] = route
     on_note("Reading Resume.pdf...")
@@ -143,10 +144,14 @@ check("the stored message carries the thoughts and tools",
 done = EVENTS[-1][1]
 check("the done event carries the collapsed summary",
       "summary" in done and "Thought for" in done["summary"] and "Reading Resume.pdf" in done["summary"], done)
+check("one tool: the done summary still shows the count",
+      "· 1 tool used" in done["summary"], done["summary"])
 check("the steer queue drains into the turn",
       SEEN_CTX["steered"] == ["focus on the salary part"] and "focus on the salary part" in stored["content"], SEEN_CTX)
 check("the workspace tools are forced into the active set",
-      SEEN_CTX["recent_tools"] == ["workspace_read_file", "workspace_search", "workspace_save_artifact"], SEEN_CTX)
+      SEEN_CTX["recent_tools"] == ["workspace_read_file", "workspace_search", "workspace_save_artifact",
+                                   "create_artifact", "update_artifact", "suggest_space_switch",
+                                   "start_background_task"], SEEN_CTX)
 check("effort Fast maps to 8 steps / 1200 tokens",
       (SEEN_CTX["max_steps"], SEEN_CTX["max_tokens"]) == (8, 1200), (SEEN_CTX["max_steps"], SEEN_CTX["max_tokens"]))
 check("route comes from the normal router", SEEN_CTX["route"].tier in ("quick", "think", "code", "search"), SEEN_CTX["route"])
@@ -189,7 +194,101 @@ check("run-background hands off via bg_tasks.start",
       rec["id"] == "b1" and CAPTURED["bot"] == "theta" and CAPTURED["title"] == "Workspace: Cover Letter", CAPTURED)
 check("the background goal carries the workspace id, artifact and manifest, and the save instruction",
       ws["id"] in CAPTURED["goal"] and "Cover Letter" in CAPTURED["goal"] and "Dear hiring manager, v2." in CAPTURED["goal"]
-      and "Resume.pdf" in CAPTURED["goal"] and f"workspace_save_artifact with workspace={ws['id']}" in CAPTURED["goal"], CAPTURED["goal"])
+      and "Resume.pdf" in CAPTURED["goal"] and f"update_artifact with artifact_id={a2['id']}" in CAPTURED["goal"], CAPTURED["goal"])
+
+# ---------------------------------------------------------------- scoped isolation: a workspace turn sees no global memory or main-chat summary
+db.set_memory("GLOBALFACT-7X9 allergic to peanuts")
+db.set_summary("theta", "MAINSUMMARY-7X9 about the old main-chat holiday plans", 0)
+db.set_setting("profile", {"nickname": "CalebScope"})
+tsc = workspaces.create_thread(ws["id"], title="scoped check")
+EVENTS.clear()
+workspaces.run_workspace_turn(ws, tsc, "revise the letter", lambda e, d: EVENTS.append((e, d)),
+                              effort="Fast", runner=fake_runner)
+scoped_text = "\n".join((m.get("content") or "") for m in SEEN_CTX.get("msgs") or [])
+check("scoped turn keeps the workspace instructions and manifest",
+      "Be concise." in scoped_text and "Resume.pdf" in scoped_text, scoped_text)
+check("scoped turn keeps the thin account profile", "Call them CalebScope." in scoped_text, scoped_text)
+check("scoped turn sees no global memory fact", "GLOBALFACT-7X9" not in scoped_text, scoped_text)
+check("scoped turn sees no main-chat summary", "MAINSUMMARY-7X9" not in scoped_text, scoped_text)
+
+# ---------------------------------------------------------------- create_artifact / update_artifact versioning
+ok, out = tools.execute("create_artifact",
+                        {"workspace": ws["id"], "thread": t["id"], "title": "Spec",
+                         "kind": "markdown", "content": "spec v1", "summary": "First draft."},
+                        {"bot": "theta"})
+check("create_artifact makes v1", ok and "Created Spec v1" in out and "First draft." in out, out)
+specs = [a for a in workspaces.artifacts(ws["id"], t["id"]) if a["title"] == "Spec"]
+check("create_artifact stored v1", len(specs) == 1 and specs[0]["version"] == 1, specs)
+ok, out = tools.execute("update_artifact",
+                        {"workspace": ws["id"], "artifact_id": specs[0]["id"],
+                         "content": "spec v2", "change_note": "Tightened the intro."},
+                        {"bot": "theta"})
+check("update_artifact makes v2 with the change note",
+      ok and "Updated Spec to v2" in out and "Tightened the intro." in out, out)
+specs = [a for a in workspaces.artifacts(ws["id"], t["id"]) if a["title"] == "Spec"]
+check("update_artifact stored v2 with the same title and the note",
+      [a["version"] for a in specs] == [1, 2] and specs[1]["change_note"] == "Tightened the intro."
+      and specs[1]["content"] == "spec v2", specs)
+ok, out = tools.execute("create_artifact",
+                        {"workspace": ws["id"], "thread": t["id"], "title": "Bad",
+                         "kind": "pdf", "content": "x"}, {"bot": "theta"})
+check("create_artifact rejects a kind outside markdown|code|html|table", not ok and "kind must be" in out, out)
+ok, out = tools.execute("update_artifact",
+                        {"workspace": ws["id"], "artifact_id": 999999, "content": "x"}, {"bot": "theta"})
+check("update_artifact rejects an unknown artifact", not ok and "no such artifact" in out, out)
+
+# ---------------------------------------------------------------- suggest_space_switch + handoff packets
+hctx = {"bot": "theta", "workspace_id": ws["id"], "thread_id": t["id"], "cards": []}
+ok, out = tools.execute("suggest_space_switch",
+                        {"target": "workspace", "workspace_name": "Trip Plan",
+                         "reason": "a multi-version itinerary",
+                         "handoff_goal": "Draft a 3-day Denver itinerary",
+                         "context_notes": "Prefers remote roles."},
+                        hctx)
+hcard = next((c for c in hctx["cards"] if c.get("type") == "handoff"), None)
+check("suggest_space_switch shows a handoff card, not the work itself",
+      ok and "don't create the workspace yourself" in out and hcard is not None, out)
+packet = workspaces.get_handoff_packet((hcard or {}).get("packet_id")) if hcard else None
+check("suggest_space_switch leaves a pending packet",
+      packet is not None and packet["status"] == "pending" and packet["target"] == "workspace"
+      and packet["source"] == "workspace" and packet["source_workspace_id"] == ws["id"], packet)
+res = workspaces.accept_handoff_packet(packet["id"])
+check("accepting the packet creates the workspace and a seeded thread",
+      res["target"] == "workspace" and workspaces._get_ws(res["workspace_id"])["name"] == "Trip Plan"
+      and workspaces.thread_messages(res["thread_id"])[0]["content"].startswith("Draft a 3-day Denver itinerary"),
+      res)
+res2 = workspaces.accept_handoff_packet(packet["id"])
+check("accepting twice returns the stored result with already=True",
+      res2.get("already") is True and res2["workspace_id"] == res["workspace_id"], res2)
+try:
+    workspaces.accept_handoff_packet("nope1234")
+    check("accepting a missing packet raises ToolError", False)
+except Exception as e:
+    check("accepting a missing packet raises ToolError", "no such handoff packet" in str(e), str(e))
+chat_ctx = {"bot": "theta", "cards": []}
+ok, out = tools.execute("suggest_space_switch",
+                        {"target": "chat", "handoff_goal": "Sort out my calendar"}, chat_ctx)
+chat_card = next((c for c in chat_ctx["cards"] if c.get("type") == "handoff"), None)
+chat_packet = workspaces.get_handoff_packet((chat_card or {}).get("packet_id")) if chat_card else None
+check("suggest_space_switch from Main Chat sources the packet as chat",
+      ok and chat_packet is not None and chat_packet["source"] == "chat", chat_packet)
+chat_res = workspaces.accept_handoff_packet(chat_packet["id"])
+check("accepting a chat packet returns the seed text, no workspace",
+      chat_res["target"] == "chat" and chat_res["seed_text"] == "Sort out my calendar", chat_res)
+
+# ---------------------------------------------------------------- done summary hides zero tools
+def quiet_runner(route, msgs, emit, info, ctx, on_note=None, on_update=None, max_steps=16, max_tokens=2400):
+    emit("delta", {"text": "Plain answer."})
+    return "Plain answer."
+
+
+tq = workspaces.create_thread(ws["id"], title="quiet")
+EVENTS.clear()
+workspaces.run_workspace_turn(ws, tq, "just answer", lambda e, d: EVENTS.append((e, d)), runner=quiet_runner)
+qdone = EVENTS[-1][1]
+check("no tools: the done summary hides the count",
+      qdone["summary"].startswith("Thought for ") and "0 tools used" not in qdone["summary"]
+      and "tools used" not in qdone["summary"] and qdone.get("cards") == [], qdone)
 
 # ---------------------------------------------------------------- routes (fake WSGI req)
 class Req:
@@ -214,6 +313,16 @@ def call(path, method="GET", body=None):
 
 s, body = call("/api/workspaces")
 check("GET /api/workspaces lists", s.startswith("200") and any(w["id"] == ws["id"] for w in body["workspaces"]), body)
+w0 = next(w for w in body["workspaces"] if w["id"] == ws["id"])
+check("GET /api/workspaces carries per-workspace counts",
+      w0["files"] == 2 and isinstance(w0["artifacts"], int) and w0["artifacts"] >= 2
+      and isinstance(w0["threads"], int) and w0["threads"] >= 1, w0)
+pkt = workspaces.create_handoff_packet("chat", handoff_goal="Route check goal")
+s, body = call("/api/workspaces/handoff/accept", "POST", {"packet_id": pkt["id"]})
+check("POST handoff/accept carries the packet out",
+      s.startswith("200") and body["target"] == "chat" and body["seed_text"] == "Route check goal", body)
+s, body = call("/api/workspaces/handoff/accept", "POST", {"packet_id": "nope1234"})
+check("POST handoff/accept is 404 for a missing packet", s.startswith("404"), s)
 s, body = call("/api/workspaces", "POST", {"name": "Via route"})
 check("POST /api/workspaces creates", s.startswith("201") and body["workspace"]["name"] == "Via route", body)
 rid = body["workspace"]["id"]
