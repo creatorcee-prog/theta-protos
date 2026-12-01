@@ -480,7 +480,7 @@ def _ext_reset():
 # ---- progressive disclosure: a turn starts with CORE plus the tools its words call for; the rest are listed in the
 # guide by name and one line, and the model loads any of them with load_tools (agent.py adds them next step)
 CORE = ("web_search", "remind_me", "reminders", "memory_edit", "plan_update", "history_search", "weather", "show_card", "react",
-        "browse_open", "browse_act", "browse_submit", "browse_sign_in", "browse_screenshot", "chip_open",
+        "browse_open", "browse_act", "browse_batch", "browse_submit", "browse_sign_in", "browse_screenshot", "chip_open",
         "find_contact", "file_read", "home_post", "progress_update", "load_tools", "voice_note",
         # workers and the team's filed findings, always: start_job came only with words like "job" or "worker",
         # so Theta almost never handed work off (the one worker in use started from "find IT jobs")
@@ -571,7 +571,10 @@ BROWSER_FIRST = (
     "They watch it live on Theta's screen. When a connected app covers the job (Gmail, Calendar, Drive, texts, "
     "bank), use its tools first, since they're faster and surer, and use the browser for whatever they can't do. "
     "web_search finds the page; the browser does the job. For an account, browse_sign_in uses the saved login; "
-    "if none fits, ask the user to sign in on Theta's screen (••• menu), and it stays signed in after.\n")
+    "if none fits, ask the user to sign in on Theta's screen (••• menu), and it stays signed in after. Chain a "
+    "multi-step page job in one browse_batch call (open -> wait -> fill -> click -> snapshot) instead of several "
+    "turns. Prefer the compact @ref snapshot (find= to narrow a big page) over a screenshot unless the layout "
+    "itself matters.\n")
 
 
 def guide():
