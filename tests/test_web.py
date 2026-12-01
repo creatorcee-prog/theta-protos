@@ -18,6 +18,18 @@ def read(name):
         return f.read()
 
 
+def renderer_src():
+    # The per-kind artifact sheet renderer: the new features/artifacts.js when
+    # it lands, else the sheet code in features/workspace.js.
+    p = os.path.join(WEB, "features", "artifacts.js")
+    return read("features/artifacts.js") if os.path.isfile(p) else read("features/workspace.js")
+
+
+def artifact_fixtures():
+    with open(os.path.join(ROOT, "tests", "artifact_fixtures.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
 def png_size(path):
     with open(path, "rb") as f:
         head = f.read(24)
@@ -164,6 +176,69 @@ class WebApp(unittest.TestCase):
         for needle in ("handoff", "Move to Workspace", "Move to Chat", "Stay here",
                        "/api/workspaces/handoff/accept"):
             self.assertIn(needle, cards, needle)
+
+    def test_artifact_fixtures(self):
+        # tests/artifact_fixtures.json: one fixture per renderable artifact kind,
+        # shared with tests/shots.js (which opens each through T.workspace.openArtifact).
+        # Kinds are the server's allowed kinds (server/workspaces.py create_artifact).
+        fx = artifact_fixtures()
+        self.assertEqual(set(fx), {"html", "table", "code", "markdown"})
+        srv = ""
+        with open(os.path.join(ROOT, "server", "workspaces.py"), encoding="utf-8") as f:
+            srv = f.read()
+        self.assertIn('("markdown", "code", "html", "table")', srv)
+        ids = set()
+        for kind, a in fx.items():
+            self.assertEqual(a["kind"], kind, kind)
+            self.assertTrue(a["title"] and a["content"], kind)
+            self.assertEqual(a["workspace_id"], "demo", kind)
+            self.assertNotIn(a["id"], ids, "fixture ids are distinct")
+            ids.add(a["id"])
+        # the fixtures exercise what the guards check: the table and markdown
+        # fixtures carry a real pipe table (so a raw-pipe leak is visible),
+        # the html fixture carries a heading, the markdown one a heading, a
+        # list, an embedded table and a fenced block
+        self.assertIn("|---|---|", fx["table"]["content"])
+        self.assertIn("|---|---|", fx["markdown"]["content"])
+        self.assertIn("<h1>", fx["html"]["content"])
+        self.assertIn("# ", fx["markdown"]["content"])
+        self.assertIn("- ", fx["markdown"]["content"])
+        self.assertIn("```", fx["markdown"]["content"])
+        # the code fixture is fence-wrapped (```python … ```): the renderer reads
+        # the language from the fence (the server record carries no language
+        # field) and strips the fences for display, so the rendered line count
+        # is the fence-stripped count
+        code_lines = fx["code"]["content"].split("\n")
+        self.assertEqual(code_lines[0], "```python")
+        self.assertEqual(code_lines[-1], "```")
+        self.assertEqual(len([l for l in code_lines if not l.startswith("```")]), 10,
+                         "code fixture line count (shots.js counts .art-ln against it)")
+
+    def test_artifact_rendering_contract(self):
+        # Static guards for the per-kind artifact sheet renderer. Live behaviour
+        # (toggle switching, zero raw pipes, line numbers, no mobile overflow)
+        # needs a real DOM, so it is checked in tests/shots.js instead.
+        src = renderer_src()
+        # HTML preview: a sandboxed iframe with srcdoc, plus a Preview/Code toggle
+        # (the toggle is set via dataset.artView, which renders as data-art-view)
+        for needle in ("art-html-preview", "art-html-code", "art-view-toggle",
+                       "sandbox", "allow-scripts", "srcdoc"):
+            self.assertIn(needle, src, "html artifact: " + needle)
+        self.assertRegex(src, r"data-art-view|dataset\.artView", "html artifact: data-art-view toggle")
+        # Table: a real table with head/body, and a Copy CSV action
+        for needle in ("art-table", "art-copy-csv", "thead", "tbody"):
+            self.assertIn(needle, src, "table artifact: " + needle)
+        # Code: pre > code with a line number per line, a language badge, Copy
+        for needle in ("art-code", "art-ln", "art-lang", "art-copy"):
+            self.assertIn(needle, src, "code artifact: " + needle)
+        # Markdown: pipe tables render as .md-table (app.js T.md) and fenced
+        # code gets a Copy button — T.md adds button.md-copy (.art-copy is the
+        # code-kind sheet button, also accepted by the shots.js check)
+        self.assertIn("md-table", read("app.js") + src, "markdown artifact: .md-table")
+        self.assertIn("md-copy", read("app.js"), "markdown artifact: T.md fenced code gets a Copy button")
+        # the sheet dispatches on kind instead of dumping raw text for every kind
+        for kind in ("html", "table", "code", "markdown"):
+            self.assertRegex(src, r"""['"]""" + kind + r"""['"]""", "kind dispatch: " + kind)
 
 
 class VersionInStep(unittest.TestCase):

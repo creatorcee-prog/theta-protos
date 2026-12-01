@@ -42,9 +42,11 @@ async function waitUp(url) {
     page.on("requestfailed", r => { if (!/\/api\//.test(r.url())) errors.push("request failed: " + r.url()); });
     const shot = async name => {
       const f = path.join(OUT, name + ".png"); await page.screenshot({path: f}); console.log("shot " + f);
-      // nothing may stick out sideways (the filter chips scroll on purpose)
+      // nothing may stick out sideways (the filter chips scroll on purpose, and so do
+      // artifact tables/code: .art-table, .art-code and .art-html-code scroll inside
+      // their own boxes, as do a markdown artifact's .md-table/.md-code)
       const wide = await page.evaluate(() => [...document.querySelectorAll("#app *")].filter(e => {
-        if (e.closest(".chips, .chp-row, .hf-stack, .hf-row, .lk-row, .sp-launch") || !e.getClientRects().length) return false;
+        if (e.closest(".chips, .chp-row, .hf-stack, .hf-row, .lk-row, .sp-launch, .art-table, .art-md .md-table, .art-code, .art-html-code, .art-md .md-code") || !e.getClientRects().length) return false;
         const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1);
       }).map(e => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (e.className && e.className.baseVal === undefined ? "." + String(e.className).split(" ")[0] : "")).slice(0, 5));
       check(wide.length === 0, name + ": no horizontal overflow" + (wide.length ? ": " + wide.join(", ") : ""));
@@ -446,7 +448,7 @@ async function waitUp(url) {
     await p5.goto(base + "/?demo=1");
     await p5.waitForSelector("#home:not([hidden])", {timeout: 8000}); await sleep(900);
     const big = await p5.evaluate(() => ({title: parseFloat(getComputedStyle(document.querySelector(".hf-hello b") || document.body).fontSize),
-      wide: [...document.querySelectorAll("#app *")].filter(e => !e.closest(".chips, .chp-row, .hf-stack, .hf-row, .lk-row, .sp-launch") && e.getClientRects().length
+      wide: [...document.querySelectorAll("#app *")].filter(e => !e.closest(".chips, .chp-row, .hf-stack, .hf-row, .lk-row, .sp-launch, .art-table, .art-md .md-table, .art-code, .art-html-code, .art-md .md-code") && e.getClientRects().length
         && e.getBoundingClientRect().right > innerWidth + 1).length}));
     check(big.title > 30 && big.wide === 0, "with large text the app scales up and nothing sticks out sideways: " + JSON.stringify(big));
     await p5.screenshot({path: path.join(OUT, "11-large-text.png")});
@@ -1106,6 +1108,126 @@ async function waitUp(url) {
       await page.evaluate(() => window.Theta.close());
       await sleep(300);
       check(await page.isHidden("#ws-artifact") && !await page.isHidden("#workspace"), "closing the artifact sheet leaves the workspace open");
+      { // Artifact rendering per kind (tests/artifact_fixtures.json, one fixture each for
+        // html/table/code/markdown): the sheet renders each kind with its own view.
+        // Fixtures open through the public T.workspace.openArtifact — no DEMO
+        // fixture entries needed (demo mode renders the passed artifact as-is;
+        // only the version switcher stays empty, since DEMO.artifacts has no
+        // matching title). A sandboxed srcdoc iframe is opaque-origin, so the
+        // preview check reads its srcdoc text, not its contentDocument.
+        const ART_FIX = JSON.parse(fs.readFileSync(path.join(__dirname, "artifact_fixtures.json"), "utf8"));
+        const openArtFixture = async f => {
+          await page.evaluate(fx => window.Theta.workspace.openArtifact(fx), f);
+          await page.waitForSelector("#ws-artifact:not([hidden])", {timeout: 4000});
+          await sleep(300);
+        };
+        const closeArtFixture = async () => {
+          await page.evaluate(() => window.Theta.close());
+          await sleep(300);
+          return await page.isHidden("#ws-artifact") && !await page.isHidden("#workspace");
+        };
+        // HTML: a sandboxed iframe with srcdoc + a Preview/Code toggle that switches cleanly
+        await openArtFixture(ART_FIX.html);
+        const html = await page.evaluate(() => {
+          const sheet = document.querySelector("#ws-artifact");
+          const f = sheet.querySelector("iframe.art-html-preview");
+          const vis = el => !!el && !el.hidden && el.getClientRects().length > 0 && getComputedStyle(el).display !== "none";
+          return {iframe: !!f,
+            sandbox: f ? (f.getAttribute("sandbox") || "").split(/\s+/).filter(Boolean) : [],
+            srcdoc: f ? (f.getAttribute("srcdoc") || f.srcdoc || "") : "",
+            toggle: [...sheet.querySelectorAll(".art-view-toggle [data-art-view]")].map(b => b.getAttribute("data-art-view")),
+            iframeVis: vis(f)};
+        });
+        check(html.iframe && html.sandbox.includes("allow-scripts") && html.srcdoc.includes("<h1>Hello Acme</h1>")
+          && html.toggle.join() === "preview,code" && html.iframeVis,
+          "html artifact: sandboxed iframe with srcdoc + Preview/Code toggle: " + JSON.stringify({...html, srcdoc: html.srcdoc.slice(0, 60)}));
+        await shot("29e-art-html");
+        await page.click('#ws-artifact [data-art-view="code"]');
+        await sleep(200);
+        const codeView = await page.evaluate(() => {
+          const sheet = document.querySelector("#ws-artifact");
+          const vis = el => !!el && !el.hidden && el.getClientRects().length > 0 && getComputedStyle(el).display !== "none";
+          const pre = sheet.querySelector("pre.art-html-code");
+          const f = sheet.querySelector("iframe.art-html-preview");
+          return {codeShown: vis(pre), codeText: pre ? pre.textContent : "", iframeShown: vis(f)};
+        });
+        check(codeView.codeShown && codeView.codeText.includes("<h1>Hello Acme</h1>") && !codeView.iframeShown,
+          "html artifact: Code shows the raw source and hides the preview: " + JSON.stringify(codeView).slice(0, 200));
+        await page.click('#ws-artifact [data-art-view="preview"]');
+        await sleep(200);
+        const backView = await page.evaluate(() => {
+          const sheet = document.querySelector("#ws-artifact");
+          const vis = el => !!el && !el.hidden && el.getClientRects().length > 0 && getComputedStyle(el).display !== "none";
+          return {iframeShown: vis(sheet.querySelector("iframe.art-html-preview")), codeShown: vis(sheet.querySelector("pre.art-html-code"))};
+        });
+        check(backView.iframeShown && !backView.codeShown, "html artifact: Preview restores the iframe: " + JSON.stringify(backView));
+        check(await closeArtFixture(), "html artifact: closing the sheet leaves the workspace open");
+        // Table: a real <table> with thead/tbody, Copy CSV, zero raw pipe characters
+        await openArtFixture(ART_FIX.table);
+        const tbl = await page.evaluate(() => {
+          const sheet = document.querySelector("#ws-artifact");
+          const t = sheet.querySelector("div.art-table > table");
+          return {table: !!t,
+            th: t ? [...t.querySelectorAll("thead th")].map(x => x.textContent) : [],
+            rows: t ? t.querySelectorAll("tbody tr").length : 0,
+            cells: t ? [...t.querySelectorAll("tbody td")].map(x => x.textContent) : [],
+            copyCsv: !!sheet.querySelector("button.art-copy-csv"),
+            pipes: (sheet.textContent.match(/\|/g) || []).length,
+            sep: sheet.textContent.includes("|---|---|")};
+        });
+        check(tbl.table && tbl.th.join() === "Role,Pay,Remote" && tbl.rows === 2 && tbl.cells.includes("$140–170k")
+          && tbl.copyCsv && tbl.pipes === 0 && !tbl.sep,
+          "table artifact: a real table with thead/tbody, Copy CSV, zero raw pipes: " + JSON.stringify(tbl));
+        await shot("29f-art-table");
+        check(await closeArtFixture(), "table artifact: closing the sheet leaves the workspace open");
+        // Code: pre > code with a line number per source line, a language badge, Copy
+        await openArtFixture(ART_FIX.code);
+        const code = await page.evaluate(fx => {
+          const sheet = document.querySelector("#ws-artifact");
+          const pre = sheet.querySelector("pre.art-code");
+          const codeEl = pre && pre.querySelector("code");
+          const ln = pre ? pre.querySelectorAll(".art-ln").length : 0;
+          const ol = pre ? pre.querySelectorAll("ol li").length : 0;
+          return {pre: !!pre, code: !!codeEl, lines: Math.max(ln, ol),
+            // the fixture is fence-wrapped (```python … ```): the renderer strips
+            // the fences for display and reads the language from the fence
+            expected: fx.content.split("\n").filter(l => !/^\s*```/.test(l)).length,
+            lang: (sheet.querySelector(".art-lang") || {}).textContent || "",
+            copy: !!sheet.querySelector("button.art-copy"),
+            text: codeEl ? codeEl.textContent.includes("def fizzbuzz") : false};
+        }, ART_FIX.code);
+        check(code.pre && code.code && code.lines === code.expected && code.lang.trim() === "python" && code.copy && code.text,
+          "code artifact: pre > code with a line number per line, language badge, Copy: " + JSON.stringify(code));
+        await shot("29g-art-code");
+        check(await closeArtFixture(), "code artifact: closing the sheet leaves the workspace open");
+        // Markdown: headings, list, embedded pipe-table, fenced code with Copy — and
+        // no raw pipe syntax, no horizontal page overflow at 390px
+        await openArtFixture(ART_FIX.markdown);
+        const md = await page.evaluate(() => {
+          const sheet = document.querySelector("#ws-artifact");
+          const copyBtn = sheet.querySelector("button.art-copy, button.md-copy");
+          // the sheet renders markdown with T.md(..., {realHeadings: true}), so #
+          // and ## keep their true h1/h2 levels (chat flattens them to h3/h4/h5);
+          // T.md tables are bare <tr>s under table (no thead/tbody), <th> for the header
+          return {h1: [...sheet.querySelectorAll("h1")].map(x => x.textContent),
+            h2: [...sheet.querySelectorAll("h2")].map(x => x.textContent),
+            li: sheet.querySelectorAll("ul li").length,
+            table: !!sheet.querySelector(".md-table table"),
+            th: [...sheet.querySelectorAll(".md-table th")].map(x => x.textContent),
+            tableRows: sheet.querySelectorAll(".md-table table tr").length,
+            sep: sheet.textContent.includes("|---|---|"),
+            pipes: (sheet.textContent.match(/\|/g) || []).length,
+            pre: !!sheet.querySelector("pre > code"),
+            copy: !!copyBtn, copyClass: copyBtn ? copyBtn.className : "",
+            scrollW: document.documentElement.scrollWidth, innerW: innerWidth};
+        });
+        check(md.h1.includes("Lisbon trip") && md.h2.includes("Getting there") && md.li >= 2
+          && md.table && md.th.join() === "Day,Plan" && md.tableRows === 3 && !md.sep && md.pipes === 0 && md.pre && md.copy,
+          "markdown artifact: headings, list, embedded table, fenced code with Copy (" + md.copyClass + "): " + JSON.stringify(md));
+        check(md.scrollW <= 390, "markdown artifact: no horizontal page overflow at 390px: scrollWidth " + md.scrollW + " of " + md.innerW);
+        await shot("29h-art-markdown");
+        check(await closeArtFixture(), "markdown artifact: closing the sheet leaves the workspace open");
+      }
       // Switcher: the title opens it — + New pill, no redundant WORKSPACES sublabel,
       // 2-line rows with a ✓ on the open workspace
       await page.click("#workspace .ws-title");

@@ -17,6 +17,7 @@
   FEATURES.push("dots", "dotchat", "dothead", "dothome"); // Theta's dots: the engine, the chat (typing, suggestion, reactions), the header, Home and the rest
   FEATURES.push("tabbar"); // the tab bar under the message box and Home's search
   FEATURES.push("projects"); // the menu's Projects & watches (server/projects.py, server/watches.py)
+  FEATURES.push("artifacts"); // artifact kind renderers (HTML/table/code/markdown), shared by the workspace sheet
   FEATURES.push("workspace"); // Workspaces: per-project files, threads and artifacts (server/workspaces.py)
   FEATURES.push("shop", "places", "network");
   FEATURES.push("props"); // agents and workers act out what they're doing (searching, sending...) in their own look // Home's Shop and Spending & travel (server/shop.py, server/habits.py); Settings > Places (server/places.py)

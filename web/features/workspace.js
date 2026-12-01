@@ -236,7 +236,19 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
       {id: 2, name: "Acme job post.md", size: 3210, summary: "Senior product designer, remote, $140–170k."}],
     threads: [{id: "demo-t1", title: "Cover letter for Acme"}],
     artifacts: [{id: 1, workspace_id: "demo", thread_id: "demo-t1", title: "Cover Letter", version: 1, kind: "text",
-      content: "Dear Acme hiring team,\n\nI am applying for the Senior Product Designer role. For six years I have shipped B2B SaaS products end to end, from discovery to polished UI.\n\nI would love to bring that to Acme.\n\nBest,\nCaleb", source_files: ["Resume.pdf", "Acme job post.md"]}],
+      content: "Dear Acme hiring team,\n\nI am applying for the Senior Product Designer role. For six years I have shipped B2B SaaS products end to end, from discovery to polished UI.\n\nI would love to bring that to Acme.\n\nBest,\nCaleb", source_files: ["Resume.pdf", "Acme job post.md"]},
+      {id: 2, workspace_id: "demo", thread_id: "demo-t1", title: "Landing Page Draft", version: 1, kind: "html",
+        content: "<!doctype html>\n<html><head><style>body{font-family:system-ui,sans-serif;text-align:center;padding:40px}button{font-size:18px;padding:10px 20px;border-radius:999px;border:0;background:#0a84ff;color:#fff}</style></head>\n<body><h1>Hello, Acme</h1><p>Tap the button — the counter is live JavaScript.</p><button onclick=\"document.getElementById('n').textContent=+document.getElementById('n').textContent+1\">Tap me</button><p>Taps: <b id=\"n\">0</b></p></body></html>",
+        source_files: []},
+      {id: 3, workspace_id: "demo", thread_id: "demo-t1", title: "Pricing Comparison", version: 1, kind: "table",
+        content: "| Plan | Price | Seats |\n|---|---|---|\n| Starter | $0 | 1 |\n| Team | $12 | 5 |\n| Business | $29 | Unlimited |",
+        source_files: []},
+      {id: 4, workspace_id: "demo", thread_id: "demo-t1", title: "Debounce Helper", version: 1, kind: "code", language: "javascript",
+        content: "// Run fn only after calls stop for `wait` ms.\nfunction debounce(fn, wait) {\n  let timer = null;\n  return function (...args) {\n    clearTimeout(timer);\n    timer = setTimeout(() => fn.apply(this, args), wait);\n  };\n}\n\nconst save = debounce(() => console.log('saved'), 300);",
+        source_files: []},
+      {id: 5, workspace_id: "demo", thread_id: "demo-t1", title: "Launch Report", version: 1, kind: "markdown",
+        content: "# Launch Report\n\nThe beta is live. Signups beat the plan in week one.\n\n| Week | Signups | Churn |\n|---|---:|---:|\n| 1 | 120 | 2% |\n| 2 | 210 | 1% |\n\n```js\nconst total = [120, 210].reduce((a, b) => a + b, 0);\nconsole.log('total signups:', total);\n```\n\n- Keep the onboarding flow as-is\n- Next: invite-only pricing page",
+        source_files: []}],
   };
 
   const fmtSize = n => {
@@ -908,7 +920,9 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
       b.addEventListener("click", () => { artCurrent = v; renderArtifactSheet(v); });
       vers.append(b);
     }
-    const content = el("pre", "ws-acontent", a.content || "");
+    const content = T.renderArtifactContent
+      ? T.renderArtifactContent(a.kind, a.content, a)
+      : el("pre", "ws-acontent", a.content || "");
     const rev = el("div", "ws-arevise");
     const revInp = el("input"); revInp.placeholder = "Revise: e.g. make it shorter, warmer…";
     revInp.setAttribute("aria-label", "Revision prompt");
@@ -969,7 +983,10 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
     runBtn.addEventListener("click", () => runInBackground(a, runBtn));
     // "Save to Workspace Context" needs a workspace: a global artifact opened from the
     // Projects tab has none, so the pill is left off rather than posting to a null id.
-    actions.append(copyBtn, mdBtn, txtBtn, pdfBtn, ...((S.ws || a.workspace_id) ? [saveBtn] : []), runBtn);
+    // Kind-specific actions (Copy CSV for tables, Copy code for code) come from the shared
+    // artifact renderers and sit next to Copy.
+    const extra = T.artifactSheetActions ? T.artifactSheetActions(a.kind, a.content, a) : [];
+    actions.append(copyBtn, ...extra, mdBtn, txtBtn, pdfBtn, ...((S.ws || a.workspace_id) ? [saveBtn] : []), runBtn);
     body.append(vers, content, rev, actions);
     const h = artSheet.root.querySelector(".sheet-head h2");
     if (h) h.textContent = a.title + " · v" + a.version;

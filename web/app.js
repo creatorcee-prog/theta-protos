@@ -177,7 +177,7 @@
     }
     if (last < text.length) parent.append(text.slice(last));
   }
-  function md(src, streaming, sources) {
+  function md(src, streaming, sources, opts) {
     mdSources = Array.isArray(sources) ? sources : null;
     src = String(src || "").replace(/\r\n?/g, "\n");
     if (streaming) { // close what's still open, so half-streamed **bold or `code` doesn't flash its markers
@@ -185,19 +185,41 @@
       if ((src.match(/`/g) || []).length % 2) src += "`";
     }
     const frag = document.createDocumentFragment();
-    let para = [], list = null, code = null, quote = null, quoteLines = [], afterQuote = 0, table = [];
-    // tables: "| a | b |" rows, with the "|---|---|" row under the header; wide ones scroll sideways in their own box
+    let para = [], list = null, code = null, codeWrap = null, quote = null, quoteLines = [], afterQuote = 0, table = [];
+    // a finished ``` block gets a one-tap Copy button over its top-right corner (the
+    // button is a sibling of the <pre>, positioned by .md-code in style.css); the copy
+    // reads the code's own text, so nothing is ever pasted through HTML
+    const finishCode = () => {
+      if (!codeWrap) return;
+      const src = code, wrap = codeWrap; codeWrap = null;
+      const btn = el("button", "md-copy", "Copy"); btn.type = "button";
+      btn.setAttribute("aria-label", "Copy code");
+      btn.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(src ? src.textContent || "" : ""); toast("Copied."); }
+        catch (e) { toast("Couldn't copy."); }
+      });
+      wrap.prepend(btn);
+    };
+    // tables: "| a | b |" rows, with the "|---|---|" row under the header; wide ones scroll sideways in their own box.
+    // The header row goes in a real <thead>, the rest in <tbody> (the artifact sheet and
+    // the sticky header style both need them); without a separator row every row is a body row.
     const endTable = () => {
       if (!table.length) return;
       const cells = r => r.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim());
       const sep = table.length > 1 && /^[\s|:-]+$/.test(table[1]) && table[1].includes("-");
       const box = el("div", "md-table"), t = el("table");
-      table.forEach((r, i) => {
-        if (sep && i === 1) return;
+      if (sep) {
+        const thead = el("thead"), tr = el("tr");
+        for (const c of cells(table[0])) { const th = el("th"); inline(th, c); tr.append(th); }
+        thead.append(tr); t.append(thead);
+      }
+      const tbody = el("tbody");
+      for (const r of (sep ? table.slice(2) : table)) {
         const tr = el("tr");
-        for (const c of cells(r)) { const td = el(sep && i === 0 ? "th" : "td"); inline(td, c); tr.append(td); }
-        t.append(tr);
-      });
+        for (const c of cells(r)) { const td = el("td"); inline(td, c); tr.append(td); }
+        tbody.append(tr);
+      }
+      t.append(tbody);
       box.append(t); frag.append(box); table = [];
     };
     const flush = () => { endTable(); if (para.length) { const p = el("p"); inline(p, para.join("\n")); frag.append(p); para = []; } };
@@ -216,8 +238,11 @@
         afterQuote = 0;
       }
       if (/^\s*```/.test(line)) {
-        if (code) { code = null; continue; }
-        flush(); list = null; const pre = el("pre"); code = el("code"); pre.append(code); frag.append(pre); continue;
+        if (code) { finishCode(); code = null; continue; }
+        flush(); list = null;
+        const lang = (line.match(/^\s*```\s*(\S*)/) || [])[1] || "";
+        codeWrap = el("div", "md-code"); if (lang) codeWrap.dataset.lang = lang;
+        const pre = el("pre"); code = el("code"); pre.append(code); codeWrap.append(pre); frag.append(codeWrap); continue;
       }
       if (code) { code.append((code.textContent ? "\n" : "") + line); continue; }
       if (/^\s*\|.*\|\s*$/.test(line)) { if (para.length) { const p = el("p"); inline(p, para.join("\n")); frag.append(p); para = []; } list = null; table.push(line); continue; }
@@ -232,12 +257,15 @@
       }
       if (!line.trim()) { flush(); list = null; continue; }
       if (list && /^\s{2,}\S/.test(line)) { list.lastChild.append(" "); inline(list.lastChild, line.trim()); continue; }
-      if (h) {  // # and ## are section titles, ### a smaller heading, #### and below a label
+      if (h) {  // # and ## are section titles, ### a smaller heading, #### and below a label —
+        // in chat they all flatten to h3/h4/h5 as before; opts.realHeadings (artifact sheet)
+        // keeps the true h1/h2 levels instead
         flush(); list = null; const lvl = (/^\s*(#+)/.exec(line) || ["", "#"])[1].length;
-        const e = el(lvl <= 2 ? "h3" : lvl === 3 ? "h4" : "h5"); inline(e, h[1]); frag.append(e); continue;
+        const e = el(opts && opts.realHeadings ? "h" + Math.min(lvl, 4) : (lvl <= 2 ? "h3" : lvl === 3 ? "h4" : "h5")); inline(e, h[1]); frag.append(e); continue;
       }
       list = null; para.push(line);
     }
+    if (code) finishCode(); // an unclosed ``` at the end still gets its Copy button
     endQuote(); flush();
     mdSources = null;
     return frag;
