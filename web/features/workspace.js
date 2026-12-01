@@ -78,7 +78,7 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
 .ws-reply { font-size: var(--fs-body); line-height: 1.5; overflow-wrap: anywhere; }
 .ws-reply p { margin: 0 0 8px; } .ws-reply p:last-child { margin-bottom: 0; }
 .ws-rowacts { display: flex; gap: 14px; }
-/* one "···" per reply opens the action menu (Copy / Branch / Rewind); the bare Branch/Rewind
+/* one "···" per reply opens the action menu (Copy / Branch / Rewind / Save as Artifact); the bare Branch/Rewind
    text buttons are gone. No Like/Dislike here: workspace messages share no feedback store with
    main chat and their integer ids can collide with main-chat message ids, so /api/feedback
    cannot take them. */
@@ -102,13 +102,17 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
    raised above the outer two, pulsing in a staggered wave with a cyan glow. There is no such
    animation in the repo's Calendar code (its loading state is "Loading…" text and .cal-dots are
    static event-color dots); the arch comes from the Oct 25 recording frames, rendered in
-   Theta's existing blue-cyan glow style. Shown ONLY while a turn is live (see syncCotHead). */
+   Theta's existing blue-cyan glow style. It animates while a turn is live and sits calm
+   (.ws-calm: frozen, dimmed) on a finished or collapsed row — never removed (see syncCotHead). */
 .ws-dots { display: inline-flex; gap: 4px; flex: none; align-items: flex-end; height: 10px; }
 .ws-dots i { width: 5px; height: 5px; border-radius: 50%; background: #6ee7ff; box-shadow: 0 0 6px rgba(110,231,255,.8);
   --dy: 0px; animation: wsArch 1.1s ease-in-out infinite; }
 .ws-dots i:nth-child(2) { --dy: -3px; animation-delay: .18s; } .ws-dots i:nth-child(3) { animation-delay: .36s; }
 @keyframes wsArch { 0%, 100% { opacity: .35; transform: translateY(var(--dy)) scale(.8); }
   50% { opacity: 1; transform: translateY(calc(var(--dy) - 2px)) scale(1.15); } }
+/* calm dots: the same shallow arch, frozen and dimmed, left of a finished/collapsed
+   "Thought for Ns" row — the indicator stays visible so the row keeps its shape */
+.ws-dots.ws-calm i { animation: none; opacity: .45; transform: translateY(var(--dy)); }
 @media (prefers-reduced-motion: reduce) { .ws-dots i { animation: none; opacity: .8; transform: translateY(var(--dy)); } }
 /* artifact card: dark glass, file icon + title + version badge + expand arrow */
 .ws-art { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); border-radius: 16px;
@@ -180,6 +184,18 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
   font: inherit; text-align: left; padding: 12px 2px; border-bottom: 1px solid rgba(255,255,255,.06); }
 .ws-sw-row b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .ws-sw-row small { color: var(--muted); font-size: var(--fs-sm); flex: none; }
+/* switcher workspace rows: 2-line iOS layout — name + checkmark on line 1, muted
+   "files · artifacts · last active" on line 2, compact "···" for Rename / Delete */
+.ws-sw-rowwrap { display: flex; align-items: center; gap: 2px; border-bottom: 1px solid rgba(255,255,255,.06); }
+.ws-sw-main { flex: 1; min-width: 0; border: 0; background: none; color: var(--text); font: inherit;
+  text-align: left; padding: 12px 2px; }
+.ws-sw-line1 { display: flex; align-items: center; gap: 8px; }
+.ws-sw-line1 b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.ws-sw-check { flex: none; color: var(--accent, #0a84ff); font-weight: 700; font-size: var(--fs-body); }
+.ws-sw-meta { display: block; color: var(--muted); font-size: var(--fs-sm); overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; padding-top: 2px; }
+.ws-sw-more { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 0; background: none;
+  color: var(--muted); font-size: 18px; letter-spacing: 1px; padding: 0; display: flex; align-items: center; justify-content: center; }
 .ws-sw h3 { margin: 14px 0 2px; font-size: var(--fs-xs); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 /* Projects hub rows: clean iOS-native #000000 list; the whole row opens the workspace */
 .ws-hub-list { display: flex; flex-direction: column; gap: 10px; }
@@ -230,7 +246,7 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
     return n + " B";
   };
   const fmtSecs = ms => Math.max(1, Math.round((ms || 0) / 1000));
-  const dots = () => { const d = el("span", "ws-dots"); d.setAttribute("aria-hidden", "true");
+  const dots = calm => { const d = el("span", "ws-dots" + (calm ? " ws-calm" : "")); d.setAttribute("aria-hidden", "true");
     d.append(el("i"), el("i"), el("i")); return d; };
   const layersIcon = () => {
     const NS = "http://www.w3.org/2000/svg", s = document.createElementNS(NS, "svg");
@@ -405,10 +421,16 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
   }
   function scrollFeed() { requestAnimationFrame(() => { sh.body.scrollTop = sh.body.scrollHeight; }); }
 
-  // ---- small popover menus ---------------------------------------------------
+  // Small popover menus. opts.align "left" left-anchors the popover to the anchor's left edge
+  // (the message "···" menu: the button sits at the message's left edge, so a right-anchored
+  // popover ran 140px off the left of a 390px viewport) and clamps it to the viewport with a
+  // 16px horizontal safe margin; the default right anchor (header menus) is unchanged, except
+  // a right-anchored popover is also kept from running off the left edge on narrow screens.
+  // The top is clamped the same way so a low anchor opens upward instead of off-screen.
   let pop = null;
   function closePop() { if (pop) { pop.remove(); pop = null; } }
-  function openPop(anchor, items) {
+  function openPop(anchor, items, opts) {
+    opts = opts || {};
     closePop();
     pop = el("div", "ws-pop");
     for (const it of items) {
@@ -419,8 +441,16 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
     }
     sh.root.append(pop);
     const r = anchor.getBoundingClientRect(), root = sh.root.getBoundingClientRect();
-    pop.style.top = Math.max(8, r.bottom - root.top + 6) + "px";
-    pop.style.right = Math.max(8, root.right - r.right) + "px";
+    const pw = pop.offsetWidth, ph = pop.offsetHeight;
+    if (opts.align === "left") {
+      pop.style.left = Math.max(16, Math.min(r.left - root.left, root.width - pw - 16)) + "px";
+    } else {
+      pop.style.right = Math.max(8, root.right - r.right) + "px";
+      // a right-anchored popover wider than the space left of its anchor would still run off
+      // the left edge — fall back to a left-anchored 8px position instead
+      if (root.width - Math.max(8, root.right - r.right) - pw < 8) { pop.style.right = ""; pop.style.left = "8px"; }
+    }
+    pop.style.top = Math.max(8, Math.min(r.bottom - root.top + 6, root.height - ph - 8)) + "px";
     setTimeout(() => document.addEventListener("pointerdown", outside, {once: true}), 0);
     function outside(e) { if (pop && !pop.contains(e.target)) closePop(); else if (pop) setTimeout(() => document.addEventListener("pointerdown", outside, {once: true}), 0); }
   }
@@ -436,32 +466,48 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
       {label: "Delete workspace", fn: () => deleteWorkspace()},
     ]);
   }
-  async function renameWorkspace() {
-    if (!S.ws) return;
+  async function renameWorkspace() { if (S.ws) await renameWorkspaceById(S.ws); }
+  // Rename any workspace (the header menu renames the open one; a switcher row renames that
+  // row). POST /api/workspaces/<id> {name} and DELETE /api/workspaces/<id> both exist
+  // (server/workspaces.py route()); the prompt row goes in the switcher body when it is open,
+  // otherwise in the feed, as before.
+  async function renameWorkspaceById(w) {
+    if (!w) return;
     if (T.state.demo) { T.toast("Demo mode: renaming is off."); return; }
-    const name = (S.ws.name || "").trim();
+    const parent = (swSheet && swSheet.querySelector(".ws-detent-body")) || feed;
     try {
-      const j = await post("/api/workspaces/" + encodeURIComponent(S.ws.id), {name: await askName(name)});
-      if (j.workspace) { S.ws = j.workspace; updateHeader(); T.toast("Renamed."); }
+      const j = await post("/api/workspaces/" + encodeURIComponent(w.id), {name: await askName(w.name || "", parent)});
+      if (j.workspace) {
+        if (S.ws && S.ws.id === w.id) { S.ws = j.workspace; updateHeader(); }
+        T.toast("Renamed.");
+        if (swSheet) renderSwitcher(swSheet.querySelector(".ws-detent-body"));
+      }
     } catch (e) { T.toast("Couldn't rename it."); }
   }
   // Inline prompt row inside the feed (no window.prompt in this codebase's UI style).
-  function askName(current) {
+  function askName(current, parent) {
     return new Promise(res => {
       const row = el("div", "ws-memrow"), inp = el("input"); inp.value = current || "";
       inp.setAttribute("aria-label", "Workspace name");
       const ok = el("button", "ws-pill", "Save"); ok.type = "button";
-      row.append(inp, ok); feed.append(row); inp.focus(); inp.select();
+      row.append(inp, ok); (parent || feed).append(row); inp.focus(); inp.select();
       ok.addEventListener("click", () => { const v = inp.value.trim(); row.remove(); res(v || current); });
       inp.addEventListener("keydown", e => { if (e.key === "Enter") ok.click(); });
     });
   }
-  async function deleteWorkspace() {
-    if (!S.ws) return;
+  async function deleteWorkspace() { if (S.ws) await deleteWorkspaceById(S.ws); }
+  async function deleteWorkspaceById(w) {
+    if (!w) return;
     if (T.state.demo) { T.toast("Demo mode: nothing to delete."); return; }
     try {
-      await T.http("/api/workspaces/" + encodeURIComponent(S.ws.id), {method: "DELETE"});
-      S.ws = null; S.thread = null; T.toast("Workspace deleted."); T.close();
+      await T.http("/api/workspaces/" + encodeURIComponent(w.id), {method: "DELETE"});
+      if (S.ws && S.ws.id === w.id) {
+        S.ws = null; S.thread = null;
+        if (swSheet) { swSheet.remove(); swSheet = null; }
+        T.toast("Workspace deleted."); T.close(); return;
+      }
+      T.toast("Workspace deleted.");
+      if (swSheet) renderSwitcher(swSheet.querySelector(".ws-detent-body"));
     } catch (e) { T.toast("Couldn't delete it."); }
   }
 
@@ -479,13 +525,14 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
   }
   // One assistant turn: collapsible chain-of-thought block above the reply. Auto-expanded
   // while working, auto-collapsed to one quiet row when finished (unless the user pinned it open).
-  // The dots render ONLY while the turn is live; the hairline shows only while expanded.
+  // The dots are always present left of the status: animating while the turn is live, calm
+  // (.ws-calm) once it finishes or collapses. The hairline shows only while expanded.
   function cotBlock(msg, live) {
     const wrap = el("div", "ws-cot");
     const headBtn = el("button", "ws-cot-head"); headBtn.type = "button";
     const status = el("span", "ws-status", live ? "Working…" : cotSummary(msg.thoughts, msg.tools, msg.duration_ms));
     const chev = el("span", "ws-chev", live ? "⌃" : "⌄");
-    if (live) headBtn.append(dots(), status, chev); else headBtn.append(status, chev);
+    headBtn.append(dots(!live), status, chev);
     const body = el("div", "ws-cot-body");
     const state = {expanded: !!live, pinned: false, thoughts: (msg.thoughts || []).slice(),
       tools: (msg.tools || []).slice(), statusEl: status, chevEl: chev, bodyEl: body, live: !!live,
@@ -504,8 +551,8 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
     st.chevEl.textContent = st.expanded ? "⌃" : "⌄";
     st.wrap.classList.toggle("ws-open", st.expanded);
     const hasDots = st.headBtn.querySelector(".ws-dots");
-    if (st.live && !hasDots) st.headBtn.prepend(dots());
-    if (!st.live && hasDots) hasDots.remove();
+    if (!hasDots) st.headBtn.prepend(dots(!st.live));
+    else hasDots.classList.toggle("ws-calm", !st.live);
     st.statusEl.textContent = st.live
       ? (st.lastStatus || "Working…")
       : cotSummary(st.thoughts, st.tools, st.duration_ms || 0);
@@ -562,7 +609,8 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
       {label: "Copy", fn: () => copyWsText(msg.content || "")},
       {label: "Branch from here", fn: () => branchThread(msg.id)},
       {label: "Rewind to here", fn: () => rewindThread(msg.id)},
-    ]));
+      {label: "Save as Artifact", fn: () => saveReplyAsArtifact(msg)},
+    ], {align: "left"}));
     row.append(menu); return row;
   }
   function renderMessages(msgs) {
@@ -628,6 +676,18 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
       await post(`/api/workspaces/${encodeURIComponent(S.ws.id)}/threads/${encodeURIComponent(S.thread.id)}/rewind`, {message_id: messageId});
       T.toast("Rewound — later turns and artifact versions removed."); refresh();
     } catch (e) { T.toast("Couldn't rewind that thread."); }
+  }
+  // "Save as Artifact" on a reply: there is no client-side artifact-save endpoint by design
+  // (see renderArtifactSheet) — the model saves artifacts with workspace_save_artifact, so
+  // the request goes through the thread, like a revision. A short excerpt pins which reply
+  // when it is not the latest one; while a turn runs it queues behind it (pendingSteer).
+  function saveReplyAsArtifact(msg) {
+    if (!S.ws || !S.thread) { T.toast("Open a thread first."); return; }
+    if (T.state.demo) { T.toast("Demo mode: saving artifacts is off."); return; }
+    const excerpt = String(msg.content || "").replace(/\s+/g, " ").trim().slice(0, 200);
+    const req = "Save this reply as an artifact" + (excerpt ? ": \"" + excerpt + "\"" : ".");
+    if (S.running) { S.pendingSteer.push(req); T.toast("Queued — it will save once this turn finishes."); return; }
+    send(req);
   }
   async function newThread() {
     if (!S.ws) return;
@@ -804,11 +864,17 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
     return card;
   }
   T.card("artifact", (card) => artifactCard(card));
+  // An artifact card can also render in Main Chat (a global artifact, workspace_id "").
+  // Then there is no open workspace: run-background and the version fetch use the
+  // global /api/artifacts endpoints instead of the workspace-scoped ones.
   async function runInBackground(a, btn) {
     if (T.state.demo) { T.toast("Demo mode: background runs are off. In the real app the result lands in main Theta chat + push."); return; }
     if (btn) btn.disabled = true;
+    const url = (S.ws && a.workspace_id)
+      ? `/api/workspaces/${encodeURIComponent(S.ws.id)}/artifacts/${encodeURIComponent(a.id)}/run-background`
+      : `/api/artifacts/${encodeURIComponent(a.id)}/run-background`;
     try {
-      await post(`/api/workspaces/${encodeURIComponent(S.ws.id)}/artifacts/${encodeURIComponent(a.id)}/run-background`, {});
+      await post(url, {});
       T.toast("Running in the background — the result lands in main Theta chat + push.");
     } catch (e) { T.toast("Couldn't start the background run."); }
     if (btn) btn.disabled = false;
@@ -821,7 +887,9 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
     artVersions = [a];
     if (!T.state.demo) {
       try {
-        const j = await api(`/api/workspaces/${encodeURIComponent(S.ws.id)}/artifacts`);
+        const j = (S.ws && a.workspace_id)
+          ? await api(`/api/workspaces/${encodeURIComponent(S.ws.id)}/artifacts`)
+          : await api(`/api/artifacts?title=${encodeURIComponent(a.title)}`);
         artVersions = (j.artifacts || []).filter(x => x.title === a.title);
         if (!artVersions.length) artVersions = [a];
       } catch (e) { /* single version is fine */ }
@@ -847,6 +915,9 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
     const revBtn = el("button", "ws-pill", "Revise"); revBtn.type = "button";
     revBtn.addEventListener("click", () => {
       const p = revInp.value.trim(); if (!p) return;
+      // A revision goes through the thread — a global artifact opened from the
+      // Projects tab has no thread, so it must be revised from its workspace.
+      if (!S.ws || !S.thread) { T.toast("Open the artifact's workspace to revise it."); return; }
       T.close();
       // No client-side artifact-save endpoint exists by design: the revision goes through
       // the thread, and the model saves the new version with workspace_save_artifact.
@@ -883,16 +954,22 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
     const saveBtn = el("button", "ws-pill", "Save to Workspace Context"); saveBtn.type = "button";
     saveBtn.addEventListener("click", async () => {
       if (T.state.demo) { T.toast("Demo mode: saving is off."); return; }
+      // The artifact's own workspace, not S.ws: a workspace artifact opened from the
+      // Projects tab has no workspace loaded in this sheet.
+      const wsId = a.workspace_id || (S.ws && S.ws.id);
+      if (!wsId) { T.toast("This artifact has no workspace to save into."); return; }
       try {
-        await post(`/api/workspaces/${encodeURIComponent(S.ws.id)}/files`,
+        await post(`/api/workspaces/${encodeURIComponent(wsId)}/files`,
           {name: (a.title || "artifact") + " v" + a.version + ".md", content: a.content || ""});
-        S.files = (await api("/api/workspaces/" + encodeURIComponent(S.ws.id))).workspace.files || S.files;
+        if (S.ws && S.ws.id === wsId) S.files = (await api("/api/workspaces/" + encodeURIComponent(wsId))).workspace.files || S.files;
         updateHeader(); T.toast("Saved to Workspace Context.");
       } catch (e) { T.toast("Couldn't save it to the workspace."); }
     });
     const runBtn = el("button", "ws-pill", "Run in Background"); runBtn.type = "button";
     runBtn.addEventListener("click", () => runInBackground(a, runBtn));
-    actions.append(copyBtn, mdBtn, txtBtn, pdfBtn, saveBtn, runBtn);
+    // "Save to Workspace Context" needs a workspace: a global artifact opened from the
+    // Projects tab has none, so the pill is left off rather than posting to a null id.
+    actions.append(copyBtn, mdBtn, txtBtn, pdfBtn, ...((S.ws || a.workspace_id) ? [saveBtn] : []), runBtn);
     body.append(vers, content, rev, actions);
     const h = artSheet.root.querySelector(".sheet-head h2");
     if (h) h.textContent = a.title + " · v" + a.version;
@@ -1069,6 +1146,15 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
     const d = makeDetent(); swSheet = d;
     const headEl = el("div", "ws-detent-head");
     headEl.append(el("b", null, "Workspaces"));
+    // "+ New" focuses the same inline create row at the bottom of the list (the existing
+    // create flow) — it does not invent a second one.
+    const newBtn = el("button", "ws-pill", "+ New"); newBtn.type = "button";
+    newBtn.setAttribute("aria-label", "New workspace");
+    newBtn.addEventListener("click", () => {
+      const inp = swSheet && swSheet.querySelector(".ws-sw-create input");
+      if (inp) { inp.scrollIntoView({block: "nearest"}); inp.focus(); }
+    });
+    headEl.append(newBtn);
     const body = el("div", "ws-detent-body");
     d.append(headEl, body);
     renderSwitcher(body);
@@ -1076,24 +1162,49 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
   async function renderSwitcher(body) {
     body.replaceChildren();
     let list = [];
-    if (T.state.demo) list = [DEMO.ws];
+    if (T.state.demo) list = [Object.assign({}, DEMO.ws, {counts: {files: 2, artifacts: 1, threads: 1}, updated_at: Date.now() / 1000 - 300})];
     else {
       try { list = (await api("/api/workspaces")).workspaces || []; }
       catch (e) { body.append(el("p", "ws-note", "Couldn't list workspaces.")); }
     }
     const wsSec = el("div", "ws-sw");
-    wsSec.append(el("h3", null, "Workspaces"));
+    // No "Workspaces" sublabel here: the sheet header already says it.
     if (!list.length) wsSec.append(el("p", "ws-note", "No workspaces yet. Start one below."));
+    // The list API carries flat numeric counts (w.files is a number); the single-workspace
+    // GET carries arrays — accept either, so the meta line never shows "undefined"
+    // (same helper as projectsSection).
+    const num = v => (typeof v === "number" ? v : (Array.isArray(v) ? v.length : 0));
+    const metaFor = w => {
+      const counts = w.counts || {};
+      const nFiles = counts.files != null ? num(counts.files) : num(w.files);
+      const nArts = counts.artifacts != null ? num(counts.artifacts) : num(w.artifacts);
+      const nThreads = counts.threads != null ? num(counts.threads) : num(w.threads);
+      return [nFiles + " file" + (nFiles === 1 ? "" : "s"), nArts + " artifact" + (nArts === 1 ? "" : "s"),
+        nThreads + " thread" + (nThreads === 1 ? "" : "s")].join(" · ")
+        + (w.updated_at ? " · " + fmtRel(w.updated_at) : "");
+    };
     for (const w of list) {
-      const b = el("button", "ws-sw-row"); b.type = "button";
-      b.append(el("b", null, w.name), el("small", null, w.id === (S.ws && S.ws.id) ? "open" : ""));
-      b.addEventListener("click", async () => {
+      const isOpen = w.id === (S.ws && S.ws.id);
+      const wrap = el("div", "ws-sw-rowwrap");
+      const main = el("button", "ws-sw-main"); main.type = "button";
+      const line1 = el("div", "ws-sw-line1");
+      line1.append(el("b", null, w.name));
+      if (isOpen) line1.append(el("span", "ws-sw-check", "✓"));
+      main.append(line1, el("div", "ws-sw-meta", metaFor(w)));
+      main.addEventListener("click", async () => {
         if (swSheet) { swSheet.remove(); swSheet = null; }
         await openWorkspace(w.id);
       });
-      wsSec.append(b);
+      const more = el("button", "ws-sw-more", "···"); more.type = "button";
+      more.setAttribute("aria-label", "Actions for " + w.name); more.setAttribute("aria-haspopup", "menu");
+      more.addEventListener("click", () => openPop(more, [
+        {label: "Rename…", fn: () => renameWorkspaceById(w)},
+        {label: "Delete", fn: () => deleteWorkspaceById(w)},
+      ]));
+      wrap.append(main, more);
+      wsSec.append(wrap);
     }
-    const addRow = el("div", "ws-memrow");
+    const addRow = el("div", "ws-memrow ws-sw-create");
     const inp = el("input"); inp.placeholder = "New workspace name…"; inp.setAttribute("aria-label", "New workspace name");
     const addBtn = el("button", "ws-pill", "Create"); addBtn.type = "button";
     addBtn.addEventListener("click", async () => {
@@ -1199,6 +1310,7 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
   }
   T.workspace = {
     open: (id, threadId) => (id ? openWorkspace(id, threadId) : (S.ws ? T.open("workspace") : openSwitcher())),
+    openArtifact,
     projectsSection,
   };
   T.menu("Workspace", "i-book", () => T.workspace.open());

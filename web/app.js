@@ -2203,7 +2203,14 @@
     api, post, http, toast, send, el, svg, store, md, state: S,
     agents: {list: () => S.agents, current: () => BOT, name: agentName, switch: switchAgent, reload: loadAgents, apply: () => applyAgent(),
              open: async id => { if (await switchAgent(id)) openChat(); }},
-    open(id, tab) { go(Object.assign({}, cur(), {sheet: id}, tab ? {tab} : {})); },
+    open(id, tab) { const c = cur();
+      // Re-opening the sheet that is already on top must not push a second, identical
+      // history entry: T.close() is a single history.back(), so the duplicate left the
+      // sheet open after one X tap (the switcher row tap re-opened the workspace it
+      // was already showing). render(c) is a no-op for the open sheet, exactly as the
+      // pushed render would have been — only the duplicate entry is skipped.
+      if (c.sheet === id && (!tab || c.tab === tab)) { render(c); return; }
+      go(Object.assign({}, c, {sheet: id}, tab ? {tab} : {})); },
     // draw a message again (after its card changed), and open the chat at one message
     refresh(id) { const m = S.msgs.get(Number(id)); if (m) { refreshRow(m); regroup(); } },
     focus(id) { openChat(Number(id)); },

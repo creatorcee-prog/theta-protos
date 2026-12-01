@@ -440,23 +440,69 @@ def get_artifact(ws_id, artifact_id):
     return _artifact(row) if row else None
 
 
+def get_artifact_by_id(artifact_id):
+    """One artifact by id alone, whatever its scope (global or a workspace)."""
+    ensure_tables()
+    try:
+        row = db._conn().execute("SELECT * FROM workspace_artifacts WHERE id = ?", (int(artifact_id),)).fetchone()
+    except (TypeError, ValueError):
+        return None
+    return _artifact(row) if row else None
+
+
+def list_artifacts(workspace_id=None, thread_id=None, title=None, limit=100):
+    """Every artifact, newest first (the Projects > Artifacts tab list). Filters are optional:
+    workspace_id scopes to one workspace (omit it for the global list, which includes global
+    artifacts and every workspace's), thread_id to one thread, title to one artifact's versions.
+    Each row carries workspace_name (None for a global artifact)."""
+    ensure_tables()
+    q = ("SELECT a.*, w.name AS workspace_name FROM workspace_artifacts a "
+         "LEFT JOIN workspaces w ON w.id = a.workspace_id WHERE 1 = 1")
+    params = []
+    if workspace_id:
+        q += " AND a.workspace_id = ?"
+        params.append(str(workspace_id))
+    if thread_id:
+        q += " AND a.thread_id = ?"
+        params.append(str(thread_id))
+    if title:
+        q += " AND a.title = ?"
+        params.append(str(title))
+    try:
+        limit = max(1, min(int(limit or 100), 200))
+    except (TypeError, ValueError):
+        limit = 100
+    q += " ORDER BY a.id DESC LIMIT ?"
+    params.append(limit)
+    out = []
+    for r in db._conn().execute(q, params).fetchall():
+        d = _artifact(r)
+        d["workspace_name"] = r["workspace_name"]
+        out.append(d)
+    return out
+
+
 def save_artifact(ws_id, thread_id, title, kind, content, source_files=None, version=None):
     """A new version of the artifact (max+1 for that title in the workspace), or an exact copy
-    at `version` (branching)."""
-    _require_ws(ws_id)
-    _require_thread(ws_id, thread_id)
+    at `version` (branching). With no workspace/thread (Main Chat, background workers) the
+    artifact is global: workspace_id/thread_id are '' and it versions per title globally."""
+    ws_id = str(ws_id or "")
+    thread_id = str(thread_id or "")
+    if ws_id:
+        _require_ws(ws_id)
+        _require_thread(ws_id, thread_id)
     title = re.sub(r"\s+", " ", str(title or "")).strip()[:120]
     if not title:
         raise ToolError("title is empty")
     c = db._conn()
     if version is None:
         row = c.execute("SELECT MAX(version) AS v FROM workspace_artifacts WHERE workspace_id = ? AND title = ?",
-                        (str(ws_id), title)).fetchone()
+                        (ws_id, title)).fetchone()
         version = int(row["v"] or 0) + 1
     now = time.time()
     cur = c.execute("INSERT INTO workspace_artifacts (workspace_id, thread_id, title, version, kind, content, source_files_json, created_at) "
                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    (str(ws_id), str(thread_id), title, int(version), str(kind or "text")[:40],
+                    (ws_id, thread_id, title, int(version), str(kind or "text")[:40],
                      str(content or ""), json.dumps(list(source_files or []), ensure_ascii=False), now))
     row = c.execute("SELECT * FROM workspace_artifacts WHERE id = ?", (cur.lastrowid,)).fetchone()
     return _artifact(row)
@@ -692,6 +738,32 @@ def _t_save_artifact(args, ctx):
     return f"Saved {a['title']} v{a['version']} in this workspace."
 
 
+def _emit_artifact(ctx, a, summary=None):
+    """Surface a saved artifact to the turn. A workspace turn has ctx["on_artifact"]: the hook
+    fires and the turn emits the "artifact" SSE event. Anywhere else (Main Chat, a background
+    worker) there is no hook, so the artifact goes on as a card instead: {"type": "artifact",
+    <the artifact row>} -- the same shape the workspace thread renders, and the one Main Chat
+    renders from the reply's meta.cards (web/features/workspace.js registers T.card("artifact"))."""
+    hook = (ctx or {}).get("on_artifact")
+    if callable(hook):
+        try:
+            payload = dict(a)
+            if summary:
+                payload["summary"] = summary
+            hook(payload)
+        except Exception:  # noqa: BLE001  the save stands; the stream just misses the event
+            pass
+        return
+    try:
+        from . import cards  # lazy: cards imports tools, so a top-level import would cycle
+        card = {"type": "artifact", **a}
+        if summary:
+            card["summary"] = summary
+        cards.attach(ctx, card)
+    except Exception:  # noqa: BLE001  the save stands; the reply just misses the card
+        pass
+
+
 def _t_create_artifact(args, ctx):
     ws_id = str(args.get("workspace") or (ctx or {}).get("workspace_id") or "")
     thread_id = str(args.get("thread") or (ctx or {}).get("thread_id") or "")
@@ -700,16 +772,8 @@ def _t_create_artifact(args, ctx):
         raise ToolError("kind must be one of markdown, code, html, table")
     a = save_artifact(ws_id, thread_id, args.get("title"), kind, args.get("content") or "",
                       [str(x) for x in (args.get("source_files") or [])])
-    hook = (ctx or {}).get("on_artifact")
-    if callable(hook):
-        try:
-            payload = dict(a)
-            if args.get("summary"):
-                payload["summary"] = args["summary"]
-            hook(payload)
-        except Exception:  # noqa: BLE001  the save stands; the stream just misses the event
-            pass
-    out = f"Created {a['title']} v{a['version']} in this workspace."
+    _emit_artifact(ctx, a, args.get("summary"))
+    out = f"Created {a['title']} v{a['version']}" + (" in this workspace." if ws_id else " (global artifact).")
     if args.get("summary"):
         out += f"\n{args['summary']}"
     return out
@@ -722,7 +786,7 @@ def _t_update_artifact(args, ctx):
     except (TypeError, ValueError):
         a = None
     if not a:
-        raise ToolError("no such artifact in this workspace")
+        raise ToolError("no such artifact in this workspace" if ws_id else "no such global artifact")
     change_note = str(args.get("change_note") or "")
     new = save_artifact(ws_id, a["thread_id"], a["title"], a["kind"], args.get("content") or "",
                         a["source_files"])
@@ -730,12 +794,7 @@ def _t_update_artifact(args, ctx):
         db._conn().execute("UPDATE workspace_artifacts SET change_note = ? WHERE id = ?",
                            (change_note[:500], new["id"]))
         new = get_artifact(ws_id, new["id"])
-    hook = (ctx or {}).get("on_artifact")
-    if callable(hook):
-        try:
-            hook(dict(new))
-        except Exception:  # noqa: BLE001  the save stands; the stream just misses the event
-            pass
+    _emit_artifact(ctx, new)
     return f"Updated {new['title']} to v{new['version']}" + (f" ({change_note})" if change_note else "")
 
 
@@ -784,11 +843,14 @@ TOOLS = [
                                                  "content": _S, "source_files": {"type": "array", "items": _S}},
                 "required": ["workspace", "thread", "title", "content"]}},
     {"name": "create_artifact", "risk": "write", "run": _t_create_artifact,
-     "description": ("Create a versioned artifact in this workspace: a document, code, HTML page or table the "
-                     "user can open and revise. Pass workspace=, thread=, title=, kind= (one of markdown, "
-                     "code, html, table), content= the full text, and summary= one line on what it is. A new "
-                     "title starts at v1; saving the same title again makes the next version -- to revise an "
-                     "existing artifact, use update_artifact instead. "
+     "description": ("Create a versioned artifact: a document, code, HTML page or table the user can open and "
+                     "revise. In a workspace pass workspace= and thread=; in Main Chat leave them out and the "
+                     "artifact is saved globally instead (still versioned, and listed in the Artifacts tab) -- "
+                     "do NOT force a workspace to exist for a standalone deliverable like a cover letter, "
+                     "comparison table, spec or code file. Pass title=, kind= (one of markdown, code, html, "
+                     "table), content= the full text, and summary= one line on what it is. A new title starts "
+                     "at v1; saving the same title again makes the next version -- to revise an existing "
+                     "artifact, use update_artifact instead. "
                      "Example: {\"workspace\": \"ab12\", \"thread\": \"cd34\", \"title\": \"Cover Letter\", "
                      "\"kind\": \"markdown\", \"content\": \"...\", \"summary\": \"First draft for Acme.\"}."),
      "params": {"type": "object", "properties": {"workspace": _S, "thread": _S, "title": _S,
@@ -798,9 +860,10 @@ TOOLS = [
                                                  "source_files": {"type": "array", "items": _S}},
                 "required": ["title", "kind", "content"]}},
     {"name": "update_artifact", "risk": "write", "run": _t_update_artifact,
-     "description": ("Save a new version of an artifact already in this workspace. Pass workspace=, "
-                     "artifact_id= (the artifact's id), content= the full new text, and change_note= one "
-                     "short line on what changed. The title, kind and source files carry over from the old "
+     "description": ("Save a new version of an artifact already saved. Pass artifact_id= (the artifact's id), "
+                     "content= the full new text, and change_note= one short line on what changed. Pass "
+                     "workspace= when the artifact lives in a workspace; leave it out for a global artifact "
+                     "saved from Main Chat. The title, kind and source files carry over from the old "
                      "version. Example: {\"workspace\": \"ab12\", \"artifact_id\": 3, \"content\": \"...\", "
                      "\"change_note\": \"Tightened the opening.\"}."),
      "params": {"type": "object", "properties": {"workspace": _S,
@@ -809,14 +872,15 @@ TOOLS = [
                 "required": ["artifact_id", "content"]}},
     {"name": "suggest_space_switch", "risk": "write", "run": _t_suggest_space_switch,
      "description": ("Offer to move this conversation between Main Chat and a workspace, INSTEAD of starting "
-                     "the work yourself. In Main Chat, call it when the user asks to create or edit a "
-                     "multi-version document, cover letter, spec, code artifact, or a deep multi-file project "
-                     "-- work that belongs in a workspace with files and versions. Do NOT call it for quick "
-                     "Q&A, life ops, scheduling, or delegation. In a Workspace, call it with target \"chat\" "
-                     "when the user asks for general life management, calendar/email delegation, or unrelated "
-                     "everyday tasks that belong in Main Chat. It only shows the user a card with Move / Stay: "
-                     "they decide, so don't create the workspace yourself and don't start the work. Pass "
-                     "target (\"workspace\" from Main Chat, \"chat\" from a Workspace), handoff_goal "
+                     "the work yourself. In Main Chat, call it when the user asks for a multi-file project or "
+                     "ongoing multi-version work that belongs in a workspace with files and versions. For a "
+                     "single standalone deliverable (one cover letter, one table, one spec, one code file), "
+                     "save it right here with create_artifact instead -- no workspace needed. Do NOT call it "
+                     "for quick Q&A, life ops, scheduling, or delegation. In a Workspace, call it with target "
+                     "\"chat\" when the user asks for general life management, calendar/email delegation, or "
+                     "unrelated everyday tasks that belong in Main Chat. It only shows the user a card with "
+                     "Move / Stay: they decide, so don't create the workspace yourself and don't start the "
+                     "work. Pass target (\"workspace\" from Main Chat, \"chat\" from a Workspace), handoff_goal "
                      "(required: what the work is, in one line), workspace_name (the workspace to move to, or "
                      "to create), reason (why it belongs there), and context_notes (the facts the other side "
                      "needs). Example: {\"target\": \"workspace\", \"workspace_name\": \"Job hunt\", "
@@ -828,7 +892,7 @@ TOOLS = [
                                                  "context_notes": _S},
                 "required": ["target", "handoff_goal"]}},
 ]
-RELEVANT = r"\bworkspace\b"
+RELEVANT = r"\bworkspace\b|\bartifact(s)?\b|\bcover letter\b|\bcomparison table\b"
 
 
 # ---------------------------------------------------------------- live turns: stop / steer
@@ -970,20 +1034,28 @@ def run_workspace_turn(ws, thread, text, emit, effort=None, runner=None, client_
 
 def run_artifact_background(ws_id, artifact_id, goal=None):
     """Hand an artifact's next step to a background task (bg_tasks.start): the result lands in the
-    main Theta chat + push, and the new artifact version appears in the workspace."""
+    main Theta chat + push, and the new artifact version appears in the workspace (or, for a global
+    artifact, as a new global version). `ws_id` is "" for a global artifact."""
     from . import bg_tasks
-    a = get_artifact(ws_id, artifact_id)
-    if not a:
+    a = get_artifact_by_id(artifact_id)
+    if not a or (ws_id and a["workspace_id"] != str(ws_id)):
         raise ToolError("no such artifact in this workspace")
-    ws = _require_ws(ws_id)
     goal = (str(goal or "").strip() or
-            f"Improve the artifact \"{a['title']}\" (v{a['version']}) in workspace {ws_id}.")
-    full_goal = (f"{goal}\n\nWorkspace id: {ws_id}\nArtifact: {a['title']} (v{a['version']}, kind {a['kind']})\n"
+            f"Improve the artifact \"{a['title']}\" (v{a['version']})"
+            + (f" in workspace {ws_id}." if ws_id else " (a global artifact)."))
+    scoped = f"Workspace id: {ws_id}\n" if ws_id else "Global artifact (no workspace).\n"
+    man = f"Workspace files (manifest):\n{manifest(ws_id) or '(no files)'}\n\n" if ws_id else ""
+    save_with = (f"save it with update_artifact with artifact_id={a['id']} and workspace={ws_id} "
+                 if ws_id else
+                 f"save it with update_artifact with artifact_id={a['id']} (leave workspace out: "
+                 f"it is a global artifact) ")
+    full_goal = (f"{goal}\n\n{scoped}Artifact: {a['title']} (v{a['version']}, kind {a['kind']})\n"
                  f"Current content:\n{a['content'][:4000]}\n\n"
-                 f"Workspace files (manifest):\n{manifest(ws_id) or '(no files)'}\n\n"
-                 f"When you have the new version, save it with update_artifact with artifact_id={a['id']} "
+                 f"{man}"
+                 f"When you have the new version, {save_with}"
                  f"and a short change_note saying what changed.")
-    return bg_tasks.start(bot="theta", title=f"Workspace: {a['title']}", goal=full_goal)
+    title = f"Workspace: {a['title']}" if ws_id else a['title']
+    return bg_tasks.start(bot="theta", title=title, goal=full_goal)
 
 
 # ---------------------------------------------------------------- routes
@@ -1067,7 +1139,7 @@ def route(req, start):
             out["threads"] = list_threads(ws["id"])
             out["artifacts"] = artifacts(ws["id"])
             return respond_json(start, {"workspace": out})
-        if m == "POST":
+        if m == "POST" or m == "PATCH":  # POST is the historical rename/update; PATCH is the same update
             b = _body(req)
             return respond_json(start, {"workspace": update_workspace(ws["id"], b.get("name"), b.get("instructions"),
                                                                       b.get("default_effort"))})
@@ -1228,4 +1300,43 @@ def route(req, start):
     raise HTTPError(404, "unknown workspace route")
 
 
-ROUTES = {"/api/workspaces": route, "/api/workspaces/": route}
+def artifacts_route(req, start):
+    """The global artifact list for the Projects > Artifacts tab (and any sheet that needs one
+    artifact without knowing its workspace first):
+        GET  /api/artifacts[?workspace_id=&thread=&title=&limit=]  newest first, each row with workspace_name
+        GET  /api/artifacts/<id>                                    one artifact, any scope
+        POST /api/artifacts/<id>/run-background {goal?}              hand it to a background task
+    The per-workspace GET /api/workspaces/<id>/artifacts stays as-is."""
+    from .app import HTTPError, respond_json
+    ensure_tables()
+    m, path = req.method, req.path.rstrip("/") or "/api/artifacts"
+    rest = path[len("/api/artifacts"):]
+    parts = [p for p in rest.split("/") if p]
+    if not parts:
+        if m == "GET":
+            q = req.query or {}
+            return respond_json(start, {"artifacts": list_artifacts(
+                workspace_id=q.get("workspace_id"), thread_id=q.get("thread"),
+                title=q.get("title"), limit=q.get("limit"))})
+        raise HTTPError(405, "method not allowed")
+    a = get_artifact_by_id(parts[0])
+    if not a:
+        _err404("artifact")
+    if len(parts) == 1:
+        if m == "GET":
+            d = dict(a)
+            d["workspace_name"] = (_get_ws(a["workspace_id"]) or {}).get("name") if a["workspace_id"] else None
+            return respond_json(start, {"artifact": d})
+        raise HTTPError(405, "method not allowed")
+    if len(parts) == 2 and parts[1] == "run-background" and m == "POST":
+        b = _body(req)
+        try:
+            rec = run_artifact_background(a["workspace_id"], a["id"], b.get("goal"))
+        except ToolError as e:
+            raise HTTPError(400, str(e)) from e
+        return respond_json(start, {"task": rec})
+    raise HTTPError(404, "unknown artifact route")
+
+
+ROUTES = {"/api/workspaces": route, "/api/workspaces/": route,
+          "/api/artifacts": artifacts_route, "/api/artifacts/": artifacts_route}
