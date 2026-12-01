@@ -387,6 +387,14 @@ ROUTES = {"/api/live": state_route, "/api/live/frame.jpg": frame_route, "/api/li
           "/api/live/signins": signins_route}
 
 
+def invalidate(bot):
+    """Clear only that bot's cached frames in _last, not the _hits rate-limit state (a browse_batch just changed
+    the page, so the next frame must be fresh)."""
+    with _lock:
+        for k in [k for k in _last if k[0] == str(bot or "theta")]:
+            _last.pop(k, None)
+
+
 def reset():
     """Forget cached frames (tests)."""
     with _lock:

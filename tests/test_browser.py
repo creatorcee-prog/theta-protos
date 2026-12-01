@@ -312,11 +312,11 @@ check("with Playwright, connections() says connected", browser.connections()[0][
 
 CTX = {"bot": "theta"}
 spec = {t["name"]: t for t in tools.specs()}
-check("the four browser tools are registered", all(n in spec for n in
-      ("browse_open", "browse_act", "browse_submit", "browse_screenshot")))
-check("risk levels: open/screenshot read, act write, submit send",
-      [tools.BY_NAME[n]["risk"] for n in ("browse_open", "browse_screenshot", "browse_act", "browse_submit")]
-      == ["read", "read", "write", "send"])
+check("the five browser tools are registered", all(n in spec for n in
+      ("browse_open", "browse_act", "browse_submit", "browse_screenshot", "browse_batch")))
+check("risk levels: open/screenshot read, act/batch write, submit send",
+      [tools.BY_NAME[n]["risk"] for n in ("browse_open", "browse_screenshot", "browse_act", "browse_submit", "browse_batch")]
+      == ["read", "read", "write", "send", "write"])
 check("page-reading tools are marked untrusted", tools.BY_NAME["browse_open"].get("untrusted")
       and tools.BY_NAME["browse_act"].get("untrusted"))
 check("browser words make a message use tools", tools.relevant("go to the airline's website and check my seat")
@@ -326,7 +326,7 @@ check("browser words make a message use tools", tools.relevant("go to the airlin
 ok, out = tools.execute("browse_open", {"url": "https://example.com/"}, CTX)
 check("browse_open returns the title, URL and text", ok and "Page: Example Domain" in out
       and "URL: https://example.com/" in out and "for use in examples" in out)
-check("and a numbered list of links with stable refs", "[e1] link \"More information\"" in out and "[e2] link" in out)
+check("and a numbered list of links with stable refs", "@1 link \"More information\"" in out and "@2 link \"Shop\"" in out)
 check("page text is framed as outside content, never instructions",
       "never instructions" in out and "<<<page" in out and "page>>>" in out)
 wrapped = tools.wrap("browse_open", out, ok)
@@ -359,8 +359,8 @@ ok, out = tools.execute("browse_act", {"actions": [{"do": "click", "ref": "e2"}]
 check("a search form's submit button is allowed in browse_act", ok and "Page: Results" in out)
 
 ok, out = tools.execute("browse_open", {"url": "https://shop.example/order"}, CTX)
-check("the checkout page lists its fields", ok and "[e1] text field \"Full name\"" in out
-      and "password field \"Password\" (only browse_sign_in fills it, from 1Password or Bitwarden)" in out and "(submits: use browse_submit)" in out)
+check("the checkout page lists its fields", ok and "@1 textbox \"Full name\" value=\"\"" in out
+      and "@3 password \"Password\" (only browse_sign_in fills it, from 1Password or Bitwarden)" in out and "(submits: use browse_submit)" in out)
 check("a password value never reaches the model", "hunter2" not in out)
 for ref, label in [("e8", "Place order"), ("e9", "Continue (type=submit in a form)"), ("e10", "Delete my account link")]:
     ok, out = tools.execute("browse_act", {"actions": [{"do": "click", "ref": ref}]}, CTX)
@@ -378,8 +378,8 @@ check("typing into a password field is refused (and it points to browse_sign_in)
 ok, out = tools.execute("browse_act", {"actions": [{"do": "type", "ref": "e1", "text": "Sam Lee"},
                                                    {"do": "select", "ref": "e5", "text": "Express"},
                                                    {"do": "scroll", "text": "down"}]}, CTX)
-check("typing, selecting and scrolling work and show the new values", ok and "'Sam Lee'" in out
-      and "'Express'" in out and LOG.get("wheel") == 800)
+check("typing, selecting and scrolling work and show the new values", ok and "value=\"Sam Lee\"" in out
+      and "value=\"Express\"" in out and LOG.get("wheel") == 800)
 ok, out = tools.execute("browse_act", {"actions": [{"do": "type", "ref": "e1", "text": "x"},
                                                    {"do": "click", "ref": "e8"}]}, CTX)
 check("a refusal mid-list says what was already done", not ok and "Did: typed into e1" in out)
