@@ -146,8 +146,14 @@ class WebApp(unittest.TestCase):
         self.assertNotIn("Loading...", ws, "the working indicator never says Loading...")
         # the design contract's visible anchors: collapsed CoT summary, 62vh detent, artifact pills
         for needle in ("Thought for ", " file", " checked", "Workspace Context", "62vh", "Export .md",
-                       "Export .txt", "Export .pdf", "Save to Workspace Context", "Run in Background"):
+                       "Export .txt", "Export .pdf", "Save to Workspace Context", "Run in Background",
+                       "renderCard", "ws-hero"):
             self.assertIn(needle, ws, needle)
+        # handoff card (features/cards.js): the renderer, its copy, and the accept endpoint
+        cards = read("features/cards.js")
+        for needle in ("handoff", "Move to Workspace", "Move to Chat", "Stay here",
+                       "/api/workspaces/handoff/accept"):
+            self.assertIn(needle, cards, needle)
 
 
 class VersionInStep(unittest.TestCase):

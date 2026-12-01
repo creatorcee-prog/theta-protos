@@ -217,16 +217,32 @@ def memory_notes(limit=8):
     return memory._legacy_notes()[-limit:]
 
 
-def system_prompt(bot="theta", now=None, extra=None, tools=True):
+def system_prompt(bot="theta", now=None, extra=None, tools=True, scoped=False):
     """The stable system prompt: SOUL, STYLE, EXAMPLES, TOOL_GUIDE, the memory block.
     `now` is accepted for old callers but unused: the time goes in the latest
     user turn (turn_context), never here, so the prefix stays cacheable.
-    `extra` is appended last; pass only text that is stable across turns."""
+    `extra` is appended last; pass only text that is stable across turns.
+    `scoped` (a workspace turn) keeps only the thin global profile: SOUL, STYLE,
+    EXAMPLES, the bot-name override, account.prompt_block() and TOOL_GUIDE --
+    no per-agent block, no global memory block, no feedback lessons, no draft notes."""
     parts = [soul(), STYLE, EXAMPLES]
     name = _setting("bot_name")
     if isinstance(name, str) and name.strip() and name.strip() != "Theta":
         parts.insert(1, f"The user named you {name.strip()}. That's your name now: use it for yourself "
                         "wherever these instructions say Theta.")
+    if scoped:
+        try:
+            from . import account
+            about = account.prompt_block()
+        except Exception:  # noqa: BLE001
+            about = ""
+        if about:
+            parts.append(about)
+        if tools:
+            parts.append(TOOL_GUIDE)
+        if extra:
+            parts.append(str(extra))
+        return "\n\n".join(parts)
     try:  # an agent the user made: who it is, what it's for, their instructions, its apps (server/agents.py)
         from . import agents
         who = agents.prompt_block(bot)
@@ -288,7 +304,8 @@ def summary_note(text):
             "can be found by searching past messages):\n" + text.strip())
 
 
-def build(history, text, images=None, extra=None, bot="theta", now=None, context=None, summary=None, tools=True):
+def build(history, text, images=None, extra=None, bot="theta", now=None, context=None, summary=None, tools=True,
+          scoped=False):
     """Messages for models.stream / models.call, in cache order:
       1. {"role": "system"}: system_prompt (stable)
       2. {"role": "system"}: the running summary, if there is one (memory.summary(bot),
@@ -296,8 +313,12 @@ def build(history, text, images=None, extra=None, bot="theta", now=None, context
       3. the last HISTORY stored messages (acks dropped)
       4. this user turn, with turn_context(now, extra, context) appended after a "---" line.
     `extra` (search results) and `context` (Vantage) are per-turn, so they only
-    ever go in the last message."""
-    msgs = [{"role": "system", "content": system_prompt(bot, tools=tools)}]
+    ever go in the last message.
+    `scoped` (a workspace turn): the system prompt is the scoped one, and a missing
+    `summary` means no global main-chat summary (""), not memory.summary(bot)."""
+    msgs = [{"role": "system", "content": system_prompt(bot, tools=tools, scoped=scoped)}]
+    if scoped and summary is None:
+        summary = ""
     summ = memory.summary(bot) if summary is None else summary
     if summ and summ.strip():
         msgs.append({"role": "system", "content": summary_note(summ)})

@@ -49,6 +49,14 @@ CREATE TABLE IF NOT EXISTS workspace_artifacts (
     content TEXT NOT NULL DEFAULT '', source_files_json TEXT NOT NULL DEFAULT '[]',
     created_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS handoff_packets (
+    id TEXT PRIMARY KEY, target TEXT NOT NULL, workspace_name TEXT NOT NULL DEFAULT '',
+    reason TEXT NOT NULL DEFAULT '', handoff_goal TEXT NOT NULL DEFAULT '',
+    context_notes TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '',
+    source_workspace_id TEXT NOT NULL DEFAULT '', source_thread_id TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending', result_json TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL, decided_at REAL
+);
 """
 
 EFFORTS = {"Fast": (8, 1200), "Balanced": (16, 2400), "Deep": (28, 4000)}
@@ -63,6 +71,9 @@ _LIVE = {}  # thread_id -> {"stop": bool, "steer": [texts]} for the turn now run
 
 def ensure_tables():
     db._conn().executescript(_SCHEMA)
+    cols = {r[1] for r in db._conn().execute("PRAGMA table_info(workspace_artifacts)").fetchall()}
+    if "change_note" not in cols:  # databases made before update_artifact existed
+        db._conn().execute("ALTER TABLE workspace_artifacts ADD COLUMN change_note TEXT NOT NULL DEFAULT ''")
 
 
 # ---------------------------------------------------------------- row shapes
@@ -98,6 +109,7 @@ def _artifact(row):
     return {"id": row["id"], "workspace_id": row["workspace_id"], "thread_id": row["thread_id"],
             "title": row["title"], "version": row["version"], "kind": row["kind"],
             "content": row["content"], "source_files": json.loads(row["source_files_json"] or "[]"),
+            "change_note": row["change_note"] if "change_note" in row.keys() else "",
             "created_at": row["created_at"]}
 
 
@@ -166,6 +178,7 @@ def update_workspace(ws_id, name=None, instructions=None, default_effort=None):
 def delete_workspace(ws_id):
     ws = _require_ws(ws_id)
     c = db._conn()
+    c.execute("DELETE FROM handoff_packets WHERE source_workspace_id = ?", (ws["id"],))
     c.execute("DELETE FROM workspace_artifacts WHERE workspace_id = ?", (ws["id"],))
     c.execute("DELETE FROM workspace_messages WHERE thread_id IN "
               "(SELECT id FROM workspace_threads WHERE workspace_id = ?)", (ws["id"],))
@@ -449,6 +462,75 @@ def save_artifact(ws_id, thread_id, title, kind, content, source_files=None, ver
     return _artifact(row)
 
 
+# ---------------------------------------------------------------- handoff packets (chat <-> workspace)
+
+def _packet(row):
+    result = None
+    try:
+        result = json.loads(row["result_json"] or "") if row["result_json"] else None
+    except ValueError:
+        result = None
+    return {"id": row["id"], "target": row["target"], "workspace_name": row["workspace_name"],
+            "reason": row["reason"], "handoff_goal": row["handoff_goal"],
+            "context_notes": row["context_notes"], "source": row["source"],
+            "source_workspace_id": row["source_workspace_id"], "source_thread_id": row["source_thread_id"],
+            "status": row["status"], "result": result, "created_at": row["created_at"],
+            "decided_at": row["decided_at"]}
+
+
+def create_handoff_packet(target, workspace_name="", reason="", handoff_goal="", context_notes="",
+                          source="", source_workspace_id="", source_thread_id=""):
+    """A pending move between Main Chat and a workspace: the user taps Move or Stay on the Handoff Card;
+    accept_handoff_packet() carries it out. Returns the packet dict."""
+    ensure_tables()
+    now = time.time()
+    pid = secrets.token_hex(4)
+    db._conn().execute(
+        "INSERT INTO handoff_packets (id, target, workspace_name, reason, handoff_goal, context_notes, source, "
+        "source_workspace_id, source_thread_id, status, result_json, created_at, decided_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '', ?, NULL)",
+        (pid, str(target or ""), str(workspace_name or "")[:80], str(reason or "")[:500],
+         str(handoff_goal or "")[:500], str(context_notes or "")[:4000], str(source or ""),
+         str(source_workspace_id or ""), str(source_thread_id or ""), now))
+    return get_handoff_packet(pid)
+
+
+def get_handoff_packet(packet_id):
+    ensure_tables()
+    row = db._conn().execute("SELECT * FROM handoff_packets WHERE id = ?", (str(packet_id or ""),)).fetchone()
+    return _packet(row) if row else None
+
+
+def accept_handoff_packet(packet_id):
+    """Carry out a pending handoff packet (the user's Move tap). A packet already decided returns its
+    stored result with "already": True; a missing one raises ToolError. Returns the result dict."""
+    packet = get_handoff_packet(packet_id)
+    if not packet:
+        raise ToolError("no such handoff packet")
+    if packet["status"] != "pending":
+        result = dict(packet["result"] or {})
+        result["already"] = True
+        return result
+    now = time.time()
+    goal = packet["handoff_goal"]
+    notes = packet["context_notes"]
+    seed = goal + ("\n\nContext: " + notes if notes else "")
+    if packet["target"] == "workspace":
+        name = packet["workspace_name"] or goal[:60] or "Untitled"
+        match = next((w for w in list_workspaces() if w["name"].lower() == name.lower()), None)
+        ws = match or create_workspace(name, instructions=notes[:4000])
+        t = create_thread(ws["id"], title=goal[:80])
+        add_message(t["id"], "user", seed)
+        result = {"target": "workspace", "packet_id": packet["id"], "workspace_id": ws["id"], "thread_id": t["id"]}
+    elif packet["target"] == "chat":
+        result = {"target": "chat", "packet_id": packet["id"], "seed_text": seed}
+    else:
+        raise ToolError("unknown handoff target")
+    db._conn().execute("UPDATE handoff_packets SET status = 'accepted', result_json = ?, decided_at = ? WHERE id = ?",
+                       (json.dumps(result, ensure_ascii=False), now, packet["id"]))
+    return result
+
+
 # ---------------------------------------------------------------- context + gauge
 
 def context_block(ws_id, thread_id=None):
@@ -610,6 +692,74 @@ def _t_save_artifact(args, ctx):
     return f"Saved {a['title']} v{a['version']} in this workspace."
 
 
+def _t_create_artifact(args, ctx):
+    ws_id = str(args.get("workspace") or (ctx or {}).get("workspace_id") or "")
+    thread_id = str(args.get("thread") or (ctx or {}).get("thread_id") or "")
+    kind = str(args.get("kind") or "")
+    if kind not in ("markdown", "code", "html", "table"):
+        raise ToolError("kind must be one of markdown, code, html, table")
+    a = save_artifact(ws_id, thread_id, args.get("title"), kind, args.get("content") or "",
+                      [str(x) for x in (args.get("source_files") or [])])
+    hook = (ctx or {}).get("on_artifact")
+    if callable(hook):
+        try:
+            payload = dict(a)
+            if args.get("summary"):
+                payload["summary"] = args["summary"]
+            hook(payload)
+        except Exception:  # noqa: BLE001  the save stands; the stream just misses the event
+            pass
+    out = f"Created {a['title']} v{a['version']} in this workspace."
+    if args.get("summary"):
+        out += f"\n{args['summary']}"
+    return out
+
+
+def _t_update_artifact(args, ctx):
+    ws_id = str(args.get("workspace") or (ctx or {}).get("workspace_id") or "")
+    try:
+        a = get_artifact(ws_id, args.get("artifact_id"))
+    except (TypeError, ValueError):
+        a = None
+    if not a:
+        raise ToolError("no such artifact in this workspace")
+    change_note = str(args.get("change_note") or "")
+    new = save_artifact(ws_id, a["thread_id"], a["title"], a["kind"], args.get("content") or "",
+                        a["source_files"])
+    if change_note:
+        db._conn().execute("UPDATE workspace_artifacts SET change_note = ? WHERE id = ?",
+                           (change_note[:500], new["id"]))
+        new = get_artifact(ws_id, new["id"])
+    hook = (ctx or {}).get("on_artifact")
+    if callable(hook):
+        try:
+            hook(dict(new))
+        except Exception:  # noqa: BLE001  the save stands; the stream just misses the event
+            pass
+    return f"Updated {new['title']} to v{new['version']}" + (f" ({change_note})" if change_note else "")
+
+
+def _t_suggest_space_switch(args, ctx):
+    from . import cards  # lazy: cards imports tools, so a top-level import would cycle
+    target = str(args.get("target") or "")
+    if target not in ("workspace", "chat"):
+        raise ToolError("target must be 'workspace' or 'chat'")
+    goal = str(args.get("handoff_goal") or "").strip()
+    if not goal:
+        raise ToolError("handoff_goal is required: one line saying what the work is")
+    ctx = ctx or {}
+    packet = create_handoff_packet(
+        target, workspace_name=args.get("workspace_name") or "", reason=args.get("reason") or "",
+        handoff_goal=goal, context_notes=args.get("context_notes") or "",
+        source="workspace" if ctx.get("workspace_id") else "chat",
+        source_workspace_id=ctx.get("workspace_id") or "", source_thread_id=ctx.get("thread_id") or "")
+    cards.attach(ctx, {"type": "handoff", "packet_id": packet["id"], "target": target,
+                       "workspace_name": packet["workspace_name"], "reason": packet["reason"],
+                       "handoff_goal": packet["handoff_goal"], "context_notes": packet["context_notes"]})
+    return (f"Shown as a card: {packet['reason'] or goal} "
+            "The user will tap Move or Stay; don't create the workspace yourself.")
+
+
 _S = {"type": "string"}
 TOOLS = [
     {"name": "workspace_read_file", "risk": "read", "run": _t_read_file,
@@ -633,6 +783,50 @@ TOOLS = [
      "params": {"type": "object", "properties": {"workspace": _S, "thread": _S, "title": _S, "kind": _S,
                                                  "content": _S, "source_files": {"type": "array", "items": _S}},
                 "required": ["workspace", "thread", "title", "content"]}},
+    {"name": "create_artifact", "risk": "write", "run": _t_create_artifact,
+     "description": ("Create a versioned artifact in this workspace: a document, code, HTML page or table the "
+                     "user can open and revise. Pass workspace=, thread=, title=, kind= (one of markdown, "
+                     "code, html, table), content= the full text, and summary= one line on what it is. A new "
+                     "title starts at v1; saving the same title again makes the next version -- to revise an "
+                     "existing artifact, use update_artifact instead. "
+                     "Example: {\"workspace\": \"ab12\", \"thread\": \"cd34\", \"title\": \"Cover Letter\", "
+                     "\"kind\": \"markdown\", \"content\": \"...\", \"summary\": \"First draft for Acme.\"}."),
+     "params": {"type": "object", "properties": {"workspace": _S, "thread": _S, "title": _S,
+                                                 "kind": {"type": "string",
+                                                          "enum": ["markdown", "code", "html", "table"]},
+                                                 "content": _S, "summary": _S,
+                                                 "source_files": {"type": "array", "items": _S}},
+                "required": ["title", "kind", "content"]}},
+    {"name": "update_artifact", "risk": "write", "run": _t_update_artifact,
+     "description": ("Save a new version of an artifact already in this workspace. Pass workspace=, "
+                     "artifact_id= (the artifact's id), content= the full new text, and change_note= one "
+                     "short line on what changed. The title, kind and source files carry over from the old "
+                     "version. Example: {\"workspace\": \"ab12\", \"artifact_id\": 3, \"content\": \"...\", "
+                     "\"change_note\": \"Tightened the opening.\"}."),
+     "params": {"type": "object", "properties": {"workspace": _S,
+                                                 "artifact_id": {"description": "The artifact's integer id."},
+                                                 "content": _S, "change_note": _S},
+                "required": ["artifact_id", "content"]}},
+    {"name": "suggest_space_switch", "risk": "write", "run": _t_suggest_space_switch,
+     "description": ("Offer to move this conversation between Main Chat and a workspace, INSTEAD of starting "
+                     "the work yourself. In Main Chat, call it when the user asks to create or edit a "
+                     "multi-version document, cover letter, spec, code artifact, or a deep multi-file project "
+                     "-- work that belongs in a workspace with files and versions. Do NOT call it for quick "
+                     "Q&A, life ops, scheduling, or delegation. In a Workspace, call it with target \"chat\" "
+                     "when the user asks for general life management, calendar/email delegation, or unrelated "
+                     "everyday tasks that belong in Main Chat. It only shows the user a card with Move / Stay: "
+                     "they decide, so don't create the workspace yourself and don't start the work. Pass "
+                     "target (\"workspace\" from Main Chat, \"chat\" from a Workspace), handoff_goal "
+                     "(required: what the work is, in one line), workspace_name (the workspace to move to, or "
+                     "to create), reason (why it belongs there), and context_notes (the facts the other side "
+                     "needs). Example: {\"target\": \"workspace\", \"workspace_name\": \"Job hunt\", "
+                     "\"reason\": \"a cover letter with several versions\", "
+                     "\"handoff_goal\": \"Draft a cover letter for the Acme product role\", "
+                     "\"context_notes\": \"Resume.pdf is in the workspace.\"}."),
+     "params": {"type": "object", "properties": {"target": {"type": "string", "enum": ["workspace", "chat"]},
+                                                 "workspace_name": _S, "reason": _S, "handoff_goal": _S,
+                                                 "context_notes": _S},
+                "required": ["target", "handoff_goal"]}},
 ]
 RELEVANT = r"\bworkspace\b"
 
@@ -693,7 +887,7 @@ def run_workspace_turn(ws, thread, text, emit, effort=None, runner=None, client_
         history_dicts = history_dicts[-8:]  # only the last 4 turns raw; the rest is in the summary
     from . import persona, router
     context = context_block(ws_id, thread_id)
-    msgs = persona.build(history_dicts, text, bot="theta", context=context)
+    msgs = persona.build(history_dicts, text, bot="theta", context=context, summary="", scoped=True)
     route = router.pick(text, [{"role": m["role"], "content": m["content"]} for m in history])
     thoughts, tools_used, artifacts, text_parts = [], [], [], []
 
@@ -707,7 +901,8 @@ def run_workspace_turn(ws, thread, text, emit, effort=None, runner=None, client_
         return out
 
     ctx = {"bot": "theta", "user_text": text,
-           "recent_tools": ["workspace_read_file", "workspace_search", "workspace_save_artifact"],
+           "recent_tools": ["workspace_read_file", "workspace_search", "workspace_save_artifact",
+                            "create_artifact", "update_artifact", "suggest_space_switch", "start_background_task"],
            "workspace_id": ws_id, "thread_id": thread_id, "on_artifact": on_artifact,
            "stopped": lambda: bool(_live(thread_id) and _live(thread_id)["stop"]),
            "inbox": drain}
@@ -757,11 +952,13 @@ def run_workspace_turn(ws, thread, text, emit, effort=None, runner=None, client_
     with _lock:
         _LIVE.pop(thread_id, None)
     secs = max(1, duration_ms // 1000)
-    summary = f"Thought for {secs}s · {len(tools_used)} tool{'s' if len(tools_used) != 1 else ''} used"
+    summary = f"Thought for {secs}s"
+    if tools_used:
+        summary += f" · {len(tools_used)} tool{'s' if len(tools_used) != 1 else ''} used"
     if thoughts:
         summary += f" · {thoughts[-1][:80]}"
-    done = {"message": stored, "artifacts": artifacts, "summary": summary,
-            "stopped": stopped, "duration_ms": duration_ms}
+    done = {"message": stored, "artifacts": artifacts, "cards": list(ctx.get("cards") or []),
+            "summary": summary, "stopped": stopped, "duration_ms": duration_ms}
     if error:
         done["error"] = error
         emit("error", {"error": error})
@@ -784,8 +981,8 @@ def run_artifact_background(ws_id, artifact_id, goal=None):
     full_goal = (f"{goal}\n\nWorkspace id: {ws_id}\nArtifact: {a['title']} (v{a['version']}, kind {a['kind']})\n"
                  f"Current content:\n{a['content'][:4000]}\n\n"
                  f"Workspace files (manifest):\n{manifest(ws_id) or '(no files)'}\n\n"
-                 f"When you have the new version, save it with workspace_save_artifact with "
-                 f"workspace={ws_id}, thread={a['thread_id']}, title={a['title']!r}, kind={a['kind']!r}.")
+                 f"When you have the new version, save it with update_artifact with artifact_id={a['id']} "
+                 f"and a short change_note saying what changed.")
     return bg_tasks.start(bot="theta", title=f"Workspace: {a['title']}", goal=full_goal)
 
 
@@ -832,11 +1029,32 @@ def route(req, start):
     # -- /api/workspaces
     if not parts:
         if m == "GET":
-            return respond_json(start, {"workspaces": list_workspaces()})
+            out = []
+            for w in list_workspaces():
+                d = dict(w)
+                c = db._conn()
+                d["files"] = c.execute("SELECT COUNT(*) FROM workspace_files WHERE workspace_id = ?",
+                                       (w["id"],)).fetchone()[0]
+                d["artifacts"] = c.execute("SELECT COUNT(*) FROM workspace_artifacts WHERE workspace_id = ?",
+                                           (w["id"],)).fetchone()[0]
+                d["threads"] = c.execute("SELECT COUNT(*) FROM workspace_threads WHERE workspace_id = ?",
+                                         (w["id"],)).fetchone()[0]
+                out.append(d)
+            return respond_json(start, {"workspaces": out})
         if m == "POST":
             b = _body(req)
             ws = create_workspace(b.get("name"), b.get("instructions") or "", b.get("default_effort") or "Balanced")
             return respond_json(start, {"workspace": ws}, status=201)
+        raise HTTPError(405, "method not allowed")
+
+    # -- /api/workspaces/handoff/accept (before need_ws: "handoff" is not a workspace id)
+    if parts == ["handoff", "accept"]:
+        if m == "POST":
+            b = _body(req)
+            try:
+                return respond_json(start, accept_handoff_packet(b.get("packet_id")))
+            except ToolError as e:
+                raise HTTPError(404, str(e)) from e
         raise HTTPError(405, "method not allowed")
 
     ws = need_ws()

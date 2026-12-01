@@ -484,7 +484,9 @@ CORE = ("web_search", "remind_me", "reminders", "memory_edit", "plan_update", "h
         "find_contact", "file_read", "home_post", "progress_update", "load_tools", "voice_note",
         # workers and the team's filed findings, always: start_job came only with words like "job" or "worker",
         # so Theta almost never handed work off (the one worker in use started from "find IT jobs")
-        "start_job", "trail_search")
+        "start_job", "trail_search",
+        # the workspace handoff: the model decides from its description when a job belongs in a workspace
+        "suggest_space_switch")
 # words that bring a group along, beyond each feature's own RELEVANT words
 GROUPS = [(r"\b(e-?mails?|gmail|inbox|unsubscribe|newsletters?|drafts?|repl(y|ies))\b",
            ("gmail_search", "gmail_read", "gmail_draft", "gmail_reply_draft", "send_email_draft", "gmail_archive",

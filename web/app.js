@@ -2214,6 +2214,10 @@
     decorate(fn) { decorators.push(fn); },
     // a renderer for one kind of card in meta.cards (weather, link, event, connect...): fn(card, msg) -> element
     card(type, fn) { cardKinds[type] = fn; },
+    // render one card dict through its registered renderer (workspace threads use this for
+    // done-event cards); null when no renderer is registered for the type
+    renderCard(c, m) { const fn = c && cardKinds[c.type]; if (!fn) return null;
+      try { const node = fn(c, m); if (node) node.classList.add("card"); return node || null; } catch (err) { console.error(err); return null; } },
     // a one-line version of a card kind, for the dropdown under a message: fn(card, msg) -> element
     compact(type, fn) { compactKinds[type] = fn; },
     // listen to the reply stream while Theta answers: fn(data, {text}) for "tool", "activity", "delta", "done"...
