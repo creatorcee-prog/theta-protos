@@ -41,24 +41,42 @@
   document.head.append(css);
 
   // ---------------------------------------------------------------- typing: three tiny globes in a gray bubble
-  // mode "think" (the globes bounce in a wave) or "stream" (dots stream out while a tool works)
+  // mode "think" (the globes rise and fall in a smooth staggered wave, each glowing in turn,
+  // the same wave timing as the shared dot-wave keyframe in A-living.css) or "stream" (dots
+  // stream out while a tool works). When the turn's work is done — the activity line reports
+  // state "done", i.e. the working indicator collapses — rest() eases the wave down into a
+  // calm resting state (globes settle to the baseline on one slow shared breath, glow dimmed,
+  // .dt-calm on the bubble) instead of the loader vanishing mid-bounce; the bubble is
+  // replaced by the reply a beat later, so the rest is what the eye last sees.
   D.typing = (box) => {
     box.classList.add("dt-on");
     const bub = el("div", "dt-bub"), cv = el("canvas"); cv.setAttribute("aria-hidden", "true"); bub.append(cv); box.append(bub);
-    const st = {mode: "think", pulse: 0, gone: false};
+    const st = {mode: "think", pulse: 0, gone: false, resting: false, calm: 0, calmClass: false};
     const w = D.widget(cv, (g, t, W, H) => {
       st.pulse *= .9;
+      // ease toward the resting state (about a second at the shared loop's ~30 fps)
+      st.calm += ((st.resting ? 1 : 0) - st.calm) * .06;
+      const calm = st.calm > .5;
+      if (calm !== st.calmClass) { st.calmClass = calm; bub.classList.toggle("dt-calm", calm); }
       if (st.mode === "stream") {
         orb(g, 16, H / 2, 6, t, {n: 30, size: .8, state: "thinking"});
         g.save(); g.globalCompositeOperation = "lighter";
-        for (let k = 0; k < 7; k++) { const p = (t / 1.7 + k / 7) % 1; g.fillStyle = col(hue(), 85, 70, Math.sin(p * Math.PI)); dot(g, 26 + p * (W - 34), H / 2, .9 + 1.1 * p, k); }
+        for (let k = 0; k < 7; k++) { const p = (t / (1.7 + st.calm * 2.5) + k / 7) % 1; g.fillStyle = col(hue(), 85, 70, Math.sin(p * Math.PI) * (1 - .3 * st.calm)); dot(g, 26 + p * (W - 34), H / 2, .9 + 1.1 * p, k); }
         g.restore(); return;
       }
-      for (let i = 0; i < 3; i++) { const b = Math.max(0, Math.sin(t * 6 - i * .9)); orb(g, 21 + i * 15, H / 2 - b * 3.5, 4.9, t + i, {n: 26, size: .8, state: "thinking", pulse: st.pulse}); }
+      for (let i = 0; i < 3; i++) {
+        const ph = t * 4.5 - i * .9, amp = 3.2 * (1 - st.calm * .85);
+        const glow = (1 - st.calm) * (.18 + .18 * Math.sin(ph)) + st.calm * .06;
+        orb(g, 21 + i * 15, H / 2 - Math.sin(ph) * amp, 4.9, t + i, {n: 26, size: .8, state: "thinking", pulse: st.pulse + glow});
+      }
     });
     bub._t = st;
+    st.rest = () => { st.resting = true; };
     return {
-      ack() { st.pulse = 1; }, setState() {}, mode(m) { st.mode = m === "stream" ? "stream" : "think"; },
+      ack() { st.resting = false; st.pulse = 1; },
+      setState(s) { if (s === "calm" || s === "resting" || s === "rest") st.rest(); else if (s === "working" || s === "think") st.resting = false; },
+      mode(m) { st.mode = m === "stream" ? "stream" : "think"; },
+      rest() { st.rest(); },
       // where the burst starts: the three globes
       points() { const r = cv.getBoundingClientRect(); if (!r.width) return null; return [0, 1, 2].map(i => ({x: r.left + 21 + i * 15, y: r.top + r.height / 2})); },
       destroy() { st.gone = true; w.destroy(); },
@@ -97,7 +115,7 @@
     if (d && /^(start_job|agent_send|jobs)$/.test(d.name || "")) wkAt = 0;
     workers(ctx && ctx.pending);
   });
-  T.on("activity", (d, ctx) => { const st = typingOf(ctx && ctx.pending); if (st && d && d.state !== "done") st.mode = "stream"; workers(ctx && ctx.pending); });
+  T.on("activity", (d, ctx) => { const st = typingOf(ctx && ctx.pending); if (st && d && d.state !== "done") st.mode = "stream"; if (st && d && d.state === "done" && st.rest) st.rest(); workers(ctx && ctx.pending); });
   T.on("delta", (d, ctx) => { const st = typingOf(ctx && ctx.pending); if (st) st.mode = "think"; });
 
   // ---------------------------------------------------------------- receipts for what a turn did (server/undo.py)

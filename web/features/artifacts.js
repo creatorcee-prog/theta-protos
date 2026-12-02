@@ -1,6 +1,6 @@
 /* artifact renderers: one shared kind renderer for every place an artifact opens —
- * the workspace sheet (web/features/workspace.js renderArtifactSheet), the Projects >
- * Artifacts tab and Main Chat cards. Rendering lives here, not in workspace.js, because
+ * the workspace sheet (web/features/workspace.js renderArtifactSheet), the Artifacts
+ * page and Main Chat cards. Rendering lives here, not in workspace.js, because
  * the sheet chrome (version switcher, revision, Copy/Export, Save to Context, Run in
  * Background) is workspace.js's job and the kind body is shared. DOM nodes only, never
  * raw HTML strings with server or model text (artifact content is untrusted): text goes
@@ -463,6 +463,15 @@
     inp.addEventListener("input", () => { query = inp.value; renderList(); });
     searchRow.append(inp);
     const pills = el("div", "af-pills"); pills.setAttribute("role", "tablist"); pills.setAttribute("aria-label", "Filter artifacts by kind");
+    // The row scrolls horizontally by design; a right-edge fade (C-rows.css .fade-x-r)
+    // is the affordance, shown only while there is more to scroll to — the same
+    // pattern as look.js's .lk-row.more-r, so a pill never reads as cut off mid-word.
+    const pillEdges = () => {
+      const max = pills.scrollWidth - pills.clientWidth;
+      pills.classList.toggle("fade-x-r", max > 2 && pills.scrollLeft < max - 2);
+    };
+    pills.addEventListener("scroll", pillEdges, {passive: true});
+    if (window.ResizeObserver) new ResizeObserver(pillEdges).observe(pills);
     for (const [id, label] of PILLS) {
       const b = el("button", null, label); b.type = "button"; b.setAttribute("role", "tab");
       b.setAttribute("aria-selected", String(filter === id));
@@ -477,6 +486,7 @@
     listEl = el("div", "af-list");
     box.append(searchRow, pills, listEl);
     sh.body.replaceChildren(box);
+    requestAnimationFrame(pillEdges); // the fade needs laid-out widths, not construction widths
     renderList();
     await load();
     if (my !== seq || !listEl.isConnected) return;

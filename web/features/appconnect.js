@@ -181,7 +181,86 @@
     return b;
   }
 
-  // ---------------------------------------------------------------- Apps
+  // ---- monochrome icons ------------------------------------------------------
+  // The #i-* sprite (web/index.html) covers most rows; the few shapes it lacks
+  // (mail, chat bubble, code brackets, play, a text "A") are drawn here as small
+  // inline stroke SVGs in the same 24×24, stroke-2, round-cap style — monochrome,
+  // no brand colour, no emoji.
+  function svgEl(children) {
+    const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true");
+    s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor");
+    s.setAttribute("stroke-width", "2"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round");
+    for (const [tag, attrs] of children) {
+      const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+      s.append(n);
+    }
+    return s;
+  }
+  const INLINE_ICON = {
+    mail: [["rect", {x: "3.5", y: "5.5", width: "17", height: "13", rx: "2.5"}], ["path", {d: "M4.5 7.5l7.5 5.5 7.5-5.5"}]],
+    chat: [["rect", {x: "3.5", y: "4.5", width: "17", height: "12", rx: "3"}], ["path", {d: "M9 16.5V20l4-3.5"}]],
+    code: [["path", {d: "M8 6.5L3.5 12 8 17.5M16 6.5l4.5 5.5L16 17.5"}]],
+    play: [["rect", {x: "3.5", y: "5.5", width: "17", height: "13", rx: "3"}], ["path", {d: "M10.5 9.5l4.5 2.5-4.5 2.5z", fill: "currentColor", stroke: "none"}]],
+    "text-a": [["path", {d: "M5 19.5L12 5l7 14.5M7.3 14h9.4"}]],
+  };
+  function iconSvg(key) {
+    if (INLINE_ICON[key]) return svgEl(INLINE_ICON[key]);
+    return T.svg(key); // an #i-* sprite id; T.svg builds the <svg><use> node
+  }
+
+  // ---- Apps ------------------------------------------------------------------
+  // Per-app monochrome icon: a sprite id, or an inline key from INLINE_ICON.
+  // Anything unlisted falls back to i-link (a generic connection).
+  const APP_ICON = {
+    gmail: "mail", calendar: "i-cal", drive: "i-file", vantage: "i-pin", search: "i-search",
+    googlesheets: "i-grid", youtube: "play", googlemaps: "i-pin",
+    discord: "chat", telegram: "chat", slack: "chat", whatsapp: "i-phone",
+    github: "code", vercel: "i-up", linear: "i-file", figma: "i-image",
+    homeassistant: "i-gear", philipshue: "i-sparkle", plex: "i-image", icloud: "i-cal",
+    strava: "i-gauge", fitbit: "i-wave", zoom: "i-camera", dropbox: "i-file",
+    uber: "i-pin", doordash: "i-bag", instacart: "i-grid", airbnb: "i-image",
+    venmo: "i-bag", paypal: "i-link", garmin: "i-repeat", evernote: "i-book",
+    spotify: "i-wave", reddit: "chat", netflix: "i-image", notion: "i-book",
+    todoist: "i-stop", obsidian: "i-book", bank: "i-db", phone: "i-phone",
+    sms: "chat", "1password": "i-shield", bitwarden: "i-shield", browser: "i-link", giphy: "i-gif",
+  };
+  function appIcon(c) {
+    const ic = el("div", "ax-ic app-ico");
+    ic.append(iconSvg(APP_ICON[c.id] || "i-link"));
+    return ic;
+  }
+  // Short subtitles, condensed from each app's own server `what` (server/app*.py,
+  // server/bank.py, server/calls.py, server/texts.py, server/vault.py,
+  // server/browser.py, server/gifs.py) to 3–4 words, so nothing cuts off mid-word
+  // at 390 px. A connected app shows its account instead — that is the row's
+  // meaningful value. Unknown ids fall back to the server's own `what`,
+  // ellipsized by the existing CSS.
+  const SHORT_SUB = {
+    gmail: "Search and send", calendar: "Events and invites", drive: "Files, Docs and Slides",
+    vantage: "Events near you", search: "Live facts and prices", googlesheets: "Read and update sheets",
+    youtube: "New videos and search", googlemaps: "Places and directions",
+    discord: "Catch up on servers", telegram: "Read and send messages", slack: "Team channels",
+    whatsapp: "Read and send messages", github: "Issues and pulls", vercel: "Deploys and their state",
+    linear: "Issues, and new ones", figma: "Files and their comments",
+    homeassistant: "Lights and locks", philipshue: "Lights on, off, dim",
+    plex: "Watching and what's next", icloud: "Your Apple Calendar",
+    strava: "Runs, rides, weekly totals", fitbit: "Sleep, steps, heart rate", zoom: "Your upcoming meetings",
+    dropbox: "Find and read files", uber: "Price and book rides", doordash: "Reorder your favorites",
+    instacart: "Build your grocery list", airbnb: "Search stays, track trips",
+    venmo: "Request and pay friends", paypal: "Payments and send money",
+    garmin: "Workouts, sleep, training", evernote: "Search and add notes",
+    spotify: "Play and queue", reddit: "Subreddits you follow", netflix: "Track what you're watching",
+    notion: "Notes and docs", todoist: "Add, sort, finish tasks", obsidian: "Read, add to vault",
+    bank: "Balances and transactions", phone: "Calls you and others", sms: "Text your saved contacts",
+    "1password": "Saved logins, unseen passwords", bitwarden: "Saved logins, unseen passwords",
+    browser: "Reads sites, fills forms", giphy: "GIFs in the chat",
+  };
+  function shortSub(c) {
+    if (c.connected && c.account) return c.account;
+    return SHORT_SUB[c.id] || c.what || "";
+  }
   // System connectivity: Theta's own pipes — the Google account family, Vantage and
   // web search (the built-ins from server/app.py connections(), plus any Google-cat
   // row). Everything else is a third-party integration.
@@ -216,9 +295,9 @@
   function appRow(c) {
     const r = el("button", "ax-row"); r.type = "button";
     r.setAttribute("aria-label", `${c.name}: ${c.connected ? "Connected" : c.soon ? "Coming soon" : "Connect"}`);
-    const ic = el("div", "ax-ic", (c.name || "?").trim()[0].toUpperCase());
+    const ic = appIcon(c);
     const t = el("div", "ax-txt");
-    t.append(el("b", null, c.name), el("span", null, c.account ? c.account : (c.what || "")));
+    t.append(el("b", null, c.name), el("span", null, shortSub(c)));
     r.append(ic, t);
     if (c.connected) {
       const dot = el("span", "ax-dot on");
@@ -252,17 +331,25 @@
       for (const c of items) g.append(appRow(c));
       box.append(g);
     };
-    group("Integrations", all.filter(c => !isSystem(c)));
-    group("System connectivity", all.filter(isSystem));
+    // Connected apps pin to the top, under their own header; the two groups below
+    // list only what still needs connecting.
+    group("Connected", all.filter(c => c.connected));
+    group("Integrations", all.filter(c => !isSystem(c) && !c.connected));
+    group("System connectivity", all.filter(c => isSystem(c) && !c.connected));
     if (!all.length) box.append(el("p", "ax-note", "No apps listed. Connect one in Settings > Apps."));
   }
   window.addEventListener("protos:connections", () => { if (!appsSh.root.hidden) renderApps(); });
 
   // ---------------------------------------------------------------- Settings
-  // Grouped rows that deep-link into the existing Settings sheet tabs. Two rows have
-  // no existing control to link to, and are honest about it: Text Size follows the
-  // device (Dynamic Type; web/style.css) and Background Runner has no dedicated
-  // toggle — routines and workers are the nearest real controls.
+  // Grouped rows that deep-link into the existing Settings sheet tabs, iOS-style:
+  // a monochrome icon on the left, the active value in muted text next to the >
+  // on the right. Values come from the same endpoints the Settings panels
+  // themselves read (/api/settings, /api/look, /api/models/status,
+  // /api/approvals/policy, /api/account, /api/connections) — a row with no single
+  // live value shows none rather than an invented one. Background Runner is the
+  // exception to the deep-link shape: it is a real switch on the row (see
+  // runnerRow). Text Size follows the device (Dynamic Type; web/style.css), so
+  // its value is "System".
   const stSh = T.sheet("settings-top", "Settings", () => renderSettings());
   let stHeadDone = false;
   function buildSettingsHeadOnce() {
@@ -273,51 +360,171 @@
     stHead.replaceChildren(stHeadWrap);
   }
 
-  function navRow(title, sub, tab) {
-    const r = el("button", "st-row"); r.type = "button";
+  // Row icons: the #i-* sprite, plus the inline text-A for Text Size.
+  const ST_ICON = {
+    look: "i-sparkle", textsize: "text-a", model: "i-chip", cap: "i-gauge", runner: "i-repeat",
+    gates: "i-shield", data: "i-db", profile: "i-person", personalize: "i-sliders", places: "i-pin",
+    memory: "i-book", chips: "i-grid", notifications: "i-bell", usage: "i-file", apps: "i-link",
+  };
+  function rowIcon(key) {
+    const w = el("span", "ios-ico"); w.setAttribute("aria-hidden", "true");
+    w.append(iconSvg(ST_ICON[key] || "i-gear"));
+    return w;
+  }
+  function navRow(title, sub, tab, icon, value) {
+    const r = el("button", "st-row ios-row"); r.type = "button";
     const t = el("div", "st-txt"); t.append(el("b", null, title), el("span", null, sub));
-    r.append(t, el("span", "st-chev", "›"));
+    r.append(rowIcon(icon), t);
+    if (value) r.append(el("span", "ios-val", value));
+    r.append(el("span", "st-chev", "›"));
     r.addEventListener("click", () => T.open("settings", tab));
     return r;
   }
-  function infoRow(title, sub) {
-    const r = el("div", "st-row static");
+  function infoRow(title, sub, icon, value) {
+    const r = el("div", "st-row ios-row static");
     const t = el("div", "st-txt"); t.append(el("b", null, title), el("span", null, sub));
-    r.append(t);
+    r.append(rowIcon(icon), t);
+    if (value) r.append(el("span", "ios-val", value));
     return r;
   }
-  function renderSettings() {
+  const fmtCap = v => {
+    const n = Number(v);
+    if (!n) return "Off";
+    return "$" + (n % 1 ? n.toFixed(2) : String(n)) + "/day";
+  };
+  const fmtHour = h => { const n = Number(h) || 0; return (n % 12 || 12) + " " + (n < 12 ? "AM" : "PM"); };
+  // Globe style names (web/features/look.js OPTS.style). T.lookOptions is the
+  // live list when look.js has loaded; this copy is only the fallback.
+  const STYLE_LABELS = {urchin: "Urchin", precision: "Precision", lumen: "Lumen", flow: "Flow", signal: "Signal",
+    rings: "Rings", ribbons: "Ribbons", horizon: "Horizon", plasma: "Plasma", liquid: "Liquid", nebula: "Nebula",
+    grid: "Grid", rain: "Rain", facet: "Facet", shards: "Shards", flock: "Flock", fireflies: "Fireflies",
+    field: "Field", strings: "Strings", atom: "Atom", orrery: "Orrery"};
+  function styleLabel(v) {
+    const opts = (T.lookOptions && T.lookOptions.style) || [];
+    const hit = opts.find(([, val]) => val === v);
+    if (hit) return hit[0];
+    return STYLE_LABELS[v] || String(v || "");
+  }
+  // Background Runner: a real iOS switch on the row. There is no dedicated
+  // background_runner setting — the one existing setting that turns background
+  // workers off is the shared daily budget (server/app.py: subagent_daily_usd,
+  // "0 turns workers off"), so the switch drives that same key through the same
+  // POST /api/settings every other setting uses. Off stores 0; on restores the
+  // last non-zero budget (0.25 when there never was one). No new key, no new
+  // endpoint. The switch's look is the app's own .switch (web/style.css).
+  // The row's value reads On/Off (the switch state) rather than the cap —
+  // "$0.25/day" next to the switch crowded the row so its own title ellipsized
+  // to "Background…"; the Worker Cap row still shows the cap value.
+  let lastCap = null; // last non-zero worker budget, restored when switched back on
+  function runnerRow(cap, setCap) {
+    const r = el("div", "st-row ios-row has-toggle");
+    const t = el("div", "st-txt");
+    t.append(el("b", null, "Background Runner"), el("span", null, "Routines and workers"));
+    const val = el("span", "ios-val", cap > 0 ? "On" : "Off");
+    const lab = el("label", "switch"), inp = el("input");
+    inp.type = "checkbox"; inp.setAttribute("switch", ""); inp.setAttribute("aria-label", "Background Runner");
+    inp.checked = cap > 0;
+    lab.append(inp, el("i"));
+    r.append(rowIcon("runner"), t, val, lab);
+    r.addEventListener("click", e => { if (e.target !== inp) inp.click(); });
+    inp.addEventListener("change", async () => {
+      const on = inp.checked;
+      if (T.state.demo) { inp.checked = !on; T.toast("Demo mode: settings change on the real server."); return; }
+      if (!on && cap > 0) lastCap = cap;
+      const target = on ? (lastCap != null ? lastCap : 0.25) : 0;
+      inp.disabled = true;
+      try {
+        await T.post("/api/settings", {subagent_daily_usd: target});
+        T.state.settings = Object.assign(T.state.settings || {}, {subagent_daily_usd: target});
+        setCap(target);
+        T.toast(on ? "Background Runner on." : "Background Runner off.");
+      } catch (e) { inp.checked = !on; T.toast("Couldn't save that."); }
+      inp.disabled = false;
+    });
+    return {row: r, sync(v) { cap = v; inp.checked = v > 0; val.textContent = v > 0 ? "On" : "Off"; }};
+  }
+  async function renderSettings() {
     buildSettingsHeadOnce();
     const box = el("div", "st");
+    box.append(el("p", "ax-note", "Loading…"));
+    stSh.body.replaceChildren(box);
+    // Values come from the same endpoints the Settings panels themselves read;
+    // each fetch is independent, so one failing leaves that row valueless rather
+    // than blanking the screen. In demo mode nothing is fetched: the panels
+    // themselves (models.js, account.js, approvals.js) skip their loads there too,
+    // so demo values fall back to local defaults (look style, 25¢ cap).
+    const demo = !!T.state.demo;
+    const settled = await Promise.allSettled([
+      demo ? Promise.reject(new Error("demo")) : T.api("/api/settings"),
+      demo ? Promise.reject(new Error("demo")) : T.api("/api/look"),
+      demo ? Promise.reject(new Error("demo")) : T.api("/api/models/status"),
+      demo ? Promise.reject(new Error("demo")) : T.api("/api/approvals/policy"),
+      demo ? Promise.reject(new Error("demo")) : T.api("/api/account"),
+      demo ? Promise.reject(new Error("demo")) : T.api("/api/connections"),
+    ]);
+    if (!box.isConnected) return;
+    const val = r => r.status === "fulfilled" ? r.value : null;
+    const fetchedSettings = val(settled[0]);
+    if (fetchedSettings) T.state.settings = Object.assign(T.state.settings || {}, fetchedSettings);
+    const settings = T.state.settings || {};
+    const look = val(settled[1]), models = val(settled[2]), policy = val(settled[3]);
+    const account = val(settled[4]), conns = val(settled[5]);
+    let cap = Number(settings.subagent_daily_usd ?? 0.25);
+    if (!Number.isFinite(cap)) cap = 0.25;
+    // the live values, each from its real source ("" = no single live value: the
+    // row keeps its subtitle and no value, rather than an invented one)
+    const lookStyle = (look && look.style) || (window.ThetaOrb && ThetaOrb.style) || "urchin";
+    const lookVal = styleLabel(lookStyle);
+    const everyday = models && Array.isArray(models.tiers) ? models.tiers.find(t => t.tier === "quick") : null;
+    const modelVal = everyday && everyday.models && everyday.models[0] ? everyday.models[0].model : "";
+    const autoN = Array.isArray(policy) ? policy.filter(r => r.auto).length : null;
+    const gatesVal = autoN == null ? "" : (autoN === 0 ? "Ask first" : autoN + " automatic");
+    const profileVal = (account && account.profile && (account.profile.name || account.profile.nickname)) || "";
+    const pushOn = T.store && T.store("protos:push") === "1"; // app.js pushOn(), same check
+    const quiet = Array.isArray(settings.quiet) ? settings.quiet : [22, 7];
+    const notifVal = pushOn ? "On · " + fmtHour(quiet[0]) + "–" + fmtHour(quiet[1]) : "Off";
+    const appsVal = Array.isArray(conns) ? conns.filter(c => c.connected).length + " connected" : "";
+    // the Worker Cap row and the Runner switch show the same budget; one setter
+    // keeps both in sync when the switch moves it.
+    let capValEl = null, runnerSync = null;
+    const setCap = v => {
+      cap = v;
+      if (capValEl) capValEl.textContent = fmtCap(v);
+      if (runnerSync) runnerSync(v);
+    };
     const group = (title, rows) => {
       box.append(el("div", "st-sec", title));
       const g = el("div", "st-group");
       for (const r of rows) g.append(r);
       box.append(g);
     };
+    box.replaceChildren();
+    const capRow = navRow("Worker Cap", "Daily budget for background workers", "agentwork", "cap", fmtCap(cap));
+    capValEl = capRow.querySelector(".ios-val");
+    const runner = runnerRow(cap, setCap);
+    runnerSync = v => runner.sync(v);
     group("Appearance", [
-      navRow("Look", "Accent, globe style and dots", "general"),
-      infoRow("Text Size", "Follows your device's text size"),
+      navRow("Look", "Accent, globe style and dots", "general", "look", lookVal),
+      infoRow("Text Size", "Follows your device's text size", "textsize", "System"),
     ]);
     group("Intelligence", [
-      navRow("Primary Model", "Which model answers, and Check", "general"),
-      navRow("Worker Cap", "Daily budget for background workers", "agentwork"),
+      navRow("Primary Model", "Which model answers, and Check", "general", "model", modelVal),
+      capRow,
     ]);
     group("Autonomy & Privacy", [
-      navRow("Background Runner", "Routines and workers", "agentwork"),
-      navRow("Approval Gates", "Ask first, or just do it", "security"),
-      navRow("Memory & Data", "What's stored, and your data", "data"),
+      runner.row,
+      navRow("Approval Gates", "Ask first, or just do it", "security", "gates", gatesVal),
+      navRow("Memory & Data", "What's stored, and your data", "data", "data", ""),
     ]);
     group("More Settings", [
-      navRow("Profile", "Name, photo, how Theta talks to you", "profile"),
-      navRow("Personalization", "Your instructions and preferences", "personalize"),
-      navRow("Places", "Home, work and the places you go", "places"),
-      navRow("Memory", "What Theta remembers about you", "memory"),
-      navRow("Chips", "Shortcuts and skills", "chips"),
-      navRow("Notifications", "Push and quiet hours", "notifications"),
-      navRow("Usage", "Cost, models and calls", "usage"),
-      navRow("Apps", "Connected apps and services", "connections"),
+      navRow("Profile", "Name, photo, how Theta talks to you", "profile", "profile", profileVal),
+      navRow("Personalization", "Your instructions and preferences", "personalize", "personalize", ""),
+      navRow("Places", "Home, work and the places you go", "places", "places", ""),
+      navRow("Memory", "What Theta remembers about you", "memory", "memory", ""),
+      navRow("Chips", "Shortcuts and skills", "chips", "chips", ""),
+      navRow("Notifications", "Push and quiet hours", "notifications", "notifications", notifVal),
+      navRow("Usage", "Cost, models and calls", "usage", "usage", ""),
+      navRow("Apps", "Connected apps and services", "connections", "apps", appsVal),
     ]);
-    stSh.body.replaceChildren(box);
   }
 })();

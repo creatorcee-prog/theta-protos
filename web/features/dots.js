@@ -52,16 +52,34 @@
   }
   // the flat dot-matrix grid from the design board: 11 x 7 round dots on pure black, denser and
   // brighter toward the center, dim toward the edges, all breathing on the shared 5.5 s breath.
+  // Living Dots: the breath is a slow radial wave (phase grows with distance from the center) with
+  // a small per-dot phase jitter, so the field shimmers organically in luminance instead of
+  // pulsing as one flat sheet. It also reacts, subtly and center-weighted: typing in Ask Theta...
+  // (fieldPulse, once per keystroke) sends a gentle brightening ripple toward the center that
+  // decays over ~3 s, and while voice input is held (fieldVoice(true)) the center glows
+  // steadily. Both are skipped with Reduce Motion (still() draws one fixed frame).
+  const fieldReact = {typeAt: -1e9, voice: false};
+  const fieldPulse = () => { fieldReact.typeAt = now(); };
+  const fieldVoice = v => { fieldReact.voice = !!v; };
   function gridField(g, W, H, t, o = {}) {
     const cols = o.cols || 11, rows = o.rows || 7, hc = o.hue ?? 195;
     const padX = 10, padY = 8, sx = (W - padX * 2) / (cols - 1), sy = (H - padY * 2) / (rows - 1);
+    // reaction strength this frame (0 when still): typing ripple decays, voice is a held glow
+    let react = 0;
+    if (!still()) {
+      const sinceType = t - fieldReact.typeAt;
+      const typing = sinceType >= 0 && sinceType < 3 ? Math.exp(-sinceType * 1.15) : 0;
+      const voice = fieldReact.voice ? .55 + .15 * Math.sin(t * 2) : 0;
+      react = Math.min(1, typing + voice);
+    }
     g.save(); g.globalCompositeOperation = "lighter";
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
       const x = padX + i * sx, y = padY + j * sy;
       const dx = (x - W / 2) / (W / 2), dy = (y - H / 2) / (H / 2), d = Math.min(1, Math.hypot(dx, dy));
-      const near = 1 - d, b = breath(t - d * 1.4);
-      const r = 1.5 + 1.7 * near + .5 * b * near;
-      const a = .16 + .74 * Math.pow(near, 1.5) + .1 * b * near;
+      const near = 1 - d, b = breath(t - d * 1.4 - .35 * Math.sin(i * 1.7 + j * 2.3));
+      const shim = .5 + .5 * Math.sin(t * .7 + i * 1.3 - j * 1.1);  // slow luminance shimmer
+      const r = 1.5 + 1.7 * near + .5 * b * near + react * .9 * near;
+      const a = .16 + .74 * Math.pow(near, 1.5) + .1 * b * near + .06 * shim * near + react * .28 * near;
       // center dots read almost white-cyan, edge dots dim cyan — all the same hue family
       g.fillStyle = near > .72 ? col(hc, 95, 88, a) : col(hc, 92, 66, a);
       g.shadowColor = col(hc, 95, 65, 1); g.shadowBlur = 3 + 7 * near;
@@ -321,7 +339,7 @@
   }
 
   window.ThetaDots = {TAU, clamp, ease, easeOut, bump, breath, rng, col, hue, hexHue, dot, orb, sphere, widget, still,
-    DOT_COLORS, DOT_ORDER, dotColor, glowDot, gridField,
+    DOT_COLORS, DOT_ORDER, dotColor, glowDot, gridField, fieldPulse, fieldVoice,
     fly, absorb, emitTo, fold, unfold, burst, headPoint, rectPoints, textPoints, edgePoints, centerOf,
     receipt, receiptWrap, foldCard, foldInto, landed, dotPoint};
   if (T) T.dots = window.ThetaDots;

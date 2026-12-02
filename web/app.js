@@ -1,5 +1,5 @@
 /* Theta: the phone app. Talks to the HTTP API in docs/SPEC.md; in demo mode (?demo=1, or no API) to demo.js.
- * Views: splash -> home <-> chat, plus full-screen sheets (Settings, with its tabs; Connections is one), the attach sheet, the "..." menu,
+ * Views: home <-> chat, plus full-screen sheets (Settings, with its tabs; Connections is one), the attach sheet, the "..." menu,
  * voice mode, and a login screen when the server answers 401.
  * Theta's status is its globe's motion (orb.js): idle, ack, working, speaking, waiting on you, done. Its typing bubble is
  * iMessage's with three tiny globes of its dots (web/features/dotchat.js); the dots engine is web/features/dots.js.
@@ -272,8 +272,10 @@
   }
 
   // ---------------------------------------------------------------- views and history
-  const views = ["splash", "login", "home", "chat"];
-  let view = "splash";
+  // no splash: the app launches straight into Home (view starts null so the first show()
+  // runs for real, instead of early-returning on an initial "home")
+  const views = ["login", "home", "chat"];
+  let view = null;
   // a wide window (a desktop browser) shows Home and the chat side by side instead of one phone column
   const WIDE = matchMedia("(min-width: 1000px) and (min-height: 520px)");
   const pair = n => WIDE.matches && (n === "home" || n === "chat");
@@ -282,9 +284,10 @@
     if (listeners.view) for (const fn of listeners.view) { try { fn({from: view, to: name}, {}); } catch (err) { console.error(err); } }  // before the switch: features see both pages
     const wasShown = !$(name).hidden;
     view = name;
-    for (const v of views) { const e = $(v); if (v === "splash") continue; e.hidden = !(v === name || (pair(name) && (v === "home" || v === "chat"))); }
+    for (const v of views) { const e = $(v); e.hidden = !(v === name || (pair(name) && (v === "home" || v === "chat"))); }
     const e = $(name);
-    if (!wasShown) { e.classList.remove("enter"); void e.offsetWidth; e.classList.add("enter"); }
+    // cross-fade between pages (150ms) instead of a hard DOM swap; the re-trigger replays it
+    if (!wasShown) { e.classList.remove("page-fade"); void e.offsetWidth; e.classList.add("page-fade"); }
     if (name === "chat" || (pair(name) && !wasShown)) { markRead(); requestAnimationFrame(() => { toBottom(false); }); }
     if (name === "home" || pair(name)) renderHome();
   }
@@ -339,7 +342,7 @@
 
   // ---------------------------------------------------------------- chat thread
   const scroller = $("scroller"), thread = $("thread"), jump = $("jump");
-  let stick = true, autoScroll = 0;
+  let stick = true, autoScroll = 0, prevTop = 0;
   const distBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
   function toBottom(smooth) {
     closeBar(); // a jump to the bottom (jump button, chat title, new content) dismisses the bar, as scrolling used to
@@ -352,6 +355,13 @@
     if (performance.now() > autoScroll) { stick = distBottom() < 90; if (stick) jump.hidden = true; }
     if (scroller.scrollTop < 160) loadEarlier();
     hideHint();
+    // scrolling up in a thread dismisses the keyboard (reading, not typing); only on a real
+    // user scroll, so programmatic jumps (new messages, focus) never steal the keyboard
+    if (scroller.scrollTop < prevTop - 8 && performance.now() - lastUserScroll < 800) {
+      const a = document.activeElement;
+      if (a && (a.id === "c-text" || a.id === "home-text")) a.blur();
+    }
+    prevTop = scroller.scrollTop;
   }, {passive: true});
   for (const ev of ["touchstart", "touchmove", "wheel"]) scroller.addEventListener(ev, () => { autoScroll = 0; lastUserScroll = performance.now(); }, {passive: true});
   jump.addEventListener("click", () => toBottom(true));
@@ -682,7 +692,7 @@
     const usedKey = "protos:acted:" + m.id, used = store(usedKey);
     for (const a of actions.slice(0, 4)) {
       if (!a || !a.label) continue;
-      const b = el("button", "act", String(a.label)); b.type = "button";
+      const b = el("button", "act pressable", String(a.label)); b.type = "button";
       if (used && used === String(a.label)) b.classList.add("picked");
       b.addEventListener("click", () => {
         if (wrap.classList.contains("used") || S.streaming) return;
@@ -949,7 +959,9 @@
       const local = {id: null, cid, role: "user", text: opts.show || text, t: Date.now() / 1000,
         meta: Object.assign(imgs.length ? {uploads: imgs.map(i => i.view || i.url), images: imgs.length} : {}, opts.effect ? {effect: opts.effect} : {},
           sendFiles.length ? {files: sendFiles} : {})};
-      row = item(local, {pending: true, anim: true, effectNow: true}); thread.append(row);
+      row = item(local, {pending: true, effectNow: true}); thread.append(row);
+      // optimistic: the message is on screen the moment you tap, with a 180ms slide-up + fade
+      row.querySelectorAll(".msg").forEach(b => b.classList.add("msg-in"));
       if (opts.effect === "slam") { thread.classList.remove("jolt"); void thread.offsetWidth; thread.classList.add("jolt"); setTimeout(() => thread.classList.remove("jolt"), 700); }
     }
     let ub = row.querySelector(".msg.text") || row.querySelector(".msg");
@@ -1116,7 +1128,8 @@
       const j = await post("/api/chat/steer", Object.assign({bot: BOT, text}, opts.show ? {show: opts.show} : {}));
       if (j && j.mode === "steered" && j.user) {
         remember(j.user);
-        const row = item(j.user, {anim: true}); const pend = thread.querySelector(".pending-row");
+        const row = item(j.user, {}); row.querySelectorAll(".msg").forEach(b => b.classList.add("msg-in"));
+        const pend = thread.querySelector(".pending-row");
         thread.insertBefore(row, pend && pend.isConnected ? pend : null); regroup(); follow(true); haptic("light");
         return j.user;
       }
@@ -1706,7 +1719,6 @@
   const openTheta = async () => { if (BOT === "theta" || await switchAgent("theta")) openChat(); };
   $("home-bot").addEventListener("click", openTheta);
   $("home-new").addEventListener("click", async () => { await openTheta(); setTimeout(() => ta.focus(), 50); });
-  $("home-me").addEventListener("click", () => go(Object.assign({}, cur(), {sheet: "settings"})));
   $("home-apps").addEventListener("click", () => go(Object.assign({}, cur(), {sheet: "settings", tab: "connections"})));
 
   // search what's loaded of the chat
@@ -1721,7 +1733,7 @@
     const hits = [...S.msgs.values()].filter(m => (m.text || "").toLowerCase().includes(q)).sort((a, b) => b.id - a.id).slice(0, 30);
     if (!hits.length) box.append(Theta.empty("i-search", "No matches", "Nothing in your chat has those words. Try fewer, or ask Theta.", ["Ask Theta", () => { openChat(); }]));
     for (const m of hits) {
-      const r = el("button", "result"); r.setAttribute("role", "listitem");
+      const r = el("button", "result pressable"); r.setAttribute("role", "listitem");
       r.append(el("small", null, (m.role === "user" ? "You" : "Theta") + " · " + new Date(m.t * 1000).toLocaleDateString([], {month: "short", day: "numeric"}) + " " + fmtTime(m.t)));
       const s = el("span"), text = plainText(m.text), i = text.toLowerCase().indexOf(q), from = Math.max(0, i - 40);
       s.append((from ? "…" : "") + text.slice(from, i), el("mark", null, text.slice(i, i + q.length)), text.slice(i + q.length, i + q.length + 120));
@@ -1733,7 +1745,7 @@
   }
 
   // ---------------------------------------------------------------- chat header
-  $("chat-back").addEventListener("click", () => { if (history.state && history.state.v === "chat") history.back(); else go({v: "home"}); });
+  // no back button: the = drawer button navigates (Home is one tap away in the drawer)
   $("chat-name").addEventListener("click", () => toBottom(true));
   function hideMenu() { $("menu").hidden = true; }
   $("chat-more").addEventListener("click", e => { e.stopPropagation(); $("menu").hidden = !$("menu").hidden; });
@@ -2096,7 +2108,6 @@
   function needLogin() {
     if (!S.authed && view === "login") return;
     S.authed = false;
-    if (view === "splash") return; // shown when the splash ends
     showLogin();
   }
   // "Theta 0.3.0 · server 0.3.0 (aaad836)": if the two differ, the phone is on old files
@@ -2163,7 +2174,10 @@
       const v = window.visualViewport, top = Math.max(0, Math.round(v.offsetTop));
       root.style.setProperty("--vh", Math.round(v.height) + "px");
       if (appEl) appEl.style.transform = top ? `translateY(${top}px)` : "";
+      const wasKb = root.classList.contains("kb");
       root.classList.toggle("kb", window.innerHeight - v.height > 120 || screen.height - v.height > 200);
+      // the keyboard just opened over the chat: keep the newest message in view above it
+      if (!wasKb && root.classList.contains("kb") && view === "chat" && stick) toBottom(false);
     };
     const later = () => { if (!raf) raf = requestAnimationFrame(fit); };
     visualViewport.addEventListener("resize", later);
@@ -2198,27 +2212,17 @@
   }
   async function boot() {
     history.replaceState({v: "home"}, "", location.href);
-    const splash = $("splash"), sorb = ThetaOrb.mount($("splash-orb"), {dots: 520, radiusPx: 53, hdr: true});
-    let skip;
-    // the full opening (about 2 s, at 1.4x) once a day; every other open plays it 3x faster (about 1 s)
-    const today = new Date().toDateString(), full = store("theta:opened") !== today;
-    store("theta:opened", today);
-    // the first open of the day plays the whole opening, a little brisker (it held Home back about 3.2 s), and a tap skips it
-    const opening = new Promise(res => { skip = res; sorb.opening(store("theta:opening") || "converge", res, full ? 1.4 : 3); });
-    splash.addEventListener("click", () => skip(), {once: true});
+    show("home"); // straight into Home: no splash, no artificial wait; content fills in as it loads
     const ready = (async () => {
       const st = await detect();
       if (st === "none") { S.demo = true; S.demoAuto = true; }
       if (st === "down") { renderHome(); offline(); return; }
       try { await loadAll(); } catch (e) { if (!(e instanceof AuthError)) { renderHome(); offline(); } }
     })();
-    await Promise.all([Promise.race([opening, new Promise(r => setTimeout(r, full ? 2900 : 1500))]), ready]);
+    await ready;
     const target = Q.get("m");
     if (!S.authed) showLogin();
-    else if (target) { show("home"); openChat(Number(target)); }
-    else show("home");
-    splash.classList.add("out");
-    setTimeout(() => { splash.hidden = true; sorb.destroy(); }, 480);
+    else if (target) openChat(Number(target));
     if (target) { const u = new URL(location.href); u.searchParams.delete("m"); history.replaceState(history.state, "", u.href); }
   }
   window.ThetaApp = {send, poll, state: S, md}; // for tests and the console
@@ -2245,7 +2249,21 @@
     suggest: t => setSuggest(t),  // the suggested next message in the box (server/suggest.py; tests)  // the header globe's state (a voice note playing makes it speak)
     logo: c => appIcon(c), // the app tile used in Connections: a brand logo when web/logos.js has one
     // fn(message, rowEl, bubbleEl) runs for every message shown; add to rowEl, build DOM nodes only (no innerHTML)
-    decorate(fn) { decorators.push(fn); },
+    // Features load after boot, so history may already be on screen when a decorator registers: give the new
+    // decorator its turn on the rows already rendered, or a voice note shows its raw [voice:...] marker when
+    // the feature loses the load race. Each row gets each decorator exactly once (rows rendered later get it
+    // from item() instead).
+    decorate(fn) {
+      decorators.push(fn);
+      try {
+        for (const row of thread.querySelectorAll(".item[data-key]")) {
+          const m = S.msgs.get(Number(String(row.dataset.key).slice(1)));
+          if (!m) continue;
+          const main = row.querySelector(".msg.text") || row.querySelector(".msg");
+          try { fn(m, row, main); } catch (err) { console.error(err); }
+        }
+      } catch (err) { console.error(err); }
+    },
     // a renderer for one kind of card in meta.cards (weather, link, event, connect...): fn(card, msg) -> element
     card(type, fn) { cardKinds[type] = fn; },
     // render one card dict through its registered renderer (workspace threads use this for

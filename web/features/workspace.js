@@ -1021,24 +1021,72 @@
     // inside the modal. position:fixed still anchors to the viewport once the sheet's open
     // animation has finished (and the sheet is inset:0, so even during it the box matches).
     sh.root.append(d);
-    let y0 = null, dy = 0;
+    // Drag-to-dismiss, mirroring dialogs.js dragToClose (.sheet.bottom): the detent
+    // is a plain fixed div, not a .sheet.bottom, so dialogs.js's observer never
+    // binds it — this is its only drag handler. Same shape: top-strip-or-grab
+    // start (lists still scroll), rubber-band past the top detent, 80px or a
+    // 0.5 px/ms downward fling to close, spring snap-back, scrim dimming with
+    // drag progress. The close clears the owner's ref (ctxSheet/swSheet), so a
+    // drag-dismissed detent re-opens on the next tap instead of needing two.
+    // (The old basic drag did d.remove() without clearing the ref, leaving a
+    // stale detached node behind.)
+    const RM = matchMedia("(prefers-reduced-motion: reduce)");
+    const SHEET_SPRING = "cubic-bezier(0.22, 1, 0.36, 1)";
+    const scrimOf = () => document.getElementById("scrim");
+    const closeDetent = () => {
+      if (ctxSheet === d) ctxSheet = null;
+      if (swSheet === d) swSheet = null;
+      d.remove();
+    };
+    let y0 = null, dy = 0, lastDy = 0, lastT = 0, dragging = false;
     d.addEventListener("pointerdown", e => {
+      if (d._flingT) { clearTimeout(d._flingT); d._flingT = null; d.style.transition = ""; d.style.transform = ""; }
+      if (d._paintT) { clearTimeout(d._paintT); d._paintT = null; }
+      if (e.button != null && e.button !== 0) return;
       const r = d.getBoundingClientRect();
-      if (e.clientY - r.top > 56 && !e.target.closest(".grab")) return;
-      y0 = e.clientY; dy = 0; d.style.transition = "none";
+      if (e.clientY - r.top > 56 && !e.target.closest(".grab")) return; // only from the top strip, so lists still scroll
+      y0 = e.clientY; dy = 0; lastDy = 0; lastT = performance.now(); dragging = false;
       try { d.setPointerCapture(e.pointerId); } catch (err) {}
     });
     d.addEventListener("pointermove", e => {
       if (y0 == null) return;
-      dy = Math.max(0, e.clientY - y0); d.style.transform = "translateY(" + dy + "px)";
+      const raw = e.clientY - y0;
+      if (!dragging) { if (Math.abs(raw) < 4) return; dragging = true; d.style.transition = "none"; }
+      lastDy = dy; lastT = performance.now();
+      dy = raw < 0 ? raw * 0.3 : raw; // rubber-band past the top detent
+      if (!RM.matches) {
+        d.style.transform = "translateY(" + dy.toFixed(1) + "px)";
+        const s = scrimOf();
+        if (s && !s.hidden) s.style.opacity = String(Math.max(0, 1 - Math.max(0, dy) / d.getBoundingClientRect().height));
+      }
     });
     const end = () => {
       if (y0 == null) return;
-      y0 = null; d.style.transition = ""; d.style.transform = "";
-      if (dy > 80) d.remove();
+      const vel = (dy - lastDy) / Math.max(1, performance.now() - lastT); // px per ms, last segment
+      y0 = null;
+      const s = scrimOf();
+      const clearPaint = () => { d.style.transition = ""; d.style.transform = ""; if (s) { s.style.transition = ""; s.style.opacity = ""; } };
+      if (dy > 80 || vel > 0.5) {
+        if (RM.matches) { clearPaint(); closeDetent(); return; }
+        d.style.transition = "transform .26s " + SHEET_SPRING;
+        d.style.transform = "translateY(110%)";
+        if (s && !s.hidden) { s.style.transition = "opacity .26s ease"; s.style.opacity = "0"; }
+        d._flingT = setTimeout(() => {
+          d._flingT = null;
+          if (!d.isConnected || d.style.transform !== "translateY(110%)") return; // already gone, or grabbed again meanwhile
+          clearPaint(); closeDetent();
+        }, 260);
+      } else {
+        if (!RM.matches) {
+          d.style.transition = "transform .32s " + SHEET_SPRING;
+          d.style.transform = "";
+          if (s && !s.hidden) { s.style.transition = "opacity .32s ease"; s.style.opacity = ""; }
+          d._paintT = setTimeout(() => { d._paintT = null; clearPaint(); }, 340);
+        } else clearPaint();
+      }
     };
     d.addEventListener("pointerup", end); d.addEventListener("pointercancel", end);
-    d.addEventListener("keydown", e => { if (e.key === "Escape") d.remove(); });
+    d.addEventListener("keydown", e => { if (e.key === "Escape") closeDetent(); });
     return d;
   }
   let ctxSheet = null;

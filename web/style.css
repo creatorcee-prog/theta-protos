@@ -53,7 +53,6 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 
 #app { position: fixed; inset: 0; height: var(--vh); overflow: hidden; }
 .view { position: absolute; inset: 0; overflow: hidden; background: var(--bg); }
-.view.enter { animation: viewIn .32s var(--ease); }
 @keyframes viewIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
 /* round buttons, like the stencil: dark disc, hairline ring */
@@ -79,10 +78,6 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 .btn-dark:active { background: var(--fill-2); }
 .btn-dark.on { background: var(--fill); color: var(--muted); }
 
-/* ---------- splash ---------- */
-#splash { display: grid; place-items: center; z-index: 30; transition: opacity .45s ease; }
-#splash.out { opacity: 0; pointer-events: none; }
-#splash-orb { position: absolute; inset: 0; width: 100%; height: 100%; }
 
 /* ---------- login ---------- */
 #login { display: grid; place-items: center; padding: calc(var(--sat) + 20px) 24px calc(var(--sab) + 20px); }
@@ -103,7 +98,6 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 .topbar > * { pointer-events: auto; }
 .topbar .round { width: 44px; height: 44px; background: rgba(44, 44, 48, .5); border: 1px solid rgba(255, 255, 255, .1);
   -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); }
-#home-me { color: var(--text-2); }
 .home-mid { position: absolute; left: 0; right: 0; top: calc(var(--sat) + 92px); display: grid; justify-items: center; }
 .home-bot { display: grid; justify-items: center; gap: 2px; padding: 8px 18px; border-radius: var(--r-xl); max-width: 92vw; }
 .home-orb-wrap { position: relative; width: 220px; height: 220px; margin: -30px 0 -34px; }
@@ -517,7 +511,6 @@ html.no-usage .usage.bare:not(:has(.voted)) { display: none; }
 html.wide #app { width: min(1120px, 100vw - 48px); }
 html.wide #home { right: auto; width: 460px; border-right: 1px solid rgba(255, 255, 255, 0.08); }
 html.wide #chat { left: 461px; }
-html.wide #chat-back { visibility: hidden; }
 html.wide #chat .thread, html.wide #chat .composer-wrap > * { max-width: 720px; margin-left: auto; margin-right: auto; }
 /* desktop Settings: a centered column, not rows stretched across the whole window */
 html.wide #settings .sheet-head, html.wide #settings .settings-body { max-width: 720px; margin-left: auto; margin-right: auto; }
@@ -845,3 +838,220 @@ html.p3 { --im-blue: color(display-p3 0.0392 0.5176 1); }
    then truncate through the ellipsis rules already on .wk-grow and .wk-histrow span. Scoped to
    #workers so Home's .wk block is untouched. */
 #workers .wk > * { min-width: 0; }
+
+/* ================= 7.5 → 9.5 polish: A-living (fragment appended at integration) ================= */
+/* A-living.css — Living Dots motion system + Calendar/Workers polish (theta-protos "7.5 → 9.5").
+ * FRAGMENT: appended to web/style.css at integration. Do NOT redefine these keyframes
+ * elsewhere — other polish fragments only USE the names below.
+ *
+ * Shared keyframes (exact names, for every agent):
+ *   dot-breathe — 3–4 s ease-in-out opacity/glow breathe (month-grid density dots, done-row check)
+ *   dot-radar   — calm continuous halo pulse, ring scales up and fades (now-dot halo, waiting dot)
+ *   dot-ripple  — one quick expanding ring that fades (day switch / event tap on the Dot-Dial)
+ *   orbit-spin  — continuous 360° rotation (Celestial micro-orbits; same frames as agentwork's
+ *                 inline wkOrbit, kept so the orbit keeps working before this fragment lands)
+ *   dot-wave    — staggered 3-dot wave/glow (the typing loader's timing, as a DOM utility:
+ *                 .lv-wave > * staggers children by .15 s; the canvas loader in dotchat.js
+ *                 implements the same wave with the same phase offsets)
+ * All motion is transform/opacity only (GPU-accelerated) and is cleanly disabled under
+ * prefers-reduced-motion: reduce (the canvas painters in dots.js draw one still frame there).
+ *
+ * Utility classes: .lv-breathe .lv-radar .lv-ripple .lv-orbit .lv-wave
+ */
+
+/* ---- shared keyframes ---- */
+@keyframes dot-breathe {
+  0%, 100% { opacity: .55; transform: scale(.85); }
+  50% { opacity: 1; transform: scale(1.12); }
+}
+@keyframes dot-radar {
+  0% { transform: scale(.55); opacity: .8; }
+  100% { transform: scale(2.1); opacity: 0; }
+}
+@keyframes dot-ripple {
+  0% { transform: scale(.94); opacity: .9; }
+  100% { transform: scale(1.1); opacity: 0; }
+}
+@keyframes orbit-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes dot-wave {
+  0%, 60%, 100% { transform: translateY(0); opacity: .45; }
+  30% { transform: translateY(-4px); opacity: 1; }
+}
+/* settle for a worker row that just finished (Workers DONE): fade + drop into place */
+@keyframes wk-settle {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---- utilities (other agents: apply these, don't redefine them) ---- */
+.lv-breathe { animation: dot-breathe 3.5s ease-in-out infinite; }
+.lv-radar { animation: dot-radar 2.4s ease-out infinite; }
+.lv-ripple { animation: dot-ripple .9s ease-out both; }
+.lv-orbit { animation: orbit-spin 2.4s linear infinite; }
+.lv-wave > * { animation: dot-wave 1.2s ease-in-out infinite; }
+.lv-wave > *:nth-child(2) { animation-delay: .15s; }
+.lv-wave > *:nth-child(3) { animation-delay: .3s; }
+
+/* ---- Calendar: month-grid density dots breathe in place (stagger set inline) ---- */
+#calendar .cal-dots i { animation: dot-breathe 3.5s ease-in-out infinite; }
+
+/* ---- Calendar: Day | Month toggle lives inline in the sheet head now ----
+ * The seg moves out of the body (reclaiming its ~48 px row above the Dot-Dial /
+ * Monthly grid) and sits top-right. The Demo pill stays out of the head
+ * entirely (render() leaves it empty) — with the toggle inline there is no
+ * room for "Calendar" + toggle + pill at 390 px. */
+#calendar .sheet-head .cal-seg { margin: 0; flex: none; }
+#calendar .sheet-head .cal-seg button { padding: 6px 14px; }
+#calendar .sheet-head .count-pill { padding: 6px 10px; font-size: var(--fs-sm); }
+
+/* ---- Calendar: Dot-Dial ripple (JS adds .rippling on day switch / event tap) ----
+ * The ring sits exactly on the dial's dot ring: the dial is square, its dots orbit at
+ * radius min(W,H)/2 - 36, so inset:36px traces it at any size. */
+#calendar .cal-dial.rippling::after {
+  content: ""; position: absolute; inset: 36px; border-radius: 50%;
+  border: 1px solid rgba(79,211,255,.55); pointer-events: none;
+  animation: dot-ripple .9s ease-out both;
+}
+
+/* ---- Workers: waiting-for-OK amber dot gets a calm radar halo ---- */
+.wk-amber { position: relative; }
+.wk-amber::after {
+  content: ""; position: absolute; inset: -5px; border-radius: 50%;
+  border: 1px solid rgba(251,191,36,.7); pointer-events: none;
+  animation: dot-radar 2.4s ease-out infinite;
+}
+
+/* ---- Workers: Celestial micro-orbit speed states (JS toggles the classes) ----
+ * Base spin stays the inline wkOrbit (2.4 s) so the orbit works before this fragment
+ * lands; these only retime it. .is-busy = a live tool call (doing line present);
+ * a worker that just finished settles via its DONE row instead. */
+.wk-orbit.is-busy > b { animation-duration: 1.1s; }
+.wk-just-done { animation: wk-settle .9s ease-out both; }
+.wk-just-done .wk-check { animation: dot-breathe 3.5s ease-in-out 1; }
+
+/* ---- Chat typing loader: calm resting state (JS adds .dt-calm when the turn's
+ * activity reports done, before the bubble is replaced by the reply) ---- */
+.dt-bub.dt-calm canvas { opacity: .85; }
+
+/* ---- reduced motion: everything above stops cleanly ---- */
+@media (prefers-reduced-motion: reduce) {
+  .lv-breathe, .lv-radar, .lv-ripple, .lv-orbit, .lv-wave > *,
+  #calendar .cal-dots i, #calendar .cal-dial.rippling::after,
+  .wk-amber::after, .wk-just-done, .wk-just-done .wk-check,
+  .wk-orbit > b { animation: none !important; }
+}
+
+/* ================= 7.5 → 9.5 polish: B-interaction (fragment appended at integration) ================= */
+/* B-interaction.css — interaction-feel fragment for the 7.5 → 9.5 polish pass.
+ * Appended to web/style.css at integration. Do NOT edit web/style.css for these.
+ * All animation here is transform / opacity only, and respects prefers-reduced-motion.
+ * The shared dot keyframes (dot-breathe, dot-radar, dot-ripple, orbit-spin, dot-wave)
+ * come from the motion fragment — they are used here, never redefined. */
+
+/* ---- press feedback: glass cards, pills, circular buttons (JS adds .pressable) ---- */
+/* (style.css already squeezes every button at :active; .pressable pins the exact 0.97
+   for the surfaces the polish pass calls out. Appended after style.css, so it wins.) */
+.pressable { transition: transform .15s cubic-bezier(.2, .8, .2, 1); }
+.pressable:active { transform: scale(.97); }
+
+/* ---- optimistic user message: subtle slide-up + fade-in, 180ms ---- */
+.msg-in { animation: msgIn .18s ease-out; }
+@keyframes msgIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* ---- page transitions: 150ms cross-fade between Home, Chat, Workspaces, Artifacts, Today ---- */
+.page-fade { animation: pageFadeIn .15s ease; }
+@keyframes pageFadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---- chat header scrim: a #000000-to-transparent gradient + blur so scrolled bubbles
+   never collide behind the Theta title ---- */
+.chat-scrim {
+  background: linear-gradient(to bottom, #000000 0%, rgba(0, 0, 0, .88) 55%, rgba(0, 0, 0, 0) 100%);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+/* ---- horizontal scroll-fade masks for overflowing pill rows ---- */
+.fade-x {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pressable:active { transform: none; }
+  .msg-in, .page-fade { animation: none; }
+}
+
+/* ================= 7.5 → 9.5 polish: C-rows (fragment appended at integration) ================= */
+/* C-rows.css — Workspaces / Artifacts / Apps / Settings rows ("7.5 → 9.5" polish).
+ * FRAGMENT: appended to web/style.css at integration. Only the component classes
+ * the JS in web/features/projects.js, artifacts.js and appconnect.js adds; nothing
+ * here redefines a shared keyframe — the workspace card dot reuses the motion
+ * agent's .lv-breathe utility (dot-breathe, A-living.css), and the Chain of
+ * Thought calm-ease below is a plain transition, not a keyframe.
+ *
+ * Specificity note: the JS-injected <style> blocks in those feature files land in
+ * document.head after the stylesheet link, so any rule that overrides one of them
+ * is written one specificity level higher (e.g. .af .af-pills button beats
+ * .af-pills button). Rules for brand-new classes need no such bump.
+ */
+
+/* ---- Workspaces: the glowing color dot on a workspace card ----
+ * Size and shape here; the per-workspace color (cyan / violet / mint, picked
+ * deterministically from the id) rides inline as background + box-shadow
+ * (projects.js wsCard, same pattern as app.js's avatar tint), and the breathe
+ * comes from .lv-breathe on the same element. */
+.pj-wsdot { flex: none; width: 8px; height: 8px; border-radius: 50%; align-self: center; }
+
+/* ---- Artifacts: tighter filter pills + right-edge scroll fade ----
+ * The pill row scrolls horizontally by design; the fade (toggled by artifacts.js
+ * only while there is more to scroll to, the look.js .lk-row.more-r pattern) is
+ * the affordance, so a pill never reads as cut off mid-word. */
+.af .af-pills button { padding: 6px 12px; }
+.af-pills.fade-x-r {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+}
+
+/* ---- Apps: monochrome SVG icons in the app disc ----
+ * The disc itself is the existing .ax-ic; this only sizes the SVG inside it
+ * (sprite <use> or the small inline stroke SVGs appconnect.js draws). */
+.ax-ic.app-ico svg { width: 20px; height: 20px; display: block; }
+
+/* ---- Settings: native iOS rows ----
+ * .ios-ico is the 28px monochrome icon disc on the left of each row;
+ * .ios-val is the active value in muted text next to the chevron (or the
+ * Background Runner switch), ellipsized rather than cut mid-word. The switch
+ * itself is the app's existing .switch (web/style.css), reused as-is. */
+.ios-ico { flex: none; width: 28px; height: 28px; border-radius: 8px;
+  background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.08);
+  display: grid; place-items: center; color: var(--text); }
+.ios-ico svg { width: 18px; height: 18px; display: block; }
+.ios-val { flex: none; max-width: 38%; color: var(--muted); font-size: var(--fs-sm);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ios-row.has-toggle .ios-val { max-width: 26%; }
+
+/* ---- Workspace Chain of Thought: ease into the calm resting state ----
+ * At finishTurn (workspace.js syncCotHead) the dots get .ws-calm, which drops
+ * the wsArch wave animation for a frozen, dimmed arch. A transition on the same
+ * properties eases them down from wherever the wave was instead of snapping —
+ * the DOM equivalent of the chat loader's rest() (dotchat.js: the calm factor
+ * eases toward 1 over ~1s and .dt-calm flips past .5). The transition only
+ * runs when the animation is removed; while the wave runs, the animation wins.
+ * Reduced motion stays instant, matching the existing rule in workspace.js. */
+.ws-cot .ws-dots i { transition: opacity .9s ease, transform .9s ease; }
+@media (prefers-reduced-motion: reduce) {
+  .ws-cot .ws-dots i { transition: none; }
+}
+
+/* ================= 7.5 → 9.5 polish: integration fixes (coordinator) ================= */
+/* Calendar head: the base .sheet-head h2 clamps to 2 lines with overflow-wrap:
+ * anywhere, so "Calendar" wrapped as "Calen / dar" once the Day | Month toggle
+ * moved inline next to the Demo pill. One line + ellipsis here; the = button,
+ * toggle and pill all fit at 390 px. */
+#calendar .sheet-head h2 { white-space: nowrap; -webkit-line-clamp: 1; overflow-wrap: normal; text-overflow: ellipsis; }
+/* Settings Background Runner row: the title needs 166 px but its .st-txt only
+ * gets 160 px (icon + On value + 52 px switch + 12 px gaps). Tightening the
+ * gaps on toggle rows frees 12 px so "Background Runner" fits whole. */
+.ios-row.has-toggle { gap: 8px; }

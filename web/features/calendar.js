@@ -148,6 +148,12 @@
       };
       const calHeadBtn = sh.root.querySelector(".sheet-head button");
       if (calHeadBtn) calHeadBtn.replaceWith(drawerBtn());
+      // the Day | Month toggle moves inline into the head, top-right: its body row
+      // (~48 px) is gone, so the Dot-Dial / Monthly grid sit higher. The Demo pill
+      // stays out of the head entirely (render() leaves it empty) — with the toggle
+      // inline there is no room for "Calendar" + toggle + pill at 390 px.
+      const head = sh.root.querySelector(".sheet-head");
+      if (head && seg.parentNode !== head) head.insertBefore(seg, sh.pill);
     }
     const body = sh.body;
     T.menu("Calendar", document.getElementById("i-cal") ? "i-cal" : "i-grid", "calendar");
@@ -182,11 +188,11 @@
     const shift = n => {
       if (mode === "month") { monthCursor = new Date(monthCursor.getFullYear(), monthCursor.getMonth() + n, 1); }
       else { week = addDays(week, 7 * n); day = addDays(day, 7 * n); }
-      render(); load();
+      render(); load(); ripple();
     };
     prev.addEventListener("click", () => shift(-1));
     next.addEventListener("click", () => shift(1));
-    todayBtn.addEventListener("click", () => { day = new Date(); week = monday(day); monthCursor = new Date(day.getFullYear(), day.getMonth(), 1); render(); load(); });
+    todayBtn.addEventListener("click", () => { day = new Date(); week = monday(day); monthCursor = new Date(day.getFullYear(), day.getMonth(), 1); render(); load(); ripple(); });
     plus.addEventListener("click", () => { form.hidden = !form.hidden; if (!form.hidden) { fDate.value = ymd(day); fTitle.focus(); } });
 
     // swipe: the strip moves by a week, the agenda by a day
@@ -200,7 +206,7 @@
     }
     swipe(strip, shift);
     swipe(mgrid, shift);
-    swipe(agenda, n => { day = addDays(day, n); const w = monday(day); if (w.getTime() !== week.getTime()) { week = w; load(); } render(); });
+    swipe(agenda, n => { day = addDays(day, n); const w = monday(day); if (w.getTime() !== week.getTime()) { week = w; load(); } render(); ripple(); });
 
     // ---- which events fall on a day
     function onDay(e, d) {
@@ -225,25 +231,42 @@
         g.fillStyle = "rgba(255,255,255,.45)"; g.fillText(labels[k], cx + Math.cos(a) * (R + 22), cy + Math.sin(a) * (R + 22)); }
       for (let i = 0; i < N; i++) {
         const mins = i * (1440 / N), a = ang(mins), x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R, major = i % 6 === 0;
-        let color = null;
+        let color = null, evStart = 0;
         for (const e of todays) {
           const s = new Date(e.start), en = new Date(e.end || e.start), sm = s.getHours() * 60 + s.getMinutes();
           let em = en.getHours() * 60 + en.getMinutes();
           if (en > s && (en.getDate() !== s.getDate() || en.getMonth() !== s.getMonth() || en.getFullYear() !== s.getFullYear())) em = 1440;
-          if (mins >= sm && mins < em) { color = e.color || "#888"; break; }
+          if (mins >= sm && mins < em) { color = e.color || "#888"; evStart = sm; break; }
         }
-        if (color) { if (D && D.glowDot) D.glowDot(g, x, y, major ? 5.5 : 5, color, .95);
-          else { g.fillStyle = color; g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.fill(); } }
+        if (color) {
+          // an event's dots breathe softly, phased by when the event starts
+          const br = D && D.breath ? D.breath(t - (evStart / 1440) * 5.5) : 1, rr = (major ? 5.5 : 5) * (1 + .12 * br);
+          if (D && D.glowDot) D.glowDot(g, x, y, rr, color, .8 + .2 * br);
+          else { g.fillStyle = color; g.globalAlpha = .8 + .2 * br; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; } }
         else { g.fillStyle = major ? "rgba(255,255,255,.55)" : "rgba(255,255,255,.28)";
           g.beginPath(); g.arc(x, y, major ? 4 : 2.6, 0, Math.PI * 2); g.fill(); }
       }
-      // now: a white dot on the ring when looking at today
+      // now: a white dot on the ring when looking at today, with a calm continuous
+      // radar halo — one ring expands and fades on a 2.4 s cycle (drawn once, still,
+      // with Reduce Motion, where t is fixed)
       if (ymd(day) === ymd(new Date())) { const n = new Date(), a = ang(n.getHours() * 60 + n.getMinutes());
-        const x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R;
+        const x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R, ph = (((t % 2.4) + 2.4) % 2.4) / 2.4;
+        g.strokeStyle = `rgba(255,255,255,${((1 - ph) * .35).toFixed(3)})`; g.lineWidth = 1;
+        g.beginPath(); g.arc(x, y, 6 + ph * 14, 0, Math.PI * 2); g.stroke();
         if (D && D.glowDot) D.glowDot(g, x, y, 6, "#ffffff", 1);
         g.fillStyle = "#fff"; g.beginPath(); g.arc(x, y, 3.6, 0, Math.PI * 2); g.fill(); }
     }
     function ensureDial() { const D = window.ThetaDots; if (!dialWidget && D && D.widget) dialWidget = D.widget(dialCv, drawDial); if (dialWidget) dialWidget.kick(); else if (!ensureDial._retry) { ensureDial._retry = true; setTimeout(() => { ensureDial._retry = false; if (mode === "day") ensureDial(); }, 400); } }
+    // a quick ripple along the dial's ring when the day changes or an event is tapped:
+    // a CSS ring (A-living.css .cal-dial.rippling::after, inset:36px) traces the dot ring
+    // exactly, so the canvas draw stays untouched. Day mode only — the dial is hidden
+    // in Month view, where the day change shows as the white-circle selection instead.
+    function ripple() {
+      if (mode !== "day" || !dialWrap.isConnected) return;
+      dialWrap.classList.remove("rippling"); void dialWrap.offsetWidth; dialWrap.classList.add("rippling");
+      clearTimeout(ripple._t); ripple._t = setTimeout(() => dialWrap.classList.remove("rippling"), 950);
+      ensureDial();
+    }
     const half = v => String(Math.round(v * 2) / 2);
     function paintDialCenter() {
       const list = events.filter(e => onDay(e, day) && !e.all_day).sort((a, b) => new Date(a.start) - new Date(b.start));
@@ -267,11 +290,14 @@
       dialTitle.textContent = next.title || "(no title)";
       dialPill.textContent = (mins <= 0 ? "On now" : mins < 60 ? `In ${mins}m` : `In ${Math.floor(mins / 60)}h ${mins % 60}m`) + " · " + freeTxt;
     }
-    // the shared dot-density row under a date: one glowing dot per source, at most three
+    // the shared dot-density row under a date: one glowing dot per source, at most three.
+    // Each dot breathes on dot-breathe (A-living.css), staggered so the cluster shimmers.
     function dayDots(d) {
       const dots = el("span", "cal-dots");
       for (const c of [...new Set(events.filter(e => onDay(e, d)).map(e => e.color))].slice(0, 3)) {
-        const i2 = el("i"); i2.style.background = c; i2.style.boxShadow = `0 0 6px ${c}`; dots.append(i2);
+        const i2 = el("i"); i2.style.background = c; i2.style.boxShadow = `0 0 6px ${c}`;
+        i2.style.animationDelay = `${(dots.childElementCount * .12).toFixed(2)}s`;
+        dots.append(i2);
       }
       return dots;
     }
@@ -296,7 +322,7 @@
           b.setAttribute("aria-pressed", String(ymd(d) === ymd(day)));
           b.setAttribute("aria-label", d.toLocaleDateString([], {weekday: "long", month: "long", day: "numeric"}));
           b.append(el("span", "cal-mnum", String(d.getDate())), dayDots(d));
-          b.addEventListener("click", () => { day = d; render(); });
+          b.addEventListener("click", () => { day = d; render(); ripple(); });
           mgrid.append(b);
         }
       } else {
@@ -310,12 +336,16 @@
           b.setAttribute("aria-pressed", String(ymd(d) === ymd(day)));
           b.setAttribute("aria-label", d.toLocaleDateString([], {weekday: "long", month: "long", day: "numeric"}));
           b.append(el("small", null, d.toLocaleDateString([], {weekday: "short"}).slice(0, 3)), el("b", null, String(d.getDate())));
-          b.addEventListener("click", () => { day = d; render(); });
+          b.addEventListener("click", () => { day = d; render(); ripple(); });
           strip.append(b);
         }
         paintDialCenter(); ensureDial();
       }
-      sh.pill.textContent = demo() ? "Demo" : "";
+      // No Demo pill in the head: with the Day | Month toggle inline there is no
+      // room for "Calendar" + toggle + pill at 390 px (the title clipped to
+      // "Cale…"). Demo-ness is already signaled in the body ("Demo mode:
+      // nothing is connected."), and in normal mode the pill is empty/hidden.
+      sh.pill.textContent = "";
       agenda.replaceChildren();
       const list = events.filter(e => onDay(e, day)).sort((a, b) => (b.all_day - a.all_day) || (new Date(a.start) - new Date(b.start)));
       if (mode === "month") {
@@ -324,7 +354,7 @@
           el("em", null, `${list.length} EVENT${list.length === 1 ? "" : "S"}`));
         const dialBtn = el("button", "cal-dial-link", "Day Dial ↗"); dialBtn.type = "button";
         dialBtn.setAttribute("aria-label", "Open the day dial for " + day.toLocaleDateString([], {month: "long", day: "numeric"}));
-        dialBtn.addEventListener("click", () => { week = monday(day); setMode("day"); });
+        dialBtn.addEventListener("click", () => { week = monday(day); setMode("day"); ripple(); });
         head.append(t, dialBtn); agenda.append(head);
       }
       if (!list.length) agenda.append(info.loading ? el("p", "empty", "Loading…") : T.empty("i-cal", "Nothing on this day", "A free day. Tap + to add something, or ask Theta to plan it."));
@@ -337,6 +367,8 @@
     }
     function row(e) {
       const r = el("div", "cal-ev"), dot = el("span", "cal-dot");
+      // tapping an event ripples the Dot-Dial's ring (day view); the row itself stays display-only
+      r.addEventListener("click", () => ripple());
       dot.style.background = e.color || "#888"; dot.style.boxShadow = `0 0 8px ${e.color || "#888"}`;
       const when = el("div", "cal-when");
       if (e.all_day) when.textContent = "All day";

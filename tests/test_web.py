@@ -138,7 +138,7 @@ class WebApp(unittest.TestCase):
         # the redesigned Projects tab renders the Workspaces segment itself (segmented
         # control + workspace cards from /api/workspaces), not via workspace.js projectsSection
         pj = read("features/projects.js")
-        self.assertIn("pj-seg", pj, "Projects has the Workspaces | Watching | Artifacts segmented control")
+        self.assertIn("pj-seg", pj, "Projects has the Workspaces | Watching segmented control")
         self.assertIn("/api/workspaces", pj, "Projects lists workspaces from the API")
         self.assertIn("wsCard", pj, "Projects renders workspace cards")
         drawer = read("features/drawer.js")
@@ -204,6 +204,47 @@ class WebApp(unittest.TestCase):
                       "dialogs.js close() pops history for a top-level sheet")
         # the Workspace header carries the = button next to its close button
         self.assertIn("drawerBtn", read("features/workspace.js"))
+
+    def test_polish_7_5_to_9_5(self):
+        # The "7.5 -> 9.5" polish pass: no splash, no old back/avatar buttons, the
+        # Workspaces list is two tabs with dot cards, and the shared motion system.
+        html = read("index.html")
+        self.assertNotIn('id="splash"', html, "the splash screen is gone: the app opens straight into Home")
+        for gone in ("chat-back", "chat-new", "home-me"):
+            self.assertNotIn(f'id="{gone}"', html, f"index.html still has #{gone}")
+        pj = read("features/projects.js")
+        self.assertIn('const TABS = [["workspaces", "Workspaces"], ["watching", "Watching"]];', pj,
+                      "Workspaces | Watching only — the Artifacts tab moved to its own page")
+        self.assertIn("pj-wsdot", pj, "workspace cards carry the glowing color dot")
+        self.assertIn('"Active Workers"', pj, "running workers pin under an Active Workers header")
+        self.assertIn('"Workspaces"', pj, "the workspace list has its own Workspaces header")
+        # workspace cards never render a summary line (cleanSummary is legacy-row only now)
+        ws_card = pj[pj.index("function wsCard"):pj.index("function runningRow")]
+        self.assertNotIn("pj-sum", ws_card, "the workspace card shows no instructions/summary line")
+        css = read("style.css")
+        for kf in ("dot-breathe", "dot-radar", "dot-ripple", "orbit-spin", "dot-wave"):
+            self.assertIn("@keyframes " + kf, css, "shared motion keyframe " + kf)
+        for util in (".lv-breathe", ".lv-radar", ".lv-ripple", ".lv-orbit", ".lv-wave"):
+            self.assertIn(util, css, "living-dot utility " + util)
+        self.assertIn(".lv-breathe, .lv-radar, .lv-ripple, .lv-orbit, .lv-wave > *,",
+                      css, "the living-dot utilities are disabled under prefers-reduced-motion")
+        self.assertIn(".pressable:active", css, "press feedback (.pressable, scale .97)")
+        self.assertIn(".msg-in", css, "message-in animation")
+        # the chat header is = / Theta / ... on a scrim; the drawer goes Home via history
+        drawer = read("features/drawer.js")
+        self.assertIn('history.state.v === "chat"', drawer, "drawer Home nav falls back to history.back() from chat")
+        self.assertIn("chat-scrim", html, "the chat header sits on a scrim")
+        # Artifacts filter pills fade at the right edge while more remain to scroll
+        self.assertIn("fade-x-r", read("features/artifacts.js"), "Artifacts pills get the right-edge fade")
+        # Settings: iOS rows with live values, Background Runner as a real switch
+        ac = read("features/appconnect.js")
+        self.assertIn("ios-ico", ac, "Settings rows have monochrome iOS icons")
+        self.assertIn("ios-val", ac, "Settings rows show the live value next to ›")
+        self.assertIn('aria-label", "Background Runner"', ac, "Background Runner is a real toggle switch")
+        # Apps: Connected pins to the top, monochrome SVG icons, short subtitles
+        self.assertIn('"Connected"', ac, "Apps pins Connected at the top")
+        self.assertIn("app-ico", ac, "app rows use monochrome SVG icons, not letter boxes")
+        self.assertIn("SHORT_SUB", ac, "app subtitles are shortened to a few words")
 
     def test_workspace_api_contract(self):
         ws = read("features/workspace.js")
