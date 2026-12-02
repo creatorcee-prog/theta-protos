@@ -1,6 +1,7 @@
-/* projects: the Projects tab (server/projects.py, server/watches.py, server/workspaces.py).
- * iOS-native layout: a "Projects" header with a circular dark-glass + (new Workspace), a
- * Workspaces | Watching | Artifacts segmented control, glass cards on a #000 canvas.
+/* projects: the Workspaces screen (server/projects.py, server/watches.py, server/workspaces.py).
+ * iOS-native layout: a "Workspaces" header with a = drawer button and a circular dark-glass + (new Workspace), a
+ * Workspaces | Watching | Artifacts segmented control, glass cards on a #000 canvas, clean bottom safe-area
+ * spacing (no pill composer: the sheet is a list, and the chat composer is one drawer tap away).
  * - Workspaces: one card per workspace — title, a clean 1–2 line summary derived from its
  *   own instructions (first non-blank line, verbatim, truncated; no summary line at all
  *   when there is none — nothing is invented), and compact metadata
@@ -22,17 +23,17 @@
   if (!T) return;
   const style = document.createElement("style");
   style.textContent = `
-.pj { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px calc(96px + env(safe-area-inset-bottom)); max-width: 640px; margin: 0 auto; background: #000; }
+.pj { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px calc(24px + env(safe-area-inset-bottom)); max-width: 640px; margin: 0 auto; background: #000; }
 .pj h3 { margin: 14px 4px 2px; font-size: var(--fs-xs); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 /* header (in .sheet-head, replacing the sheet's default head as workspace.js does):
-   X close, "Projects" title, circular dark-glass + */
+   = drawer button, "Workspaces" title, circular dark-glass + */
 .pj-head { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; }
-.pj-x, .pj-plus { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255,255,255,.12);
+.pj-menu, .pj-plus { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255,255,255,.12);
   background: rgba(255,255,255,.06); color: var(--text); display: flex; align-items: center; justify-content: center; padding: 0;
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
-.pj-x svg { width: 16px; height: 16px; }
+.pj-menu { font-size: 20px; font-weight: 700; line-height: 1; padding-bottom: 2px; }
 .pj-plus { font-size: 22px; line-height: 1; }
-.pj-title { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-xl); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-title { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-xl); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* segmented control: Workspaces | Watching | Artifacts */
 .pj-seg { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
 .pj-seg button { flex: 1; min-width: 0; border: 0; border-radius: 999px; padding: 8px 4px; background: none; color: var(--text-2);
@@ -86,26 +87,39 @@
   const sh = T.sheet("projects", "Projects & watches", () => render());
   T.menu("Projects & watches", "i-book", "projects");
 
-  // Custom header (same pattern as workspace.js): X close on the left — a button with
-  // aria-label="Close" inside .sheet-head, so dialogs.js Escape/close keeps working —
-  // "Projects" title, circular dark-glass + on the right.
-  const head = sh.root.querySelector(".sheet-head");
-  const xBtn = el("button", "pj-x"); xBtn.type = "button"; xBtn.setAttribute("aria-label", "Close");
-  xBtn.append(T.svg("i-close")); xBtn.addEventListener("click", () => T.close());
-  const plus = el("button", "pj-plus", "+"); plus.type = "button"; plus.setAttribute("aria-label", "New workspace");
-  plus.addEventListener("click", () => {
-    if (T.state.demo) { T.toast("Demo mode: creating is off."); return; }
-    // Same destination as the old "+ New Workspace" link (workspace.js projectsSection):
-    // the workspace switcher, whose inline Create is the create flow. openSwitcher()
-    // itself is private to workspace.js, so this opens the workspace sheet — its
-    // refresh() opens the switcher when no workspace is loaded yet, and the title
-    // switcher reaches it otherwise.
-    T.close();
-    setTimeout(() => T.open("workspace"), 300);
-  });
-  const headWrap = el("div", "pj-head");
-  headWrap.append(xBtn, el("h2", "pj-title", "Projects"), plus);
-  head.replaceChildren(headWrap);
+  // Custom header (same pattern as workspace.js): = drawer button on the left — the
+  // shell's T.drawerButton() when it exists, else a local = that opens T.drawer or
+  // goes back — "Workspaces" title, circular dark-glass + on the right. No X close:
+  // the drawer is the way out of a top-level view. Built lazily on first render, not
+  // at load, so the header always uses the shell's button even if load order changes.
+  let headDone = false;
+  function drawerBtn() {
+    if (T.drawerButton) { try { const b = T.drawerButton(); if (b) return b; } catch (e) {} }
+    const b = el("button", "pj-menu", "="); b.type = "button"; b.setAttribute("aria-label", "Open menu");
+    b.addEventListener("click", () => {
+      if (T.drawer && typeof T.drawer.open === "function") T.drawer.open();
+      else T.close();
+    });
+    return b;
+  }
+  function buildHeadOnce() {
+    if (headDone) return; headDone = true;
+    const head = sh.root.querySelector(".sheet-head");
+    const plus = el("button", "pj-plus", "+"); plus.type = "button"; plus.setAttribute("aria-label", "New workspace");
+    plus.addEventListener("click", () => {
+      if (T.state.demo) { T.toast("Demo mode: creating is off."); return; }
+      // Same destination as the old "+ New Workspace" link (workspace.js projectsSection):
+      // the workspace switcher, whose inline Create is the create flow. openSwitcher()
+      // itself is private to workspace.js, so this opens the workspace sheet — its
+      // refresh() opens the switcher when no workspace is loaded yet, and the title
+      // switcher reaches it otherwise.
+      T.close();
+      setTimeout(() => T.open("workspace"), 300);
+    });
+    const headWrap = el("div", "pj-head");
+    headWrap.append(drawerBtn(), el("h2", "pj-title", "Workspaces"), plus);
+    head.replaceChildren(headWrap);
+  }
 
   // ---- state ---------------------------------------------------------------
   let tab = "workspaces"; // Workspaces | Watching | Artifacts; kept across opens
@@ -189,6 +203,7 @@
 
   // ---- render ------------------------------------------------------------------
   async function render() {
+    buildHeadOnce();
     const my = ++seq;
     const box = el("div", "pj");
     const seg = el("div", "pj-seg"); seg.setAttribute("role", "tablist"); seg.setAttribute("aria-label", "Projects sections");

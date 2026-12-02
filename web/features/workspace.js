@@ -1,7 +1,7 @@
 /* workspace: a focused space for one project (job hunt, trip, money) with its own files,
  * instructions and memory, its own threads, and artifacts the model saves as it works.
  * Entry: the Projects sheet gets a "Workspaces" section at its top; tapping one opens this
- * full-screen sheet. The Projects tab stays active while it is open (see tabbar.js sheetTab).
+ * full-screen sheet. The drawer keeps Workspaces active while it is open (see drawer.js currentPage).
  * DOM nodes only, never raw HTML strings with server or model text. Uses window.Theta.
  * API surface (server/workspaces.py, per the shared design contract):
  *   GET/POST /api/workspaces, GET/POST/DELETE /api/workspaces/<id>
@@ -15,9 +15,12 @@
  *   POST /api/workspaces/handoff/accept {packet_id} — the handoff card's move (cards.js R.handoff).
  *   POST /api/workspaces/<id>/compact {thread_id?} — one-tap compaction; gauge is
  *     used_tokens ~= chars//4 over a 100_000-token budget.
- *   GET .../artifacts, GET .../artifacts/<aid>, POST .../artifacts/<aid>/run-background {goal?}
+ *   GET .../artifacts, GET .../artifacts/<aid>, POST .../artifacts/<aid>/run-background {goal?, ping_chat?}
  *     — the handoff goes through bg_tasks.start, so the result lands in the main Theta chat
- *     + push; there is no client-side background mechanism, and none is invented here.
+ *     + push; there is no client-side background mechanism, and none is invented here. ping_chat
+ *     opts the finish into one concise Primary Chat status message with the new artifact version
+ *     attached (server/bg_tasks._maybe_ping_chat); it only fires for a workspace artifact that
+ *     actually got a new version.
  *   POST .../memory {op: add|remove, fact|index}, POST .../instructions {text}
  * The client only ever sends the compact manifest (filename + 1-line summary); the backend
  * owns prompt injection and never gets full file contents in a chat request. */
@@ -33,14 +36,13 @@
   style.textContent = `
 /* Workspace: true-black canvas, dark glass over #000, hairlines. All selectors ws- scoped. */
 #workspace.sheet.full { background: #000; }
-/* The floating tab bar (.tb-float) is a body-level fixed element at z-index 40, above #app's
-   stacking context, so no z-index inside the sheet can put the composer above it — hide the
-   floating bar while the workspace sheet is open instead. The Projects tab stays .on
-   (tabbar.js sheetTab), only the floating bar is hidden, and it returns on every other screen. */
-body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
 #workspace .sheet-head { padding-top: 10px; }  /* the sheet itself already adds var(--sat) (.sheet.full);
   adding it again here put the header a whole safe-area too low on notched phones (128px at sat=59px) */
-.ws-head { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; }
+.ws-head { display: flex; align-items: center; gap: 5px; width: 100%; min-width: 0; }
+/* the = drawer button is 32px here (not the shared 46px .round): at 390px the subtitle
+   "theta@home · Balanced ⌄" needs 155px and only had 109px with a 46px = plus the old X */
+.ws-head .drawer-btn { width: 32px; height: 32px; }
+.ws-head .drawer-btn svg { width: 16px; height: 16px; }
 .ws-x { flex: none; width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(255,255,255,.12);
   background: rgba(255,255,255,.06); color: var(--text); display: flex; align-items: center; justify-content: center; padding: 0; }
 .ws-x svg { width: 16px; height: 16px; }
@@ -340,11 +342,20 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
   const feed = el("div", "ws-feed");
   sh.body.replaceChildren(feed);
 
-  // compact header (replaces the sheet's default head): X circle + "Workspace ⌄" title with
-  // "theta@home · Balanced ⌄" subtitle + ••• menu + Context (N) pill. The close button keeps
-  // aria-label="Close" as a direct child of .sheet-head so dialogs.js finds it.
-  const xBtn = el("button", "ws-x"); xBtn.type = "button"; xBtn.setAttribute("aria-label", "Close");
-  xBtn.append(svg("i-close")); xBtn.addEventListener("click", () => T.close());
+  // compact header (replaces the sheet's default head): = drawer button + "Workspace ⌄" title with
+  // "theta@home · Balanced ⌄" subtitle + ••• menu + Context (N) pill. No X close button: the
+  // restyled sheets in this shell close via the back gesture / Escape (dialogs.js pops the
+  // sheet's history entry) or the ••• menu's Close workspace item — and the X's 32px plus a
+  // 46px = is what the subtitle needed at 390px to stop clipping (it needs 155px, had 109px).
+  // the unified top bar's = drawer button (drawer.js loads before workspace.js, so T.drawerButton
+  // exists; fallback opens the drawer directly). 32px here, not the shared 46px .round, so the
+  // subtitle still fits (see .ws-head .drawer-btn below).
+  const drawerBtn = (() => {
+    if (T.drawerButton) { try { const b = T.drawerButton(); if (b) return b; } catch (e) {} }
+    const b = el("button", "ws-x"); b.type = "button"; b.setAttribute("aria-label", "Menu");
+    b.append(document.createTextNode("=")); b.addEventListener("click", () => T.drawer ? T.drawer.open() : T.close());
+    return b;
+  })();
   const titleBtn = el("button", "ws-title", "Workspace ⌄"); titleBtn.type = "button";
   titleBtn.addEventListener("click", () => openSwitcher());
   const subBtn = el("button", "ws-sub", "theta@home · Balanced ⌄"); subBtn.type = "button";
@@ -355,7 +366,7 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
   ctxPill.addEventListener("click", () => openContext());
   const moreBtn = el("button", "ws-more"); moreBtn.type = "button"; moreBtn.setAttribute("aria-label", "Workspace options");
   moreBtn.append(svg("i-more")); moreBtn.addEventListener("click", e => openWsMenu(e.currentTarget));
-  const headWrap = el("div", "ws-head"); headWrap.append(xBtn, titles, ctxPill, moreBtn);
+  const headWrap = el("div", "ws-head"); headWrap.append(drawerBtn, titles, ctxPill, moreBtn);
   head.replaceChildren(headWrap);
 
   // composer in the sheet foot
@@ -476,6 +487,7 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
       {label: "Developer details: " + (S.devDetails ? "on" : "off"), fn: () => { S.devDetails = !S.devDetails; refresh(); }},
       {label: "Rename workspace…", fn: () => renameWorkspace()},
       {label: "Delete workspace", fn: () => deleteWorkspace()},
+      {label: "Close workspace", fn: () => T.close()},
     ]);
   }
   async function renameWorkspace() { if (S.ws) await renameWorkspaceById(S.ws); }
@@ -886,7 +898,10 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
       ? `/api/workspaces/${encodeURIComponent(S.ws.id)}/artifacts/${encodeURIComponent(a.id)}/run-background`
       : `/api/artifacts/${encodeURIComponent(a.id)}/run-background`;
     try {
-      await post(url, {});
+      // ping_chat: the tap itself opts the run's finish into one concise Primary Chat status
+      // message with the new artifact version attached (server/bg_tasks._maybe_ping_chat); it
+      // only fires for a workspace artifact that actually got a new version.
+      await post(url, {ping_chat: true});
       T.toast("Running in the background — the result lands in main Theta chat + push.");
     } catch (e) { T.toast("Couldn't start the background run."); }
     if (btn) btn.disabled = false;
@@ -1325,8 +1340,16 @@ body:has(#workspace:not([hidden])) .tb-float { display: none !important; }
       listEl.append(c);
     }
   }
+  // No workspace open yet: the Workspaces list is the Projects sheet on its Workspaces
+  // segment. (The switcher detent lives inside the workspace sheet, so opening it here
+  // created it hidden — the empty-Composer Work tap showed nothing at all.)
+  function openWorkspacesList() {
+    T.open("projects");
+    const b = [...document.querySelectorAll('#projects [role="tab"]')].find(x => x.textContent.trim() === "Workspaces");
+    if (b && b.getAttribute("aria-selected") !== "true") b.click();
+  }
   T.workspace = {
-    open: (id, threadId) => (id ? openWorkspace(id, threadId) : (S.ws ? T.open("workspace") : openSwitcher())),
+    open: (id, threadId) => (id ? openWorkspace(id, threadId) : (S.ws ? T.open("workspace") : openWorkspacesList())),
     openArtifact,
     projectsSection,
   };

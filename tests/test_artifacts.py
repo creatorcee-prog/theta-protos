@@ -97,8 +97,8 @@ check("workspace update_artifact still works through the hook",
 CAPTURED = {}
 
 
-def fake_start(bot, title, goal, max_steps=None, now=None):
-    CAPTURED.update(bot=bot, title=title, goal=goal)
+def fake_start(bot, title, goal, max_steps=None, now=None, **kw):
+    CAPTURED.update(bot=bot, title=title, goal=goal, **kw)
     return {"id": "b1", "title": title, "goal": goal, "state": "queued"}
 
 
@@ -127,6 +127,11 @@ check("run-background works for a global artifact too",
 check("the global background goal says to leave workspace out",
       "Global artifact (no workspace)" in CAPTURED["goal"]
       and f"update_artifact with artifact_id={gid} (leave workspace out" in CAPTURED["goal"], CAPTURED["goal"])
+rec = workspaces.run_artifact_background(ws["id"], latest_scoped["id"], ping_chat=True)
+check("run-background passes the chat ping through (workspace, artifact, opt-in)",
+      rec["id"] == "b1" and CAPTURED.get("ping_chat") is True
+      and CAPTURED.get("workspace_id") == ws["id"]
+      and CAPTURED.get("artifact_id") == latest_scoped["id"], CAPTURED)
 
 # ---------------------------------------------------------------- the tool loads in Main Chat on deliverable words
 names = tools.pick_tools("draft a cover letter for the Acme role", ())

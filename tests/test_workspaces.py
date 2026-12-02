@@ -183,8 +183,8 @@ check("a save inside the turn emits an artifact event",
 CAPTURED = {}
 
 
-def fake_start(bot, title, goal, max_steps=None, now=None):
-    CAPTURED.update(bot=bot, title=title, goal=goal)
+def fake_start(bot, title, goal, max_steps=None, now=None, **kw):
+    CAPTURED.update(bot=bot, title=title, goal=goal, **kw)
     return {"id": "b1", "title": title, "goal": goal, "state": "queued"}
 
 

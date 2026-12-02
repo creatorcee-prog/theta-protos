@@ -311,3 +311,175 @@
   T.parseArtifactTable = parseArtifactTable;
   window.ThetaArtifacts = {renderArtifactContent, artifactSheetActions, parseArtifactTable, tableToCSV, artifactLanguage};
 })();
+
+/* Artifacts: the top-level Artifacts screen (no-tab-bar shell). One list from GET /api/artifacts,
+ * filtered client-side by kind and by title search; a tap opens the full-screen rendered viewer
+ * that already exists (T.workspace.openArtifact — sandboxed iframe for HTML, styled table,
+ * syntax-highlighted code, Markdown). No new endpoint, no viewer rebuild. */
+(() => {
+  "use strict";
+  const T = window.Theta;
+  if (!T) return;
+  const el = T.el;
+  const style = document.createElement("style");
+  style.textContent = `
+.af { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px calc(24px + env(safe-area-inset-bottom)); max-width: 640px; margin: 0 auto; background: #000; }
+.af-head { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; }
+.af-menu, .af-search { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255,255,255,.12);
+  background: rgba(255,255,255,.06); color: var(--text); display: flex; align-items: center; justify-content: center; padding: 0;
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.af-menu { font-size: 20px; font-weight: 700; line-height: 1; padding-bottom: 2px; }
+.af-search svg { width: 17px; height: 17px; }
+.af-title { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-xl); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.af-q { display: flex; gap: 8px; align-items: center; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08);
+  border-radius: 999px; padding: 0 14px; height: 40px; }
+.af-q svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
+.af-q input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: var(--fs-body); color: var(--text); }
+.af-pills { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 0; }
+.af-pills::-webkit-scrollbar { display: none; }
+.af-pills button { flex: none; border: 1px solid rgba(255,255,255,.08); border-radius: 999px; padding: 7px 14px;
+  background: rgba(255,255,255,.05); color: var(--text-2); font: inherit; font-size: var(--fs-sm); font-weight: 600; }
+.af-pills button[aria-selected="true"] { background: rgba(255,255,255,.14); color: var(--text); border-color: rgba(255,255,255,.14); }
+.af-list { display: flex; flex-direction: column; gap: 10px; }
+.af-card { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); border-radius: 18px; padding: 14px 16px;
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; cursor: pointer;
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.af-grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.af-titlerow { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.af-titlerow b { font-size: var(--fs-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.af-ver { flex: none; font-size: var(--fs-2xs); font-weight: 700; color: var(--text-2); background: rgba(255,255,255,.08);
+  border-radius: 999px; padding: 3px 8px; }
+.af-sub { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--muted); font-size: var(--fs-sm); }
+.af-sub span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.af-kind { flex: none; font-size: var(--fs-2xs); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2);
+  background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.08); border-radius: 999px; padding: 3px 8px; }
+.af-chev { flex: none; color: var(--muted); font-size: 20px; }
+.af-note { color: var(--muted); font-size: var(--fs-sm); margin: 6px 2px; }
+`;
+  document.head.append(style);
+
+  function drawerBtn() {
+    if (T.drawerButton) { try { const b = T.drawerButton(); if (b) return b; } catch (e) {} }
+    const b = el("button", "af-menu", "="); b.type = "button"; b.setAttribute("aria-label", "Open menu");
+    b.addEventListener("click", () => {
+      if (T.drawer && typeof T.drawer.open === "function") T.drawer.open();
+      else T.close();
+    });
+    return b;
+  }
+  // Built lazily on first render, not at load, so the header always uses the shell's
+  // button even if load order changes.
+  let headDone = false;
+  function buildHeadOnce() {
+    if (headDone) return; headDone = true;
+    const head = sh.root.querySelector(".sheet-head");
+    const searchBtn = el("button", "af-search"); searchBtn.type = "button"; searchBtn.setAttribute("aria-label", "Search artifacts");
+    searchBtn.append(T.svg("i-search"));
+    searchBtn.addEventListener("click", () => {
+      if (!searchRow) return;
+      searchRow.hidden = !searchRow.hidden;
+      if (!searchRow.hidden) { const inp = searchRow.querySelector("input"); if (inp) inp.focus(); }
+    });
+    const headWrap = el("div", "af-head");
+    headWrap.append(drawerBtn(), el("h2", "af-title", "Artifacts"), searchBtn);
+    head.replaceChildren(headWrap);
+  }
+  // "text" artifacts are plain prose, so they filter with the Docs pill; the other
+  // kinds map one-to-one (server/workspaces.py create_artifact kinds).
+  const KIND_LABEL = {markdown: "Markdown", text: "Markdown", table: "Table", code: "Code", html: "HTML"};
+  const PILLS = [["all", "All"], ["docs", "Docs"], ["tables", "Tables"], ["code", "Code"], ["html", "HTML"]];
+  const PILL_KIND = {docs: ["markdown", "text"], tables: ["table"], code: ["code"], html: ["html"]};
+  const fmtRel = ts => {
+    const t = Number(ts) || 0, ms = t > 1e12 ? t : t * 1000, s = Math.max(0, (Date.now() - ms) / 1000);
+    if (s < 60) return "just now";
+    if (s < 3600) return Math.floor(s / 60) + "m ago";
+    if (s < 86400) return Math.floor(s / 3600) + "h ago";
+    if (s < 86400 * 7) return Math.floor(s / 86400) + "d ago";
+    return new Date(ms).toLocaleDateString([], {month: "short", day: "numeric"});
+  };
+
+  const sh = T.sheet("artifacts", "Artifacts", () => render());
+  let filter = "all", query = "", rows = [], state = "idle", seq = 0, listEl = null, searchRow = null;
+
+  function demoRows() {
+    // the demo workspace's five artifacts (mirrors workspace.js DEMO.artifacts, list fields only)
+    const now = Date.now() / 1000;
+    return [
+      {id: 1, workspace_id: "demo", title: "Cover Letter", version: 1, kind: "text", workspace_name: "Job hunt", created_at: now - 300},
+      {id: 2, workspace_id: "demo", title: "Landing Page Draft", version: 1, kind: "html", workspace_name: "Job hunt", created_at: now - 600},
+      {id: 3, workspace_id: "demo", title: "Pricing Comparison", version: 1, kind: "table", workspace_name: "Job hunt", created_at: now - 900},
+      {id: 4, workspace_id: "demo", title: "Debounce Helper", version: 1, kind: "code", workspace_name: "Job hunt", created_at: now - 1200},
+      {id: 5, workspace_id: "demo", title: "Launch Report", version: 1, kind: "markdown", workspace_name: "Job hunt", created_at: now - 1500},
+    ];
+  }
+  async function load() {
+    if (T.state.demo) { rows = demoRows(); state = "done"; return; }
+    state = "loading";
+    try { rows = ((await T.api("/api/artifacts?limit=50")).artifacts || []).slice(0, 50); state = "done"; }
+    catch (e) { state = "error"; }
+  }
+  function visible() {
+    const q = query.trim().toLowerCase();
+    return rows.filter(a => {
+      if (filter !== "all" && !(PILL_KIND[filter] || []).includes(a.kind)) return false;
+      if (q && !String(a.title || "").toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }
+  function card(a) {
+    const c = el("button", "af-card"); c.type = "button";
+    const g = el("div", "af-grow"), tr = el("div", "af-titlerow");
+    tr.append(el("b", null, a.title || "(no title)"), el("span", "af-ver", "v" + (a.version || 1)));
+    const sub = el("div", "af-sub");
+    sub.append(el("span", "af-kind", KIND_LABEL[a.kind] || a.kind || "Doc"),
+      el("span", null, [a.workspace_name || "Global", a.created_at ? fmtRel(a.created_at) : ""].filter(Boolean).join(" · ")));
+    g.append(tr, sub);
+    c.append(g, el("span", "af-chev", "›"));
+    // the full-screen rendered viewer already exists (workspace.js renderArtifactSheet):
+    // wire the tap to it, do not rebuild it.
+    c.addEventListener("click", () => {
+      if (T.workspace && T.workspace.openArtifact) T.workspace.openArtifact(a);
+      else T.toast("Couldn't open that artifact.");
+    });
+    return c;
+  }
+  function renderList() {
+    if (!listEl || !listEl.isConnected) return;
+    listEl.replaceChildren();
+    if (state === "loading") { listEl.append(el("p", "af-note", "Loading artifacts…")); return; }
+    if (state === "error") { listEl.append(el("p", "af-note", "Couldn't load artifacts.")); return; }
+    const show = visible();
+    if (!show.length) listEl.append(el("p", "af-note", query || filter !== "all" ? "Nothing matches." : "No artifacts yet. Artifacts saved in a workspace show up here."));
+    for (const a of show) listEl.append(card(a));
+  }
+  async function render() {
+    buildHeadOnce();
+    const my = ++seq;
+    const box = el("div", "af");
+    searchRow = el("div", "af-q"); searchRow.hidden = true;
+    searchRow.append(T.svg("i-search"));
+    const inp = el("input"); inp.type = "search"; inp.placeholder = "Search artifacts"; inp.setAttribute("aria-label", "Search artifacts");
+    inp.value = query;
+    inp.addEventListener("input", () => { query = inp.value; renderList(); });
+    searchRow.append(inp);
+    const pills = el("div", "af-pills"); pills.setAttribute("role", "tablist"); pills.setAttribute("aria-label", "Filter artifacts by kind");
+    for (const [id, label] of PILLS) {
+      const b = el("button", null, label); b.type = "button"; b.setAttribute("role", "tab");
+      b.setAttribute("aria-selected", String(filter === id));
+      b.addEventListener("click", () => {
+        if (filter === id) return;
+        filter = id;
+        pills.querySelectorAll("button").forEach(x => x.setAttribute("aria-selected", String(x === b)));
+        renderList();
+      });
+      pills.append(b);
+    }
+    listEl = el("div", "af-list");
+    box.append(searchRow, pills, listEl);
+    sh.body.replaceChildren(box);
+    renderList();
+    await load();
+    if (my !== seq || !listEl.isConnected) return;
+    renderList();
+  }
+})();

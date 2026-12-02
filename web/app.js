@@ -1753,13 +1753,17 @@
   // ---------------------------------------------------------------- sheets
   const sheetOpeners = {};
   function openSheet(name) {
-    const e = $(name); e.classList.remove("closing"); e.hidden = false;
+    const e = $(name); clearTimeout(e._closeT); // cancel a pending hide from closeSheetEl (see below)
+    e.classList.remove("closing"); e.hidden = false;
     if (name === "settings") loadSettings();
     if (sheetOpeners[name]) { try { sheetOpeners[name](e); } catch (err) { console.error(err); } }
   }
   function closeSheetEl(e) {
     if (REDUCE.matches) { e.hidden = true; return; }
-    e.classList.add("closing"); setTimeout(() => { e.hidden = true; e.classList.remove("closing"); }, 250);
+    // the hide runs on a 250ms timer, so a sheet re-opened inside that window was hidden again by the
+    // pending timer. Keep the timer per element and cancel it on re-open (openSheet) and on re-close.
+    e.classList.add("closing"); clearTimeout(e._closeT);
+    e._closeT = setTimeout(() => { e.hidden = true; e.classList.remove("closing"); }, 250);
   }
   document.querySelectorAll(".sheet.full [data-close]").forEach(b => b.addEventListener("click", () => {
     // a Settings page opened from the list is two steps deep: close goes back past both

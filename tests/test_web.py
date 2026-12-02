@@ -131,8 +131,8 @@ class WebApp(unittest.TestCase):
         self.assertIn("proactive: true", demo)
 
     def test_workspace_feature(self):
-        # features.js loads it, the Projects sheet lists it at the top, and the tab bar
-        # keeps Projects active while a workspace is open (web/features/tabbar.js sheetTab)
+        # features.js loads it, the Projects sheet lists it at the top, and the drawer
+        # keeps Workspaces active while a workspace is open (web/features/drawer.js currentPage)
         self.assertIn('FEATURES.push("workspace")', read("features.js"), "features.js loads the workspace feature")
         self.assertTrue(os.path.isfile(os.path.join(WEB, "features", "workspace.js")), "features/workspace.js")
         # the redesigned Projects tab renders the Workspaces segment itself (segmented
@@ -141,9 +141,9 @@ class WebApp(unittest.TestCase):
         self.assertIn("pj-seg", pj, "Projects has the Workspaces | Watching | Artifacts segmented control")
         self.assertIn("/api/workspaces", pj, "Projects lists workspaces from the API")
         self.assertIn("wsCard", pj, "Projects renders workspace cards")
-        tabbar = read("features/tabbar.js")
-        self.assertIn('"workspace"', tabbar)
-        self.assertIn('return "projects"', tabbar, "the Workspace screen keeps the Projects tab active")
+        drawer = read("features/drawer.js")
+        self.assertIn('"workspaces"', drawer)
+        self.assertIn('return "workspaces"', drawer, "the Workspace screen keeps Workspaces active in the drawer")
         ws = read("features/workspace.js")
         self.assertIn("T.workspace = {", ws, "the feature registers on window.Theta")
         self.assertIn("projectsSection", ws)
@@ -153,6 +153,57 @@ class WebApp(unittest.TestCase):
         # open after one X tap (found via the switcher row tap re-opening the workspace)
         app = read("app.js")
         self.assertIn("c.sheet === id", app, "T.open dedupes a re-open of the top sheet")
+
+    def test_no_tab_bar_shell(self):
+        # the bottom tab bar is gone globally: features.js loads the drawer instead of
+        # tabbar.js, the file itself is deleted, and no feature references .tabbar/.tb-float
+        feats = read("features.js")
+        self.assertIn('"drawer"', feats, "features.js loads the drawer")
+        self.assertNotIn('"tabbar"', feats, "features.js no longer loads the tab bar")
+        self.assertFalse(os.path.isfile(os.path.join(WEB, "features", "tabbar.js")),
+                         "web/features/tabbar.js is deleted, not just unloaded")
+        for name in ("index.html", "app.js", "style.css"):
+            self.assertNotIn("tabbar", read(name), f"{name} still references the tab bar")
+        for f in os.listdir(os.path.join(WEB, "features")):
+            if f.endswith(".js"):
+                src = read("features/" + f)
+                self.assertNotIn(".tabbar", src, f"features/{f} still references .tabbar")
+                self.assertNotIn(".tb-float", src, f"features/{f} still references .tb-float")
+        # the drawer is the nav: all six pages, a Recent Workspaces section, the Chat pill
+        drawer = read("features/drawer.js")
+        for page in ("home", "workspaces", "artifacts", "today", "workers", "apps"):
+            self.assertIn('"' + page + '"', drawer, f"drawer nav is missing {page}")
+        self.assertIn("Recent Workspaces", drawer)
+        self.assertIn("drawer-chat", drawer, "the drawer footer has the Chat pill")
+        self.assertIn("T.drawerButton", drawer, "the drawer exposes its = button for sheet headers")
+        # desktop sidebar: the phone column is centred with left:50% + translateX(-50%), so a plain
+        # left:300px would land at 300px minus half the app width (x=-226 at 1100px, orb under the
+        # drawer) — the wide two-pane app re-lays-out instead
+        self.assertIn("html.wide.sb-open #app", drawer)
+        self.assertIn("calc(50% + 150px)", drawer)
+        # Home is the Chat | Work router: mode pills, Ask Theta... composer, no feed
+        home = read("features/home.js")
+        self.assertIn("home-mode-chat", home)
+        self.assertIn("home-mode-work", home)
+        self.assertIn("theta:home-mode", home, "the mode pill persists")
+        self.assertIn("#home .ag-row, #home .wk { display: none", home,
+                      "the agents row and workers block are off Home (drawer / Workers screen now)")
+        self.assertIn("Ask Theta...", read("index.html"), "the Home composer placeholder")
+        # the restyled screens exist with the brief's structure
+        arts = read("features/artifacts.js")
+        for pill in ('"All"', '"Docs"', '"Tables"', '"Code"', '"HTML"'):
+            self.assertIn(pill, arts, f"Artifacts filter pills are missing {pill}")
+        wk = read("features/agentwork.js")
+        for section in ("WAITING FOR YOUR OK", "ACTIVE", "DONE"):
+            self.assertIn(section, wk, f"Workers is missing its {section} section")
+        self.assertIn("drawerButton()", read("features/projects.js"), "Workspaces header has the = button")
+        self.assertIn("drawerButton()", read("features/calendar.js"), "Today header has the = button")
+        # Escape on a top-level sheet whose head was restyled (no X left) pops its history
+        # entry instead of hiding the element and leaving a no-op Back press behind
+        self.assertIn("history.state.sheet === e.id", read("features/dialogs.js"),
+                      "dialogs.js close() pops history for a top-level sheet")
+        # the Workspace header carries the = button next to its close button
+        self.assertIn("drawerBtn", read("features/workspace.js"))
 
     def test_workspace_api_contract(self):
         ws = read("features/workspace.js")

@@ -55,6 +55,7 @@
 #calendar .cal-sub .cal-what b { display: block; font-weight: 500; }
 #calendar .cal-sub .cal-what span { display: block; color: var(--muted); font-size: var(--fs-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #calendar .cal-note { color: var(--muted); font-size: var(--fs-sm); margin: 6px 2px; }
+#calendar .cal-menu { font-size: 20px; font-weight: 700; line-height: 1; padding-bottom: 2px; }
 `;
     document.head.append(css);
 
@@ -92,8 +93,28 @@
 
     // ---- state
     let week = monday(new Date()), day = new Date(), events = [], info = {}, loadSeq = 0;
-    const sh = T.sheet("calendar", "Calendar", () => { week = monday(day); render(); load(); loadSubs(); });
+    const sh = T.sheet("calendar", "Calendar", () => { buildHeadOnce(); week = monday(day); render(); load(); loadSubs(); });
     sh.root.classList.add("cal-sheet");
+    // No-tab-bar shell: the sheet-head's X close becomes the unified = drawer button
+    // (the shell's T.drawerButton() when it exists, else a local =). Nothing else
+    // changes: the week strip, day agenda and calendar links stay exactly as they are.
+    // Built lazily on first open, not at load: this file loads before drawer.js, so
+    // T.drawerButton() only exists by the time a user can open the sheet.
+    let headDone = false;
+    function buildHeadOnce() {
+      if (headDone) return; headDone = true;
+      const drawerBtn = () => {
+        if (T.drawerButton) { try { const b = T.drawerButton(); if (b) return b; } catch (e) {} }
+        const b = el("button", "round cal-menu", "="); b.type = "button"; b.setAttribute("aria-label", "Open menu");
+        b.addEventListener("click", () => {
+          if (T.drawer && typeof T.drawer.open === "function") T.drawer.open();
+          else T.close();
+        });
+        return b;
+      };
+      const calHeadBtn = sh.root.querySelector(".sheet-head button");
+      if (calHeadBtn) calHeadBtn.replaceWith(drawerBtn());
+    }
     const body = sh.body;
     T.menu("Calendar", document.getElementById("i-cal") ? "i-cal" : "i-grid", "calendar");
 

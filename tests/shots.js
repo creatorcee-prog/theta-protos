@@ -60,19 +60,30 @@ async function waitUp(url) {
     await sleep(500);
     await shot("02-home");
     check(await page.isVisible("#home-orb"), "home shows Theta's globe");
-    // the Home layouts (Settings > General > Home): each keeps the globe and shows the extras, Vantage greyed
-    for (const lay of ["dock", "bento", "sheet", "satellites", "today"]) {
-      await page.evaluate(l => { localStorage.setItem("theta:home", JSON.stringify({layout: l, size: "m", off: []})); return window.Theta.homeRender(); }, lay);
-      await sleep(400);
-      await shot("02-home-" + lay);
-      const got = await page.evaluate(() => { const o = document.querySelector("#home .home-orb-wrap").getBoundingClientRect();
-        const v = [...document.querySelectorAll("#home .hx.soon, #home .hb.soon, #home .hp[disabled]")];
-        return {orb: o.width > 100 && o.top >= 0, vantage: v.length > 0 && v.every(e => e.disabled), cls: document.getElementById("home").className}; });
-      check(got.orb && got.cls.includes("lay-" + lay), lay + ": Home keeps the globe as the main thing");
-      if (lay !== "sheet") check(got.vantage, lay + ": Vantage shows, greyed out and not tappable");
-    }
-    await page.evaluate(() => { localStorage.removeItem("theta:home"); return window.Theta.homeRender(); });
-    await sleep(300);
+    // the opening screen: the globe, Chat | Work mode pills, the Ask Theta... composer — and no tab bar anywhere
+    check(await page.evaluate(() => document.querySelectorAll(".tabbar, .tb-float").length === 0), "no bottom tab bar elements render anywhere");
+    const homeShell = await page.evaluate(() => { const cs = s => { const e = document.querySelector(s); return e ? getComputedStyle(e).display : "missing"; };
+      return {orb: !!document.querySelector("#home-orb"),
+        chat: !!document.querySelector("#home-mode-chat"), work: !!document.querySelector("#home-mode-work"),
+        composer: !!document.querySelector("#home-composer #home-text"),
+        ph: (document.querySelector("#home-text") || {}).placeholder,
+        drawerBtn: !!document.querySelector("#home .drawer-btn"),
+        newWs: !!document.querySelector("#home-newws"),
+        agentsRow: cs("#home .ag-row"), workers: cs("#home .wk")}; });
+    check(homeShell.orb && homeShell.chat && homeShell.work && homeShell.composer && homeShell.ph === "Ask Theta..."
+      && homeShell.drawerBtn && homeShell.newWs, "Home: globe, Chat | Work pills, Ask Theta... composer, = and + buttons: " + JSON.stringify(homeShell));
+    check(homeShell.agentsRow === "none" && homeShell.workers === "none",
+      "Home stays clean: the agents row and workers block are off the opening screen (drawer / Workers screen now)");
+    // the Chat | Work router: empty Work tap opens the Workspaces list, empty Chat tap opens Primary Chat
+    await page.click("#home-mode-work"); await sleep(700);
+    check(await page.evaluate(() => document.querySelector("#home-mode-work").getAttribute("aria-pressed") === "true"
+      && !document.getElementById("projects").hidden
+      && document.querySelector('#projects [role="tab"][aria-selected="true"]').textContent === "Workspaces"),
+      "tapping Work with an empty composer arms the Work pill and opens the Workspaces list");
+    await page.evaluate(() => window.Theta.close()); await sleep(400);
+    await page.click("#home-mode-chat"); await sleep(700);
+    check(await page.evaluate(() => !document.getElementById("chat").hidden), "tapping Chat with an empty composer opens the persistent Primary Chat");
+    await page.click("#chat-back"); await page.waitForSelector("#home:not([hidden])"); await sleep(300);
 
     // chat: history, then a message that gets a long, streamed reply
     await page.click("#home-bot");
@@ -447,10 +458,10 @@ async function waitUp(url) {
     await p5.addInitScript(() => { document.addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = "26px"; }); });
     await p5.goto(base + "/?demo=1");
     await p5.waitForSelector("#home:not([hidden])", {timeout: 8000}); await sleep(900);
-    const big = await p5.evaluate(() => ({title: parseFloat(getComputedStyle(document.querySelector(".hf-hello b") || document.body).fontSize),
+    const big = await p5.evaluate(() => ({title: parseFloat(getComputedStyle(document.querySelector("#home-mode-chat")).fontSize),
       wide: [...document.querySelectorAll("#app *")].filter(e => !e.closest(".chips, .chp-row, .hf-stack, .hf-row, .lk-row, .sp-launch, .art-table, .art-md .md-table, .art-code, .art-html-code, .art-md .md-code") && e.getClientRects().length
         && e.getBoundingClientRect().right > innerWidth + 1).length}));
-    check(big.title > 30 && big.wide === 0, "with large text the app scales up and nothing sticks out sideways: " + JSON.stringify(big));
+    check(big.title > 20 && big.wide === 0, "with large text the app scales up and nothing sticks out sideways: " + JSON.stringify(big));
     await p5.screenshot({path: path.join(OUT, "11-large-text.png")});
     await p5.click("#home-bot"); await sleep(700);
     await p5.screenshot({path: path.join(OUT, "11b-large-text-chat.png")});
@@ -507,15 +518,18 @@ async function waitUp(url) {
         return {both: !document.getElementById("chat").hidden, side: c.left >= h.right - 1 && c.width > 300}; });
       check(w.both && w.side, "a desktop window shows Home and the chat side by side" + (w.both && w.side ? "" : ": " + JSON.stringify(w)));
       { const f = path.join(OUT, "12-desktop-two-pane.png"); await p3.screenshot({path: f}); console.log("shot " + f); }
-      // a row that scrolls sideways moves with the mouse wheel (it looked cut off: a wheel only went up and down)
-      const box = await p3.evaluate(() => { for (const e of document.querySelectorAll("#home *")) { const ox = getComputedStyle(e).overflowX;
-        if ((ox === "auto" || ox === "scroll") && e.scrollWidth > e.clientWidth + 20 && e.offsetParent) { e.scrollIntoView({block: "center"}); e.id = e.id || "shots-row";
-          const r = e.getBoundingClientRect(); return {id: e.id, x: r.left + r.width / 2, y: r.top + r.height / 2}; } } return null; });
+      // a row that scrolls sideways moves with the mouse wheel (it looked cut off: a wheel only went up and down).
+      // Home has no sideways rows anymore (the feed is gone), so this checks the chat's chips row, visible
+      // beside Home in the two-pane desktop layout.
+      const box = await p3.evaluate(() => { const e = document.querySelector("#chat .chp-row");
+        if (!e || e.scrollWidth <= e.clientWidth + 20) return null;
+        e.scrollIntoView({block: "center"}); const r = e.getBoundingClientRect();
+        return {x: r.left + r.width / 2, y: r.top + r.height / 2}; });
       if (box) {
         await p3.mouse.move(box.x, box.y); await p3.mouse.wheel(0, 240); await sleep(300);
-        const left = await p3.evaluate(id => document.getElementById(id).scrollLeft, box.id);
+        const left = await p3.evaluate(() => document.querySelector("#chat .chp-row").scrollLeft);
         check(left > 0, "the mouse wheel scrolls a sideways row on desktop: " + left);
-      } else check(false, "found a sideways row on Home to scroll");
+      } else check(false, "found a sideways row to scroll (the chat chips row)");
     }
     { // the glass styles' opening (ignite) plays and hands over, with no errors
       const ms = await p3.evaluate(() => new Promise(res => {
@@ -549,11 +563,15 @@ async function waitUp(url) {
       await p3.waitForFunction(() => document.getElementById("composer").classList.contains("has-suggest"), null, {timeout: 6000}).catch(() => {});
       const sg = await p3.evaluate(() => ({on: document.getElementById("composer").classList.contains("has-suggest"), ph: document.getElementById("c-text").placeholder,
         label: document.getElementById("c-send").getAttribute("aria-label")}));
-      check(sg.on && sg.ph && !/^Ask /.test(sg.ph) && sg.label === "Send: " + sg.ph, "after a reply the box suggests the next message: " + JSON.stringify(sg));
+      // the send button's label carries the full suggestion; the placeholder shows it truncated
+      // with … when the box is narrow (the desktop sidebar leaves the chat 349px wide)
+      const full = sg.label.replace(/^Send: /, "");
+      check(sg.on && sg.ph && !/^Ask /.test(sg.ph) && sg.label.startsWith("Send: ") && full.startsWith(sg.ph.replace(/…$/, "")),
+        "after a reply the box suggests the next message: " + JSON.stringify(sg));
       { const f = path.join(OUT, "17-suggested.png"); await p3.screenshot({path: f}); console.log("shot " + f); }
       await p3.click("#c-send");
-      await p3.waitForFunction(t => [...document.querySelectorAll("#thread .msg.u")].some(e => e.textContent.trim() === t), sg.ph, {timeout: 6000}).catch(() => {});
-      const sent = await p3.evaluate(t => [...document.querySelectorAll("#thread .msg.u")].some(e => e.textContent.trim() === t), sg.ph);
+      await p3.waitForFunction(t => [...document.querySelectorAll("#thread .msg.u")].some(e => e.textContent.trim() === t), full, {timeout: 6000}).catch(() => {});
+      const sent = await p3.evaluate(t => [...document.querySelectorAll("#thread .msg.u")].some(e => e.textContent.trim() === t), full);
       check(sent, "and one tap sends it");
     }
     { // GIFs from the + sheet (server/gifs.py; the demo answers with its own): the tile opens a search, a pick goes into the box
@@ -598,8 +616,9 @@ async function waitUp(url) {
         feed: Math.round(document.querySelector("#workspace .ws-feed").getBoundingClientRect().width),
         wide: [...document.querySelectorAll("#workspace *")].filter(e => e.getClientRects().length && e.getBoundingClientRect().right > innerWidth + 1).length}));
       check(/Job hunt/.test(dw.title || "") && dw.feed <= 700 && dw.wide === 0, "desktop: the workspace opens, feed capped, nothing sticks out: " + JSON.stringify(dw));
-      await p3.click("#workspace .ws-x"); await sleep(300);
-      check(await p3.isHidden("#workspace"), "desktop: the X closes the workspace");
+      await p3.click("#workspace .ws-more"); await sleep(300);
+      await p3.click('.ws-pop button >> text=Close workspace'); await sleep(300);
+      check(await p3.isHidden("#workspace"), "desktop: Close workspace in the ••• menu closes the workspace");
     }
     check(e3.length === 0, "desktop page has no errors" + (e3.length ? ": " + e3.join(" | ") : ""));
     await dctx.close();
@@ -696,55 +715,74 @@ async function waitUp(url) {
       check(er.length === 0, "still dots: no page errors" + (er.length ? ": " + er.join(" | ") : ""));
       await rctx.close();
     }
-    { // the tab bar: the highlight slides, Projects keeps the bar on screen, and a long suggestion stays on one line
+    { // the drawer (replaces the tab bar): = opens it, all six pages + Recent Workspaces + the Chat pill;
+      // Workspaces opens the Projects sheet, the Chat pill always returns to the persistent Primary Chat
       const tctx = await browser.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 2});
       const pt = await tctx.newPage(); const et = []; pt.on("pageerror", e => et.push(String(e)));
-      await pt.goto(base + "/?demo=1"); await pt.waitForSelector("#home:not([hidden]) .tabbar", {timeout: 8000}); await sleep(800);
-      await pt.click("#home .tabbar [data-tab=projects]"); await sleep(1000);
-      const tp = await pt.evaluate(() => ({float: getComputedStyle(document.querySelector(".tb-float")).display, on: [...document.querySelectorAll(".tb-float .on")].map(b => b.dataset.tab),
-        pill: Math.round(document.querySelector(".tb-float .tb-pill").getBoundingClientRect().left - document.querySelector(".tb-float [data-tab=projects]").getBoundingClientRect().left)}));
-      check(tp.float === "flex" && tp.on.join() === "projects" && Math.abs(tp.pill) <= 1, "the tab bar stays on Projects, its highlight under the tab: " + JSON.stringify(tp));
-      await pt.click(".tb-float [data-tab=chat]"); await sleep(1400);
-      check(await pt.evaluate(() => !document.getElementById("chat").hidden && document.getElementById("projects").hidden), "Chat from Projects closes Projects and opens the chat");
+      await pt.goto(base + "/?demo=1"); await pt.waitForSelector("#home:not([hidden])", {timeout: 8000}); await sleep(800);
+      check(await pt.evaluate(() => document.querySelectorAll(".tabbar, .tb-float").length === 0), "the drawer screen: zero tab bar elements");
+      await pt.click("#home .drawer-btn"); await sleep(500);
+      { const f = path.join(OUT, "28-drawer.png"); await pt.screenshot({path: f}); console.log("shot " + f); }
+      const dr = await pt.evaluate(() => ({open: document.documentElement.classList.contains("drawer-open"),
+        rows: [...document.querySelectorAll("#drawer .drawer-row")].map(b => b.dataset.page),
+        recent: [...document.querySelectorAll("#drawer .drawer-sec-t")].map(e => e.textContent),
+        chat: !!document.querySelector("#drawer .drawer-chat"),
+        active: (document.querySelector("#drawer .drawer-row.on") || {}).dataset}));
+      check(dr.open && dr.rows.join() === "home,workspaces,artifacts,today,workers,apps" && dr.recent.includes("Recent Workspaces") && dr.chat && dr.active.page === "home",
+        "the drawer opens with all six pages, Recent Workspaces, the Chat pill, Home active: " + JSON.stringify(dr));
+      await pt.click('#drawer .drawer-row[data-page="workspaces"]'); await sleep(1000);
+      check(await pt.evaluate(() => !document.getElementById("projects").hidden && document.querySelector('#projects [role="tab"][aria-selected="true"]').textContent === "Workspaces"),
+        "Workspaces in the drawer opens the Projects sheet on the Workspaces segment");
+      await pt.click("#projects .drawer-btn"); await sleep(500);
+      check(await pt.evaluate(() => !!document.querySelector('#drawer .drawer-row[data-page="workspaces"].on')),
+        "the drawer marks Workspaces active while the Projects sheet is open");
+      await pt.click("#drawer .drawer-chat"); await sleep(1000);
+      check(await pt.evaluate(() => !document.getElementById("chat").hidden && document.querySelector("#chat-name span").textContent === "Theta"),
+        "the drawer's Chat pill always returns to the persistent Primary Chat");
       await pt.evaluate(() => window.Theta.suggest("What do you mean what needs me, can you list them all out for me please")); await sleep(300);
       const sg = await pt.evaluate(() => { const t = document.getElementById("c-text"); return {h: Math.round(t.getBoundingClientRect().height), ph: t.placeholder, label: document.getElementById("c-send").getAttribute("aria-label")}; });
       check(sg.h < 50 && /…$/.test(sg.ph) && /list them all out for me please$/.test(sg.label), "a long suggestion stays one line, cut with …, and sends in full: " + JSON.stringify(sg));
-      check(et.length === 0, "tab bar: no page errors" + (et.length ? ": " + et.join(" | ") : ""));
+      check(et.length === 0, "drawer: no page errors" + (et.length ? ": " + et.join(" | ") : ""));
       await tctx.close();
     }
-    { // swipes: left for the next tab, right for the previous; right on Home opens Settings, left there comes back;
-      // a swipe left on the chat's messages still shows the times
+    { // swipes: right from the left edge opens the drawer, left on the drawer/scrim closes it;
+      // a swipe left on the chat's thread still shows the messages' times
       const sctx = await browser.newContext({viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true});
       const ps = await sctx.newPage(), cdp = await sctx.newCDPSession(ps);
       const swipe = async (x1, y1, x2, y2) => {
         await cdp.send("Input.dispatchTouchEvent", {type: "touchStart", touchPoints: [{x: x1, y: y1}]});
         for (let i = 1; i <= 6; i++) { await cdp.send("Input.dispatchTouchEvent", {type: "touchMove", touchPoints: [{x: x1 + (x2 - x1) * i / 6, y: y1 + (y2 - y1) * i / 6}]}); await sleep(16); }
-        await cdp.send("Input.dispatchTouchEvent", {type: "touchEnd", touchPoints: []}); await sleep(1300);
+        await cdp.send("Input.dispatchTouchEvent", {type: "touchEnd", touchPoints: []}); await sleep(600);
       };
-      const at = () => ps.evaluate(() => (!document.getElementById("settings").hidden ? "settings" : document.getElementById("projects") && !document.getElementById("projects").hidden ? "projects"
-        : !document.getElementById("chat").hidden ? "chat" : "home"));
-      await ps.goto(base + "/?demo=1"); await ps.waitForSelector("#home:not([hidden]) .tabbar", {timeout: 8000}); await sleep(1000);
-      const seen = [];
-      await swipe(300, 300, 80, 310); seen.push(await at());
-      await swipe(300, 780, 60, 780); seen.push(await at());
-      await swipe(80, 400, 330, 400); seen.push(await at());
-      await swipe(330, 400, 80, 400); seen.push(await at());
-      await swipe(80, 400, 330, 400); seen.push(await at());
-      await swipe(80, 300, 330, 300); seen.push(await at());
-      await swipe(330, 300, 60, 300); seen.push(await at());
-      check(seen.join(",") === "chat,projects,chat,chat,home,settings,home", "swipes change tabs, Home's swipe right opens Settings, the chat's messages keep their swipe: " + seen.join(","));
+      const drawerOpen = () => ps.evaluate(() => document.documentElement.classList.contains("drawer-open"));
+      await ps.goto(base + "/?demo=1"); await ps.waitForSelector("#home:not([hidden])", {timeout: 8000}); await sleep(1000);
+      check(!(await drawerOpen()), "the drawer starts closed");
+      await swipe(8, 400, 220, 400);
+      check(await drawerOpen(), "swiping right from the left edge opens the drawer");
+      await swipe(220, 400, 8, 400);
+      check(!(await drawerOpen()), "swiping left on the drawer closes it");
+      await swipe(200, 400, 330, 400);
+      check(!(await drawerOpen()), "a swipe starting mid-screen does not open the drawer");
+      await ps.click("#home-bot"); await ps.waitForSelector("#chat:not([hidden])"); await sleep(500);
+      await cdp.send("Input.dispatchTouchEvent", {type: "touchStart", touchPoints: [{x: 300, y: 400}]});
+      for (let i = 1; i <= 4; i++) { await cdp.send("Input.dispatchTouchEvent", {type: "touchMove", touchPoints: [{x: 300 - 40 * i, y: 400}]}); await sleep(16); }
+      const peek = await ps.evaluate(() => document.getElementById("thread").classList.contains("peek"));
+      await cdp.send("Input.dispatchTouchEvent", {type: "touchEnd", touchPoints: []}); await sleep(600);
+      check(peek, "swiping the thread left peeks the messages' times");
       await sctx.close();
     }
     { // agents: make one from a ready-made start on Home, chat with it, and Theta's chat stays its own
       const actx = await browser.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 2});
       const pa = await actx.newPage(); const ea = []; pa.on("pageerror", e => ea.push(String(e)));
       await pa.goto(base + "/?demo=1");
-      await pa.waitForSelector("#home:not([hidden]) .ag-row .ag-new", {timeout: 15000}).catch(async e => {
-        console.log("DEBUG", JSON.stringify(await pa.evaluate(() => ({home: !!document.querySelector("#home:not([hidden])"), row: !!document.querySelector(".ag-row"),
+      await pa.click("#home .drawer-btn"); await sleep(500);
+      await pa.waitForSelector("#drawer .drawer-agents .ag-new", {timeout: 15000}).catch(async e => {
+        console.log("DEBUG", JSON.stringify(await pa.evaluate(() => ({home: !!document.querySelector("#home:not([hidden])"), drawer: document.documentElement.classList.contains("drawer-open"),
+          agents: !!document.querySelector(".drawer-agents"),
           view: [...document.querySelectorAll(".view")].map(v => v.id + ":" + v.hidden), url: location.href, theta: !!window.Theta,
           splash: document.getElementById("splash") && !document.getElementById("splash").hidden}))), ea);
         throw e; });
-      await pa.click(".ag-row .ag-new"); await pa.waitForSelector("#agent-edit:not([hidden]) .ag-starts button", {timeout: 4000});
+      await pa.click("#drawer .drawer-agents .ag-new"); await pa.waitForSelector("#agent-edit:not([hidden]) .ag-starts button", {timeout: 4000});
       await pa.click("#agent-edit .ag-starts button:first-child"); await sleep(200);
       check(await pa.inputValue("#agent-edit #ag-name") === "Job hunter", "a ready-made start fills in the agent's form");
       { // one sheet, in order: a live preview with name and job, then Look (shape, color, dots), Instructions (and apps), Personality
@@ -784,27 +822,42 @@ async function waitUp(url) {
         await pa.fill("#c-text", "");
       }
       await pa.click("#chat-back"); await pa.waitForSelector("#home:not([hidden])"); await sleep(400);
-      await pa.waitForSelector(".wk .wk-row", {timeout: 6000}).catch(() => {});
-      const wkr = await pa.evaluate(() => [...document.querySelectorAll(".wk .wk-row small")].map(e => e.textContent));
-      check(wkr.length >= 1 && wkr.every(t => /^w\d+\.[a-z0-9-]+@home · /.test(t)), "Home lists the workers, each at its own address: " + JSON.stringify(wkr));
-      await pa.evaluate(() => document.querySelector(".ag-row").scrollIntoView({block: "start"})); await sleep(300);
-      { const f = path.join(OUT, "16-home-agents.png"); await pa.screenshot({path: f}); console.log("shot " + f); }
+      // the workers moved off Home to the top-level Workers screen: three sections, and
+      // ACTIVE lists the running worker at its own address
+      await pa.click("#home .drawer-btn"); await sleep(400);
+      await pa.click('#drawer .drawer-row[data-page="workers"]'); await sleep(700);
+      const wkr = await pa.evaluate(() => ({pill: (document.querySelector("#workers .wk-pill") || {}).textContent,
+        secs: [...document.querySelectorAll("#workers .wk-sec")].map(e => e.textContent),
+        active: [...document.querySelectorAll("#workers .wk-card small")].map(e => e.textContent)}));
+      check(wkr.pill === "1 running" && wkr.secs.join("|") === "Waiting for your OK|Active|Done"
+        && wkr.active.some(t => /^w\d+\.[a-z0-9-]+@home · /.test(t)) && wkr.active.some(t => /Reading reviews/.test(t)),
+        "Workers has its three sections and lists the running worker at its address with its live step: " + JSON.stringify(wkr));
+      await pa.evaluate(() => window.Theta.close()); await sleep(400);
+      await pa.click("#home .drawer-btn"); await sleep(500);
+      { const f = path.join(OUT, "16-drawer-agents.png"); await pa.screenshot({path: f}); console.log("shot " + f); }
+      await pa.mouse.click(360, 400); await sleep(400); // the scrim closes the drawer
       await pa.click("#home-bot"); await pa.waitForSelector("#chat:not([hidden])"); await sleep(600);
       const back = await pa.evaluate(() => ({name: document.querySelector("#chat-name span").textContent,
         leaked: [...document.querySelectorAll("#thread .msg.u")].some(e => e.textContent.includes("Any new roles"))}));
       check(back.name !== "Job hunter" && !back.leaked, "Home's globe opens Theta's own chat, without the agent's messages: " + JSON.stringify(back));
       await pa.click("#chat-back"); await pa.waitForSelector("#home:not([hidden])");
-      await pa.click(".ag-row .ag-chip:not(.ag-new)"); await sleep(700);
+      await pa.click("#home .drawer-btn"); await sleep(400);
+      await pa.click('#drawer .drawer-agents .ag-chip >> text=Job hunter'); await sleep(700);
       const again = await pa.evaluate(() => [...document.querySelectorAll("#thread .msg.u")].some(e => e.textContent.includes("Any new roles")));
       check(again, "and the agent's chat still has its own messages");
       check(ea.length === 0, "agents: no page errors" + (ea.length ? ": " + ea.join(" | ") : ""));
-      { // Home's apps: Shop (agents' picks and every planned meal's ingredients, one order) and Spending & travel
+      { // Apps live in the drawer now (the Home apps row is gone with the feed): grouped
+        // INTEGRATIONS / SYSTEM CONNECTIVITY, and Shop still opens from there
         await pa.evaluate(() => Theta.close && Theta.close()); await sleep(300);
         await pa.evaluate(() => { const b = document.getElementById("chat-back"); if (b && !document.getElementById("chat").hidden) b.click(); }); await sleep(500);
-        await pa.waitForSelector("#home .sp-launch .sp-app", {timeout: 5000}).catch(() => {});
-        const apps = await pa.$$eval("#home .sp-launch .sp-app span", e => e.map(x => x.textContent));
-        check(apps.join() === "Shop,Spending & travel,Network,Projects", "Home has a row of apps: Shop, Spending & travel, Network, Projects: " + apps.join());
-        await pa.click("#home .sp-launch .sp-app >> nth=0"); await pa.waitForSelector("#shop:not([hidden]) .sp-card", {timeout: 4000}).catch(() => {});
+        await pa.waitForSelector("#home:not([hidden])");
+        await pa.click("#home .drawer-btn"); await sleep(400);
+        await pa.click('#drawer .drawer-row[data-page="apps"]'); await sleep(700);
+        const apps = await pa.evaluate(() => ({secs: [...document.querySelectorAll("#apps .ax-sec")].map(e => e.textContent),
+          rows: [...document.querySelectorAll("#apps .ax-row b")].map(e => e.textContent)}));
+        check(apps.secs.join("|") === "Integrations|System connectivity" && apps.rows.length >= 4,
+          "Apps groups INTEGRATIONS and SYSTEM CONNECTIVITY with the connected apps: " + JSON.stringify(apps));
+        await pa.evaluate(() => window.Theta.open("shop")); await pa.waitForSelector("#shop:not([hidden]) .sp-card", {timeout: 4000}).catch(() => {});
         const sh = await pa.evaluate(() => ({cards: [...document.querySelectorAll("#shop .sp-card > b")].map(b => b.textContent), stores: document.querySelectorAll("#shop .sp-stores button").length,
           had: document.querySelectorAll("#shop .sp-it.have").length, links: [...document.querySelectorAll("#shop .sp-it a")].every(a => a.href.startsWith("https://"))}));
         check(sh.cards.join() === "Picked for you,Chicken tikka masala,Veggie tacos" && sh.stores === 4 && sh.had === 1 && sh.links,
@@ -836,8 +889,8 @@ async function waitUp(url) {
         check(r.acting && r.lit > 2 && r.off && r.kinds === 10 && r.file === "file" && r.wait === "wait",
           "the typing globe acts out the step it's on (searching here), and stops for plain thinking: " + JSON.stringify(r));
         await pa.evaluate(() => { const b = document.getElementById("chat-back"); if (b && !document.getElementById("chat").hidden) b.click(); }); await sleep(600);
-        await pa.waitForSelector("#home .wk-prop", {timeout: 4000}).catch(() => {});
-        check(await pa.$("#home .wk-prop") !== null, "a running worker's row on Home acts out its current step");
+        // the Home workers block (and its acting-out props canvas) is gone with the feed: the live
+        // step now shows on the Workers screen, asserted above — nothing to check for on Home
         const hm = await pa.evaluate(() => new Promise(res => {
           const ag = Theta.agents.list().find(x => x.id !== "theta");
           Theta.emit("workers", {jobs: [{agent: "theta", state: "running", doing: {kind: "send", text: "Sending the email"}}].concat(ag ? [{agent: ag.id, state: "running", doing: {kind: "search", text: "Searching"}}] : [])});
@@ -896,11 +949,12 @@ async function waitUp(url) {
       // the Context medium-detent sheet, and the artifact sheet
       const errs0 = errors.length;
       await page.goto(base + "/?demo=1");
-      await page.waitForSelector("#home:not([hidden]) .tabbar", {timeout: 8000});
+      await page.waitForSelector("#home:not([hidden])", {timeout: 8000});
       await sleep(500);
       check(await page.evaluate(() => !!window.Theta.workspace && typeof window.Theta.workspace.open === "function"
         && typeof window.Theta.workspace.projectsSection === "function"), "the workspace feature registers on window.Theta");
-      await page.click("#home .tabbar [data-tab=projects]");
+      await page.click("#home .drawer-btn"); await sleep(400);
+      await page.click('#drawer .drawer-row[data-page="workspaces"]');
       await page.waitForSelector("#projects:not([hidden])", {timeout: 4000});
       await sleep(500);
       const entry = await page.evaluate(() => ({title: (document.querySelector("#projects .pj-title") || {}).textContent,
@@ -911,8 +965,8 @@ async function waitUp(url) {
         sums: [...document.querySelectorAll("#projects .pj-sum")].map(b => b.textContent),
         running: [...document.querySelectorAll("#projects .pj-runrow")].map(r => r.textContent),
         hist: [...document.querySelectorAll("#projects .pj-histrow")].map(r => r.textContent)}));
-      check(entry.title === "Projects" && entry.plus && entry.tabs.join("|") === "Workspaces|Watching|Artifacts",
-        "Projects header + circular + button and the Workspaces | Watching | Artifacts segmented control: " + JSON.stringify({title: entry.title, plus: entry.plus, tabs: entry.tabs}));
+      check(entry.title === "Workspaces" && entry.plus && entry.tabs.join("|") === "Workspaces|Watching|Artifacts",
+        "Workspaces header + circular + button and the Workspaces | Watching | Artifacts segmented control: " + JSON.stringify({title: entry.title, plus: entry.plus, tabs: entry.tabs}));
       check(entry.cards.includes("Job hunt") && entry.meta.some(t => /2 files · 1 artifact · 1 thread/.test(t) && /ago/.test(t)),
         "the Workspaces tab lists the demo workspace with counts + last-active: " + JSON.stringify(entry.meta));
       check(entry.sums.length >= 1 && entry.sums.every(s => s.length <= 160),
@@ -921,13 +975,13 @@ async function waitUp(url) {
         "running workers pin to the top with a live strip: " + JSON.stringify(entry.running));
       check(entry.hist.some(t => /Sony WH-1000XM6/.test(t)),
         "done workers collapse to slim history rows: " + JSON.stringify(entry.hist));
-      // bottom scroll padding: the last card must clear the floating tab bar when scrolled to the end
+      // bottom scroll padding: the last card must clear the bottom of the screen (no floating tab bar to clear anymore)
       const bleed = await page.evaluate(() => { const body = document.querySelector("#projects .sheet-body");
         body.scrollTop = body.scrollHeight;
         const last = [...document.querySelectorAll("#projects .pj-card")].pop();
-        const r = last.getBoundingClientRect(), tb = document.querySelector(".tb-float").getBoundingClientRect();
-        return {cardBottom: Math.round(r.bottom), tabTop: Math.round(tb.top)}; });
-      check(bleed.cardBottom <= bleed.tabTop, "no card bleeds behind the floating tab bar: " + JSON.stringify(bleed));
+        const r = last.getBoundingClientRect();
+        return {cardBottom: Math.round(r.bottom), viewBottom: innerHeight}; });
+      check(bleed.cardBottom <= bleed.viewBottom, "no card bleeds past the bottom of the screen: " + JSON.stringify(bleed));
       // Artifacts tab: the demo cover-letter artifact, title + version + workspace
       await page.click("#projects .pj-seg button >> text=Artifacts");
       await sleep(400);
@@ -943,11 +997,16 @@ async function waitUp(url) {
       const wsHead = await page.evaluate(() => ({title: document.querySelector("#workspace .ws-title").textContent,
         sub: document.querySelector("#workspace .ws-sub").textContent,
         ctx: document.querySelector("#workspace .ws-ctxpill").textContent,
-        tab: [...document.querySelectorAll("[data-tab=projects].on")].map(b => b.dataset.tab),
+        drawerBtn: !!document.querySelector("#workspace .drawer-btn"),
         note: (document.querySelector("#workspace .ws-note") || {}).textContent || ""}));
       check(/Job hunt/.test(wsHead.title) && /Balanced/.test(wsHead.sub) && /Context \(2\)/.test(wsHead.ctx),
         "the Workspace screen: Job hunt, theta@home · Balanced, Context (2): " + JSON.stringify(wsHead));
-      check(wsHead.tab.includes("projects"), "the tab bar keeps Projects active while a workspace is open");
+      check(wsHead.drawerBtn, "the Workspace header carries the = drawer button next to its close button");
+      // the drawer keeps Workspaces active while a workspace is open (the tab bar used to do this)
+      await page.click("#workspace .drawer-btn"); await sleep(500);
+      check(await page.evaluate(() => !!document.querySelector('#drawer .drawer-row[data-page="workspaces"].on')),
+        "the drawer keeps Workspaces active while a workspace is open");
+      await page.mouse.click(360, 400); await sleep(400); // the scrim closes the drawer
       // header: the sheet already pads for the safe area, so the head must not add it again
       // (BUG: padding-top: calc(var(--sat) + 10px) put the header 128px down at sat=59px)
       const headTop = await page.evaluate(() => {
@@ -969,11 +1028,11 @@ async function waitUp(url) {
           chev: c.querySelector(".ws-chev").textContent} : null; });
       check(old && /^Thought for 6s · 3 tools used · 2 files checked$/.test(old.status) && !old.open && old.chev === "⌄",
         "a finished turn collapses to one quiet row: " + JSON.stringify(old));
-      // the floating tab bar sits over the composer: check the Send button is actually tappable
+      // the Send button is actually tappable (the floating tab bar used to cover the composer — it is gone now)
       const hit = await page.evaluate(() => { const s = document.querySelector("#workspace .ws-send").getBoundingClientRect();
         const el = document.elementFromPoint(s.left + s.width / 2, s.top + s.height / 2);
         return el ? (el.closest("button") || el).outerHTML.slice(0, 110) : null; });
-      check(/ws-send/.test(hit || ""), "the Send button is tappable (BUG: .tb-float covers the composer — elementFromPoint at its centre hits the Apps tab): " + hit);
+      check(/ws-send/.test(hit || ""), "the Send button is tappable: " + hit);
       // send a turn: while it works the CoT is expanded, with the 3-dot indicator and live status
       // (keyboard Enter: the Send button itself is under the floating tab bar, see the check above)
       await page.fill("#workspace .ws-composer textarea", "Draft a cover letter for the Acme role using my resume.");
@@ -1250,9 +1309,9 @@ async function waitUp(url) {
       // before closing, or the X click races the open transition and gets dropped
       await page.waitForSelector("#workspace:not([hidden])", {timeout: 4000});
       await sleep(600);
-      await page.click("#workspace .ws-x");
-      await sleep(400);
-      check(await page.isHidden("#workspace"), "the X closes the workspace");
+      await page.click("#workspace .ws-more"); await sleep(300);
+      await page.click('.ws-pop button >> text=Close workspace'); await sleep(400);
+      check(await page.isHidden("#workspace"), "Close workspace in the ••• menu closes the workspace");
       check(errors.length === errs0, "workspace: no console errors" + (errors.length > errs0 ? ": " + errors.slice(errs0).join(" | ") : ""));
     }
   } catch (e) {

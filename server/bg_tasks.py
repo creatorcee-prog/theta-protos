@@ -130,9 +130,12 @@ def _log_chat(task_id, msgs):
     db.set_setting(f"bg_log:{task_id}", rows[-60:])
 
 
-def start(bot, title, goal, max_steps=None, now=None):
+def start(bot, title, goal, max_steps=None, now=None, ping_chat=None, workspace_id="", artifact_id=None):
     """Create a background task (the db job + the record); the ticker claims it within seconds.
-    Returns the record."""
+    Returns the record. `ping_chat` / `workspace_id` / `artifact_id` are the Workspace -> Primary
+    Chat ping (server/workspaces.py run_artifact_background): when the run saves a new version of
+    that workspace artifact, run_task posts one concise status message in the main chat with the
+    artifact card attached. None means "auto": on for a workspace artifact, off otherwise."""
     from . import workers
     now = time.time() if now is None else now
     bot = bot or "theta"
@@ -148,10 +151,13 @@ def start(bot, title, goal, max_steps=None, now=None):
                    "in your reply, or tell the user it can run tomorrow")
     task_id = f"b{int(now * 1000) % 10**10}{_next_n(bot)}"
     rec = {"id": task_id, "bot": bot, "title": title or goal[:80], "goal": goal, "max_steps": steps,
-           "state": "queued", "started": int(now), "ended": None, "cost": 0.0, "steps": 0, "message": None}
+           "state": "queued", "started": int(now), "ended": None, "cost": 0.0, "steps": 0, "message": None,
+           "ping_chat": ping_chat, "workspace_id": workspace_id or "", "artifact_id": artifact_id}
     _save(rec)
     job_id = db.add_job(now, "bg_task", {"task_id": task_id, "title": rec["title"], "goal": goal,
-                                         "max_steps": steps, "bot": bot})
+                                         "max_steps": steps, "bot": bot,
+                                         "ping_chat": ping_chat, "workspace_id": workspace_id or "",
+                                         "artifact_id": artifact_id})
     rec["job"] = job_id
     _save(rec)
     return rec
@@ -252,11 +258,51 @@ def run_task(job, now=None):
         push.notify("Theta", f"{title}: {text}"[:240], f"/?m={msg['id']}")
     except Exception:  # noqa: BLE001  the message is in the inbox either way
         pass
+    _maybe_ping_chat(p, title)
     rec.update(state=state, ended=int(time.time()), cost=round(cost, 6), steps=info.get("steps") or 0,
                message=msg["id"])
     _save(rec)
     db.set_plan(f"bg:{task_id}", None)
     return msg
+
+
+def _maybe_ping_chat(p, title):
+    """Workspace -> Primary Chat ping (the Run in Background handoff). Posts one concise status
+    message in the main Theta chat with the new artifact version attached as a card (tap it to open
+    the artifact), and returns it — or None when no ping is due. The ping fires only when the run
+    was started for a workspace artifact (ping_chat on, or defaulted on for a workspace artifact)
+    AND the run actually saved a new version of that artifact; a failed run, or one that saved
+    nothing, posts nothing. No push here: the run's own result message (above) already pushed.
+    A ping is a post into the user's own chat, never a send-risk action: the run itself stays
+    tainted, so nothing here bypasses any approval guardrail."""
+    try:
+        from . import workspaces
+    except Exception:  # noqa: BLE001
+        return None
+    ping_chat = p.get("ping_chat")
+    ws_id = str(p.get("workspace_id") or "")
+    artifact_id = p.get("artifact_id")
+    if ping_chat is None:
+        ping_chat = bool(ws_id)  # default: on for a workspace artifact, off otherwise
+    if not ping_chat or not ws_id or artifact_id is None:
+        return None
+    try:
+        orig = workspaces.get_artifact_by_id(artifact_id)
+        if not orig:
+            return None
+        # versions are separate rows, so the original row still carries the pre-run version
+        latest = (workspaces.list_artifacts(workspace_id=ws_id, title=orig["title"], limit=1) or [None])[0]
+        if not latest or int(latest.get("version") or 0) <= int(orig.get("version") or 0):
+            return None
+        ws = workspaces._get_ws(ws_id)
+        ws_name = (ws or {}).get("name") or "the workspace"
+        text = f"Done in {ws_name}: “{latest['title']}” v{latest['version']} is ready."
+        meta = {"proactive": True, "source": "workspace_ping", "task_id": p.get("task_id"),
+                "task_title": title, "artifact_id": latest["id"], "workspace_id": ws_id,
+                "cards": [{"type": "artifact", **latest}]}
+        return db.add_message("theta", "assistant", text, meta)
+    except Exception:  # noqa: BLE001  a ping that fails must never lose the run's own result
+        return None
 
 
 def _run_thread(job):

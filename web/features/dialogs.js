@@ -62,6 +62,9 @@
     }
     const scrim = document.getElementById("scrim");
     if (scrim && !scrim.hidden) { scrim.click(); if (e.hidden) return; }
+    // a top-level sheet whose head was restyled (no X close button left) still has a history
+    // entry: pop it instead of hiding the element, or the next Back press is a no-op.
+    if (history.state && history.state.sheet === e.id && window.Theta && Theta.close) { Theta.close(); return; }
     e.hidden = true;
   }
 
