@@ -316,6 +316,13 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   in meta.drafts and "draft_log"; the latest lessons, and a line to reach for cards when they keep winning, go in
   the system prompt; a card the grader asks for is made. From the workers' budget (about $0.001 a reply); without
   it, draft A goes out alone. Developer accounts see which draft was sent in the reply's details.
+- Which model writes the final reply (`server/prefs.py`, `web/features/prefs.js`, `tests/test_prefs.py`; setting
+  "pref_test", on): the two-drafts writer is DeepSeek or Claude Haiku 5.5 (Haiku needs ANTHROPIC_API_KEY), sampled
+  from the user's own picks (Thompson sampling over wins and losses, setting "writer_prefs"). About one reply in
+  eight, at most every six hours, is a preference test: both writers rewrite Theta's draft, the reply shows the two
+  versions unlabeled in random order with "Which answer do you like more?", and the tapped one becomes the reply
+  (POST /api/prefs/pick) and wins a point. Which option was which model stays on the server until the pick. A test
+  turn doesn't stream, even with two drafts off; ordinary rewrites still need two drafts on.
 - Trails (`server/trails.py`), like ant pheromone trails: findings are filed with a title, body, tags, HOW they were
   found and where from, signed with the author's address; every tag is signed by whoever added it. `file_away`,
   `trail_search` (strongest first), `trail_read {id, why}` (records the use: who and what for, and strengthens the
