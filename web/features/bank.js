@@ -1,4 +1,4 @@
-/* bank: Settings > Apps > Bank accounts (server/bank.py). Connect with a SimpleFIN setup token (read-only), see the
+/* bank: Apps > Bank accounts (server/bank.py). Connect with a SimpleFIN setup token (read-only), see the
  * balances Theta sees, or disconnect. DOM nodes only, never innerHTML. Uses window.Theta (app.js). */
 (() => {
   "use strict";

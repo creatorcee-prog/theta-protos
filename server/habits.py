@@ -207,7 +207,7 @@ def _t_summary(args, ctx):
         if s["subs"]:
             lines.append("Looks like subscriptions: " + ", ".join(f"{x['who']} ${x['amt']:,.2f}" for x in s["subs"][:8]))
     else:
-        lines.append("No bank connected (Settings > Apps > Bank accounts), so no spending log.")
+        lines.append("No bank connected (Apps > Bank accounts), so no spending log.")
     if t["trips"]:
         lines.append("Recent trips: " + "; ".join(f"{x['to'] or 'away'} ({x['km']} km, {x['days']} day{'s' if x['days'] != 1 else ''}, {time.strftime('%b %-d', time.localtime(x['start']))})" for x in t["trips"][:5]))
     lines.append(f"Days away from home in the last 90: {t['away_days']}.")

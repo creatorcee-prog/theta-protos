@@ -75,7 +75,7 @@ DEFAULTS = [
          "3. Subscriptions: charges that repeat (look at 60 days); flag any that went up or look unused.\n"
          "4. Anything unusual: a big or duplicate charge, a fee.\n"
          "5. Reply short, amounts in bold, and end with the one thing worth doing (if any). Read-only: Theta can't "
-         "move money. If no bank is connected, say how to connect one (Settings > Apps > Bank accounts).")},
+         "move money. If no bank is connected, say how to connect one (Apps > Bank accounts).")},
 ]
 _BY_ID = {c["id"]: c for c in DEFAULTS}
 

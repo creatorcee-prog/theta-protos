@@ -1,7 +1,7 @@
 """Bank accounts, read-only, through SimpleFIN Bridge (simplefin.org): balances and transactions from the user's
 banks and cards, so Theta can answer "what did I spend on food this month?" and spot subscriptions.
 
-Connecting (Settings > Apps > Bank accounts): the user makes a setup token at bridge.simplefin.org (they link their
+Connecting (Apps > Bank accounts): the user makes a setup token at bridge.simplefin.org (they link their
 banks there), pastes it once, and Theta claims it: the token is base64 of a claim URL; a POST to it returns the
 Access URL, which holds the read-only credential. The Access URL is kept in the database (or SIMPLEFIN_ACCESS_URL on
 Railway) and never shown to the model or the app. SimpleFIN is read-only: nothing here can move money.
@@ -80,7 +80,7 @@ def disconnect():
 def _get(path, params):
     access = _access()
     if not access:
-        raise ToolError("no bank is connected. Ask the user to connect one in Settings > Apps > Bank accounts "
+        raise ToolError("no bank is connected. Ask the user to connect one in Apps > Bank accounts "
                         "(SimpleFIN, read-only)")
     u = urllib.parse.urlsplit(access)
     auth = base64.b64encode(f"{urllib.parse.unquote(u.username or '')}:{urllib.parse.unquote(u.password or '')}".encode()).decode()
@@ -92,7 +92,7 @@ def _get(path, params):
     except urllib.error.HTTPError as e:
         if e.code in (401, 403):
             raise ToolError("SimpleFIN refused Theta's access (it was revoked or expired). Ask the user to reconnect "
-                            "in Settings > Apps > Bank accounts") from None
+                            "in Apps > Bank accounts") from None
         raise ToolError(f"SimpleFIN answered {e.code}; try again later") from None
     except (urllib.error.URLError, OSError, ValueError) as e:
         raise ToolError(f"couldn't reach SimpleFIN ({type(e).__name__})") from None
@@ -205,7 +205,7 @@ RELEVANT = (r"\b(bank|balance|spend|spent|spending|transactions?|charges?|subscr
 def connections():
     return [{"id": "bank", "name": "Bank accounts", "cat": "Money", "connected": connected(),
              "what": "Balances and transactions, read-only (SimpleFIN)",
-             **({} if connected() else {"note": "Connect in Settings > Apps > Bank accounts with a SimpleFIN setup token."})}]
+             **({} if connected() else {"note": "Connect in Apps > Bank accounts with a SimpleFIN setup token."})}]
 
 
 def context(bot, now):

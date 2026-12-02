@@ -174,7 +174,7 @@ def _vault_id(g, name):
 def _ob_check(c):
     from . import google
     if not google.connected("drive"):
-        raise ValueError("connect Google Drive first (Settings > Apps > Google Drive); the vault is read from there")
+        raise ValueError("connect Google Drive first (Apps > Google Drive); the vault is read from there")
     c["folder_id"] = _vault_id(google, c["folder"])
     return c["folder"]
 

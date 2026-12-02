@@ -113,7 +113,7 @@ def _maps_route(args, ctx):
 
 def connections():
     from . import google
-    note = None if google.connected() else "Connect Google first (Settings > Apps > Gmail, Calendar or Drive)."
+    note = None if google.connected() else "Connect Google first (Apps > Gmail, Calendar or Drive)."
     out = []
     for cid, svc, name, cat, what in (("googlesheets", "sheets", "Google Sheets", "Google", "Read and update your spreadsheets"),
                                       ("youtube", "youtube", "YouTube", "Media", "Your subscriptions' new videos, and search")):

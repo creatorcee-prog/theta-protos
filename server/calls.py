@@ -180,7 +180,7 @@ def calls_today(now):
 
 def _recent(number, now):
     """When this number was last called within SAME_NUMBER_SECONDS, or None. Off when the user turned the wait off
-    (setting "calls_gap_off", Settings > Apps > Phone calls; handy while testing)."""
+    (setting "calls_gap_off", Apps > Phone calls; handy while testing)."""
     if db.get_setting("calls_gap_off") is True:
         return None
     row = _c().execute("SELECT t FROM calls WHERE to_number = ? AND t > ? AND state NOT IN ('failed', 'refused') "

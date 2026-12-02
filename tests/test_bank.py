@@ -51,7 +51,7 @@ def fake(req, timeout=None):
 
 urllib.request.urlopen = fake
 check("not connected at first; the tool says how to connect", not bank.connected()
-      and "Settings > Apps > Bank accounts" in tools.execute("bank_accounts", {}, {})[1])
+      and "Apps > Bank accounts" in tools.execute("bank_accounts", {}, {})[1])
 token = base64.b64encode(b"https://bridge.simplefin.org/simplefin/claim/abc123").decode()
 check("a setup token is claimed for the access link", bank.claim(token) and bank.connected() and CALLS[-1][0] == "POST")
 try:

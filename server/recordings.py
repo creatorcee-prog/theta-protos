@@ -5,7 +5,7 @@ Consent, in code the model can't change:
   they don't want that ("please don't record this"), recording stops right then, Theta says so, and the audio is
   deleted when Twilio hands it over: none of it is kept.
 - Calls to the user are recorded only because the user turned recording on.
-- Off entirely with the "record_calls" setting (Settings > Apps > Phone calls).
+- Off entirely with the "record_calls" setting (Apps > Phone calls).
 
 How: the call is placed with Record=true (Telnyx TeXML or Twilio, server/telco.py) (both sides, two channels). When Twilio's recording is ready it
 POSTs to /api/calls/recorded/<call id> (signed, like every Twilio webhook). Theta downloads the MP3 into its own

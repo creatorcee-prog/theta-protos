@@ -227,7 +227,7 @@ def script(step, s):
                        "chat": f"Send me my morning brief every day at {when}. Use my Morning brief chip."}
         return [("Here's some of what I can do right now: set reminders and routines, look things up with "
                  "sources, plan your day, and draft things for your OK. Connect your apps any time in "
-                 "Settings > Apps and I can do more.", [_q("first", "Where should we start?", opts)])]
+                 "Apps and I can do more.", [_q("first", "Where should we start?", opts)])]
     return []
 
 

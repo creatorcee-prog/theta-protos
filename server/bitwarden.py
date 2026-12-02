@@ -95,7 +95,7 @@ def session(force=False):
     """A BW_SESSION key, logging in and unlocking as needed (kept in memory only, SESSION_S)."""
     if not available():
         raise ToolError("Bitwarden isn't connected (set " + ", ".join(missing()) + " on the server). Ask the user "
-                        "to set it up in Settings > Apps > Bitwarden")
+                        "to set it up in Apps > Bitwarden")
     with _lock:
         if not force and _state["session"] and time.time() - _state["t"] < SESSION_S:
             return _state["session"]

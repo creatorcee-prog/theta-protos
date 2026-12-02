@@ -548,7 +548,7 @@ SERVICES = {
                   f"{RAILWAY}, and add TELNYX_API_KEY (Account > API Keys), TELNYX_FROM (your number, like +15551234567), "
                   "TELNYX_TEXML_APP_ID (the TeXML application's id) and TELNYX_PUBLIC_KEY (Account > Public Key).",
                   "For US texting, register your number for A2P 10DLC in Messaging > 10DLC (a sole proprietor brand works).",
-                  DEPLOY, "Then in Theta: Settings > Apps > Phone calls, add your number and tap Test call."]},
+                  DEPLOY, "Then in Theta: Apps > Phone calls, add your number and tap Test call."]},
     "gemini": {
         "name": "Image making", "letter": "I", "title": "Set up image making",
         "why": "Pictures are made with Google's Gemini, and this server has no Gemini key.",

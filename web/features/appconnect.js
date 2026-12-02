@@ -1,4 +1,4 @@
-/* appconnect: connecting an app in Settings > Apps (server/connectors.py). Tapping a connector's row opens its sheet:
+/* appconnect: connecting an app in Apps (server/connectors.py). Tapping a connector's row opens its sheet:
  * - key apps: how to make the key (with a link to the right page), the fields, Connect (checked before it's saved);
  * - sign-in apps: Sign in with <app> (or, if the server isn't set up for it, what's missing);
  * - browser apps: Open the sign-in page in Theta's browser, where you sign in yourself (Theta's screen);
@@ -124,7 +124,7 @@
 /* Apps + Settings: the top-level screens (no-tab-bar shell). Both are new sheets; the
  * Settings sheet's Apps tab and every settings panel keep working exactly as before —
  * these screens only read the same endpoints and deep-link into the existing sheet.
- * - Apps: GET /api/connections (the same list Settings > Apps renders), grouped under
+ * - Apps: GET /api/connections (the list the old Settings > Apps rendered), grouped under
  *   INTEGRATIONS (third-party apps) and SYSTEM CONNECTIVITY (the Google account family,
  *   Vantage and web search — Theta's own pipes). A row opens the same connect sheet
  *   (window.ThetaApps.open) or follows the same connect_url / note / demo-toggle path
@@ -286,7 +286,7 @@
     appsHead.replaceChildren(appsHeadWrap);
   }
 
-  // the same tap behaviour as app.js's appRow (Settings > Apps): setup apps open the
+  // the same tap behaviour as the old Settings > Apps rows: setup apps open the
   // connect sheet, Google rows follow their connect_url, demo toggles in place.
   function openApp(c) {
     if (c.soon) { T.toast(`${c.name} isn't built yet. It's on the list.`, 3200); return; }

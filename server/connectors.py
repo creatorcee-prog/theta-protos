@@ -1,4 +1,4 @@
-"""Connectors: apps Theta reaches with the user's own credentials, entered once in Settings > Apps > <app>.
+"""Connectors: apps Theta reaches with the user's own credentials, entered once in Apps > <app>.
 
 Three ways in, one registry (APPS), filled by the app_*.py modules with register():
 - "key":     a key the user makes in the app itself (a personal access token, an API key, a bot token, plus a
@@ -71,7 +71,7 @@ def need(app_id):
     spec = APPS.get(app_id) or {}
     c = cred(app_id)
     if not c:
-        raise ToolError(f"{spec.get('name', app_id)} isn't connected. The user connects it in Settings > Apps > "
+        raise ToolError(f"{spec.get('name', app_id)} isn't connected. The user connects it in Apps > "
                         f"{spec.get('name', app_id)}; say so in one line and offer what you can do without it.")
     if spec.get("kind") == "oauth" and c.get("expires") and time.time() > float(c["expires"]) - 60:
         c = _refresh(app_id, c)
@@ -105,7 +105,7 @@ def http(method, url, headers=None, body=None, form=None, timeout=20, raw=False)
             pass
         if e.code in (401, 403):
             raise ToolError(f"the service refused the key ({e.code}{': ' + why if why else ''}); it may have expired or "
-                            "lack a permission. The user can reconnect in Settings > Apps.") from None
+                            "lack a permission. The user can reconnect in Apps.") from None
         raise ToolError(f"the service answered {e.code}{': ' + why[:200] if why else ''}") from None
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         raise ToolError(f"couldn't reach the service ({getattr(e, 'reason', e)})") from None

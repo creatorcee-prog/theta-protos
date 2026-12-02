@@ -83,7 +83,7 @@ check("connected apps are named in Theta's context", "GitHub" in C.context("thet
 st, h, j = call("/api/apps/github", "DELETE")
 check("Disconnect forgets the key", st == 200 and not j["connected"] and not C.cred("github"))
 ok, out = tools.execute("github_inbox", {}, {})
-check("a tool for an app that isn't connected says where to connect it", not ok and "Settings > Apps > GitHub" in out, out)
+check("a tool for an app that isn't connected says where to connect it", not ok and "Apps > GitHub" in out, out)
 
 # ---------------------------------------------------------------- Todoist: done is undoable
 ANSWERS["api.todoist.com/api/v1/user"] = {"full_name": "Cee"}

@@ -58,7 +58,7 @@ def names():
 
 
 NOT_CONNECTED = ("no password manager is connected (1Password or Bitwarden), so nothing was filled. Ask the user to "
-                 "connect one in Settings > Apps (1Password or Bitwarden)")
+                 "connect one in Apps (1Password or Bitwarden)")
 
 
 def _run(coro_fn):

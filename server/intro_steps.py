@@ -119,7 +119,7 @@ def card(step, s):
         opts = [{"label": label + (" (connected)" if _connected(svc) else ""), "answer": svc}
                 for svc, label in APPS if not (svc == "google" and not _google_ready())]
         return [("Which of these should I connect? Pick any. Each one shows its setup right here, and you can do "
-                 "them later from Settings > Apps.", [q(options=opts, multi=True)])]
+                 "them later from Apps.", [q(options=opts, multi=True)])]
     return []
 
 
@@ -192,8 +192,8 @@ def _setup(svc):
     """(text, cards) that set up one app."""
     if svc == "bank":
         return ("**Bank accounts:** link your banks at bridge.simplefin.org (read-only; SimpleFIN charges a small fee), make "
-                "a setup token there, and paste it in Settings > Apps > Bank accounts.",
-                [{"type": "onboarding_event", "text": "Settings > Apps > Bank accounts", "icon": "check"}])
+                "a setup token there, and paste it in Apps > Bank accounts.",
+                [{"type": "onboarding_event", "text": "Apps > Bank accounts", "icon": "check"}])
     if svc == "passwords":
         return ("**Passwords:** for 1Password, make a service account for one vault and add OP_SERVICE_ACCOUNT_TOKEN "
                 "on Railway. For Bitwarden, add BW_CLIENTID, BW_CLIENTSECRET and BW_PASSWORD. Either way I fill your "

@@ -5,10 +5,10 @@
   FEATURES.push("live"); // Theta's screen: watch its browser work, take over
   FEATURES.push("cards"); // the card kit
   FEATURES.push("onboarding"); // the first-run intro, in the chat
-  FEATURES.push("contacts"); // Settings > Apps > Contacts
+  FEATURES.push("contacts"); // Apps > Contacts
   FEATURES.push("approvals"); // approval cards, Settings > Security > Approvals
   FEATURES.push("models"); // Settings > General > Models
-  FEATURES.push("bank"); // Settings > Apps > Bank accounts
+  FEATURES.push("bank"); // Apps > Bank accounts
   FEATURES.push("account", "chips", "look", "home", "chiphub", "progress");
   FEATURES.push("agentwork"); // Settings > Workers and routines: routines on/off, workers' chats and files
   FEATURES.push("mentions"); // known names highlighted and suggested in the box (server/vocab.py)
@@ -21,7 +21,7 @@
   FEATURES.push("workspace"); // Workspaces: per-project files, threads and artifacts (server/workspaces.py)
   FEATURES.push("shop", "places", "network");
   //(retired: the acting props, docs/archive/avatars/props.js) // agents and workers act out what they're doing (searching, sending...) in their own look // Home's Shop and Spending & travel (server/shop.py, server/habits.py); Settings > Places (server/places.py)
-  FEATURES.push("appconnect"); // Settings > Apps: connecting an app with a key, a sign-in or Theta's browser (server/connectors.py)
+  FEATURES.push("appconnect"); // Apps: connecting an app with a key, a sign-in or Theta's browser (server/connectors.py)
   FEATURES.push("voicenote"); // Theta's voice messages in the chat, the waveform in its dots (server/voicenote.py)
   FEATURES.push("dialogs"); // Escape, focus, inert background and swipes for every sheet and menu // home: the smart stack, finds, chips and top stories // look: theme color, the globe's dots, the opening, on every device // Settings: profile, personalization, memory, usage, data; chips (skills)
   FEATURES.push("prefs"); // "Which answer do you like more?": the preference test between models (server/prefs.py)

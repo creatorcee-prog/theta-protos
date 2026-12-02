@@ -66,7 +66,7 @@
     const keep = () => { if (!to.contains(wrap) || wrap.nextElementSibling) to.append(wrap); };
     keep(); new MutationObserver(keep).observe(to, {childList: true});
   }
-  // Settings > Apps is gone, but it also held each app's own settings (Contacts, Bank accounts, Web browsing,
+  // The old Settings > Apps page is gone, but it also held each app's own settings (Contacts, Bank accounts, Web browsing,
   // Calendar, Phone calls, Theta's browser): those sections move to the end of the Apps page
   {
     const from = $("tab-connections"), host = $("apps") && $("apps").querySelector(".sheet-body");
@@ -76,7 +76,7 @@
       if (wrap.childElementCount) {
         const keep = () => { if (!host.contains(wrap) || wrap.nextElementSibling) host.append(wrap); };
         keep(); new MutationObserver(keep).observe(host, {childList: true});
-        // their features fill them when Settings > Apps opened: now when the Apps page does
+        // their features filled them when the old Settings > Apps opened: now when the Apps page does
         const ap = $("apps");
         new MutationObserver(() => { if (!ap.hidden) T.emit("settings-page", {page: "connections"}); }).observe(ap, {attributes: true, attributeFilter: ["hidden"]});
       }

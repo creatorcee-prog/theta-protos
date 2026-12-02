@@ -125,7 +125,7 @@ def loud(pcm_le, threshold=500):
 
 
 def save_diag(bridge):
-    """What happened on the last few live calls, for the developer (Settings > Apps > Phone calls, and the log):
+    """What happened on the last few live calls, for the developer (Apps > Phone calls, and the log):
     frames heard from Telnyx, frames passed to Gemini, Gemini's audio and transcripts, the byte order, why it ended."""
     from . import db
     from .app import log
