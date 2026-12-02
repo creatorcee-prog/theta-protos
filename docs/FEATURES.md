@@ -348,6 +348,12 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   (setting "stocks"). After the US close on weekdays, a heads-up for a move of 5% or more; Sunday afternoon, the
   holdings' week against the S&P 500 (SPY). Yahoo Finance's chart endpoint (no key), or Finnhub's price when
   FINNHUB_API_KEY is set. It reports; it never says buy or sell.
+- Focus (`server/focus.py`, `tests/test_focus.py`; from theta-app's help for an ADD brain): `/focus [minutes] <task>`
+  is a body double that checks in every few minutes until the time's up (the `focus` tool starts one from chat too);
+  `/break <task>` gives 3 tiny steps; `/dump <everything>` sets reminders that have a time, sends to-dos to Todoist when
+  it's connected, remembers lasting facts and lists ideas. Once a night (3 to 6 am your time, after 2 quiet hours)
+  Theta dreams: ideas from its memory, the last 3 days of chat and the coming week, scored, the best one or two kept
+  (setting "dreams") and posted. Leave nudges are server/gcal.py's.
 - Which model writes the final reply (`server/prefs.py`, `web/features/prefs.js`, `tests/test_prefs.py`; setting
   "pref_test", on): the two-drafts writer is DeepSeek or Claude Haiku 5.5 (Haiku needs ANTHROPIC_API_KEY), sampled
   from the user's own picks (Thompson sampling over wins and losses, setting "writer_prefs"). About one reply in
