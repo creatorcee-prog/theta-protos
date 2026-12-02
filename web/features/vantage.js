@@ -60,6 +60,18 @@
 #vantage .vt-row[aria-checked="true"] .vt-check { background: var(--good); border-color: var(--good); }
 #vantage .vt-row[aria-checked="true"] .vt-check::after { content: ""; width: 9px; height: 5px; border: 2px solid #000; border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px, -1px); }
 #vantage .vt-now { font-size: var(--fs-xs); font-weight: 600; color: #000; background: var(--c); border-radius: 999px; padding: 2px 8px; }
+#vantage .vt-lenses { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 10px -16px 0; padding: 0 16px; }
+#vantage .vt-lenses::-webkit-scrollbar { display: none; }
+#vantage .vt-lenses button { flex: none; padding: 7px 12px; border-radius: 999px; background: var(--fill); color: var(--muted); font-size: var(--fs-s); white-space: nowrap; }
+#vantage .vt-lenses button[aria-pressed="true"] { background: var(--fill-2); color: var(--text); font-weight: 600; }
+#vantage .vl-legend { margin-top: 10px; padding: 12px 14px; border-radius: 18px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
+#vantage .vl-legend > b { display: flex; justify-content: space-between; font-size: var(--fs-m); margin-bottom: 8px; }
+#vantage .vl-legend > b button { font-size: var(--fs-s); color: var(--accent); font-weight: 500; }
+#vantage .vl-hist { display: flex; align-items: flex-end; gap: 2px; height: 48px; touch-action: none; cursor: ew-resize; }
+#vantage .vl-hist i { flex: 1; border-radius: 2px 2px 0 0; min-height: 2px; } #vantage .vl-hist i.out { opacity: .2; }
+#vantage .vl-ramp { height: 6px; border-radius: 3px; margin-top: 4px; }
+#vantage .vl-ticks { display: flex; justify-content: space-between; font-size: var(--fs-xs); color: var(--muted); margin-top: 6px; }
+#vantage .vl-legend p { margin: 8px 0 0; font-size: var(--fs-xs); color: var(--muted); line-height: 1.4; }
 /* the drawer's Vantage row: a level dot, grey when Vantage isn't running or is out of date */
 .drawer-row[data-page="vantage"] .vt-dot { width: 8px; height: 8px; border-radius: 50%; margin-left: auto; background: var(--c, #6b6b6b);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--c, #6b6b6b) 18%, transparent), 0 0 8px var(--c, transparent); }
@@ -181,6 +193,16 @@
     const marks = () => L.filter(l => onLayers.has(l[0])).flatMap(l => l[3].map(m => ({...m, c: l[2], label: null})));
     globe.marks(marks());
     f.append(PAGES._box);
+    // lenses (vantagelens.js): color the land by one number; tap a dot for its value
+    const VL = window.ThetaVantageLens, lensRow = el("div", "vt-lenses"), legendBox = el("div");
+    if (VL) {
+      const none = el("button", null, "No lens"); none.type = "button"; none.setAttribute("aria-pressed", String(!lensOn)); none.addEventListener("click", () => setLens(null));
+      lensRow.append(none, ...VL.LENSES.map(l => { const b = el("button", null, l.label); b.type = "button"; b.setAttribute("aria-pressed", String(!!lensOn && lensOn.id === l.id));
+        b.addEventListener("click", () => setLens(l.id)); return b; }));
+      f.append(lensRow, legendBox);
+      PAGES._lensUI = {lensRow, legendBox};
+      if (lensOn) paintLens();
+    }
     const chips = el("div", "vt-chips");
     for (const [id, name, c, list] of L) {
       const b = el("button", "vt-chip"); b.type = "button"; b.append(led(c), document.createTextNode(`${name} ${list.length}`));
@@ -194,6 +216,24 @@
     f.append(g, el("p", "fine", (D.ship_note || "") + (D.naval_title ? " Warships are reported positions from " + D.naval_title + ", not tracked." : "")));
     return f;
   };
+
+  let lensOn = null, lensVals = null, band = null, world = null;
+  async function setLens(id) {
+    const VL = window.ThetaVantageLens; band = null;
+    lensOn = id ? VL.LENSES.find(l => l.id === id) : null;
+    if (!lensOn) { globe.layer([]); lensVals = null; paint(); return; }
+    if (!world) { try { const [w, c] = await Promise.all(["/static/atlas/world.json", "/static/atlas/world_countries.json"].map(u => fetch(u).then(r => r.json()))); world = {dots: w, countries: c}; }
+      catch (e) { T.toast("Couldn't load the map's countries."); lensOn = null; return; } }
+    lensVals = VL.values(lensOn.id, D.lens, world.dots, world.countries);
+    paint();
+  }
+  function paintLens() {
+    const VL = window.ThetaVantageLens, ui = PAGES._lensUI; if (!lensOn || !lensVals || !ui) return;
+    const cs = VL.colors(lensOn, lensVals, band);
+    globe.layer(world.dots.map(([lat, lon], i) => ({lat, lon, c: cs[i].c, dim: cs[i].dim, lensValue: lensVals[i],
+      name: ((world.countries.countries[world.countries.dot[i]] || {}).names || [lensOn.label])[0], sub: lensOn.label + ": " + VL.fmt(lensOn, lensVals[i])})));
+    ui.legendBox.replaceChildren(VL.legend(lensOn, lensVals, band, b => { band = b; paint(); }));
+  }
 
   PAGES.assess = () => {
     const f = document.createDocumentFragment(), th = D.theaters || [];

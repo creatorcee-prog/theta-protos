@@ -90,6 +90,12 @@ def trim(s, b, cards):
         "bubble": s.get("bubble") or {}, "attention": s.get("attention") or {},
         "sources": [_pick(c, ("name", "owner", "funding", "country", "followed")) for c in cards[:30]],
         "limits": s.get("limits") or [],
+        # for the lenses (web/features/vantagelens.js): the raw points, small
+        "lens": {"wx": [[g.get("lat"), g.get("lon"), g.get("kt"), g.get("rain"), g.get("hpa")] for g in ((s.get("weather") or {}).get("grid") or [])],
+                 "quakes": [[q.get("lat"), q.get("lon"), q.get("mag")] for q in s.get("quakes") or [] if q.get("mag") is not None],
+                 "gps": [[c.get("lat"), c.get("lon"), c.get("share")] for c in (g.get("cells") or [])[:900]],
+                 "advisory": s.get("advisory_levels") or {},
+                 "news": {a.get("name"): a.get("now") for a in ((s.get("attention") or {}).get("top") or []) if a.get("name")}},
     }
 
 

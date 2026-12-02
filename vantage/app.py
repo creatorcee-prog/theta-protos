@@ -285,6 +285,7 @@ def state():
         "gpsjam": got.get("gpsjam") or {"day": None, "cells": [], "by_region": {}},
         "launches": got.get("launches") or [], "chokepoints": got.get("chokepoints") or [],
         "advisories": got.get("advisories") or [],
+        "advisory_levels": core.store().get("adv_levels") or {},   # every country's level, for the map's lens
         "fires": got.get("fires"),   # None = no NASA_FIRMS_KEY, so the layer can say why it's empty
         "storage": core.store().mode,
         "limits": ["Aircraft shown are only those that broadcast and are heard by a volunteer receiver.",

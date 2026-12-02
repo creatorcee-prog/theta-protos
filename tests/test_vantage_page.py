@@ -25,7 +25,9 @@ S = {"t": NOW, "world": {"level": "yellow"}, "levels": [{"id": "yellow", "name":
      "naval": {"title": "USNI", "ships": [{"lat": 1, "lon": 1, "name": "USS X", "hull": "DDG-1", "where": "Sea", "t": NOW, "note": "long"}]},
      "milair": {"ac": [{"lat": 37, "lon": -113, "flight": "RCH1", "type": "C17", "country": "United States", "secret": 1}]},
      "advisories": [{"lat": None, "lon": None, "country": "Gaza", "level": 4}, {"lat": 33, "lon": 65, "country": "Afghanistan", "level": 4}],
-     "movers": [{"name": "a", "d1": 1}, {"name": "b", "d1": -9}]}
+     "movers": [{"name": "a", "d1": 1}, {"name": "b", "d1": -9}],
+     "weather": {"grid": [{"lat": 40, "lon": -110, "kt": 12.5, "rain": 0.2, "hpa": 1012, "code": 3}]},
+     "advisory_levels": {"Canada": 1, "Iran": 4}, "attention": {"top": [{"name": "Russia", "now": 57}]}}
 CALLS = []
 bridge._vdir = lambda: "/fake"
 vp._raw = lambda: (CALLS.append(1), S, {"items": [{"conf": "confirmed", "title": "News", "so_what": "Far away."}]}, [{"name": "BBC", "funding": "public"}])[1:]
@@ -36,6 +38,10 @@ check("GPS cells capped at 450", len(p["gpsjam"]) == 450 and p["gpsjam_day"] == 
 check("only the fields the page draws", "note" not in p["naval"][0] and "secret" not in p["milair"][0])
 check("advisories without a place are left off the map", [a["country"] for a in p["advisories"]] == ["Afghanistan"])
 check("biggest market moves first", p["movers"][0]["name"] == "b")
+L = p["lens"]
+check("the lenses get the raw points: weather grid, every quake, GPS cells, each country's advisory and coverage",
+      L["wx"] == [[40, -110, 12.5, 0.2, 1012]] and len(L["quakes"]) == 101 and len(L["gps"]) == 600 and L["advisory"] == {"Canada": 1, "Iran": 4}
+      and L["news"] == {"Russia": 57}, {k: (v if not isinstance(v, list) else len(v)) for k, v in L.items()})
 vp.page(NOW + 60)
 check("cached 4 minutes: no second read", len(CALLS) == 1)
 L = vp.level(NOW + 60)

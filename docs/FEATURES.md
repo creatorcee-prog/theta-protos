@@ -339,6 +339,10 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   bundled `vantage/` copy on Railway (server/vantage.py); the page's picture is trimmed for a phone and cached 4
   minutes ("vantage_page"). The drawer row's dot is the world level (green, blue, yellow, orange, red), grey when
   Vantage isn't running or hasn't looked in 3 hours (GET /api/vantage/level, no outside call).
+  Lenses (`web/features/vantagelens.js`, Dec 2) color the globe's land by one number: wind and rain (the weather
+  grid), quakes within 500 km, GPS jamming nearby, each country's US travel advisory level and its news coverage
+  (countries from `web/atlas/world_countries.json`, made by `tools/build_atlas.py` from Natural Earth), with a
+  histogram to drag across, like the Atlas.
 - Which model writes the final reply (`server/prefs.py`, `web/features/prefs.js`, `tests/test_prefs.py`; setting
   "pref_test", on): the two-drafts writer is DeepSeek or Claude Haiku 5.5 (Haiku needs ANTHROPIC_API_KEY), sampled
   from the user's own picks (Thompson sampling over wins and losses, setting "writer_prefs"). About one reply in

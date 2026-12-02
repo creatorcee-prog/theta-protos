@@ -17,6 +17,10 @@ Writes:
     web/atlas/states.json              state outlines, rounded to 0.01 degree
     web/atlas/counties.json            county names by fips, for the lens tooltip
 (web/atlas/world.json, the world's land dots at 1.5 degrees, comes from Natural Earth's land via the Vantage globe.)
+
+With ne_110m_admin_0_countries.geojson in the folder too (Natural Earth, public domain,
+https://github.com/nvkelso/natural-earth-vector/tree/master/geojson) it also writes
+    web/atlas/world_countries.json     each world dot's country, and each country's names (for Vantage's lenses)
 """
 import csv
 import gzip
@@ -168,5 +172,36 @@ def main(src):
     print("state rings", len(states))
 
 
+def world_countries(src):
+    """Each dot of web/atlas/world.json -> the Natural Earth country it falls in (or -1, the sea or no country)."""
+    path = os.path.join(src, "ne_110m_admin_0_countries.geojson")
+    if not os.path.exists(path):
+        return
+    feats = json.load(open(path, encoding="utf-8"))["features"]
+    countries, shapes_ = [], []
+    for f in feats:
+        p, g = f["properties"], f["geometry"]
+        polys = g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]]
+        rings = [[tuple(pt) for pt in ring] for poly in polys for ring in poly]
+        xs, ys = [q[0] for r in rings for q in r], [q[1] for r in rings for q in r]
+        names = list(dict.fromkeys(n for n in (p.get("NAME"), p.get("NAME_LONG"), p.get("ADMIN"), p.get("NAME_EN"), p.get("FORMAL_EN")) if n))
+        iso = p.get("ISO_A3") if p.get("ISO_A3") not in (None, "-99") else p.get("ADM0_A3")
+        countries.append({"iso": iso, "names": names})
+        shapes_.append((rings, (min(xs), min(ys), max(xs), max(ys))))
+    world = json.load(open(os.path.join(ROOT, "web", "atlas", "world.json")))
+    idx = []
+    for lat, lon in world:
+        hit = -1
+        for i, (rings, b) in enumerate(shapes_):
+            if b[0] <= lon <= b[2] and b[1] <= lat <= b[3] and inside(lon, lat, rings):
+                hit = i
+                break
+        idx.append(hit)
+    with open(os.path.join(ROOT, "web", "atlas", "world_countries.json"), "w") as f:
+        json.dump({"countries": countries, "dot": idx}, f, separators=(",", ":"))
+    print("world dots with a country:", sum(1 for i in idx if i >= 0), "of", len(idx))
+
+
 if __name__ == "__main__":
     main(sys.argv[1])
+    world_countries(sys.argv[1])
