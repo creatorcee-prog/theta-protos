@@ -321,6 +321,17 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   type or what a page shows, kept 60 days on the server ("app_use") and sent nowhere. Settings › Data and storage
   shows the last 7 days (pages by use, suggestions taken, replies disliked with their reasons) and a switch; off
   forgets what was counted.
+- Atlas (`server/atlas.py`, `server/atlas_sources.py`, `server/settlement.py`, `web/features/atlas.js`,
+  `web/features/dotglobe.js`, `tests/test_atlas.py`; drawer › Atlas): any US city or town (every Census place), up to
+  six side by side, on the dot globe with where you live (Settings › Places home). Census ACS 5-year numbers with their
+  90% margins (CENSUS_API_KEY; the newest year the API has), growth since 2020 (Census population estimates), what kind
+  of place each is (resort city, college town, military town, factory town... read off its jobs and residents against
+  the US, with the reason), the county's FEMA hazard ratings and NOAA 1991-2020 climate at the nearest station.
+  Lenses color the US by one number per county (density, income, home value, degrees, broadband, hazard risk...), with
+  a histogram to drag across, after karpathy.ai/usaciv. Everything is cached a month (settings "atlas:*"); the
+  reference files (every place, county and normals station, and the county dot grid) come from
+  `tools/build_atlas.py`. The `atlas_compare` tool gives Theta the same facts in chat. API: /api/atlas/search, place,
+  compare, list, lenses, lens.
 - Which model writes the final reply (`server/prefs.py`, `web/features/prefs.js`, `tests/test_prefs.py`; setting
   "pref_test", on): the two-drafts writer is DeepSeek or Claude Haiku 5.5 (Haiku needs ANTHROPIC_API_KEY), sampled
   from the user's own picks (Thompson sampling over wins and losses, setting "writer_prefs"). About one reply in
