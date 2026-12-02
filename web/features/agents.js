@@ -7,6 +7,8 @@
   const T = window.Theta;
   if (!T || !T.agents) return;
   const {el, svg, toast} = T, $ = id => document.getElementById(id);
+  // the drawer renders the agents list (its Agents section); expose the editor so its "New" pill can open it
+  T.agents.new = () => editor(null);
 
   // ready-made starts: tap one to fill the form, then change anything
   const STARTS = [

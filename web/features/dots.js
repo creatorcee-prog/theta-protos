@@ -33,6 +33,42 @@
     if (d < .08) return 210;
     const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return (h * 60 + 360) % 360;
   }
+  // ---- ONE shared dot language (dot-unification, PR #11 follow-up) -------------------------
+  // Home's grid, the monthly dot-density and the 24 h dial all draw from this one palette and
+  // this one glowing-dot painter, so a cyan dot means the same thing everywhere. The colors are
+  // the design board's: cyan / violet / mint — no orange anywhere any more.
+  const DOT_COLORS = {cyan: "#4fd3ff", violet: "#b18cff", mint: "#3fe6a8"};
+  const DOT_ORDER = ["cyan", "violet", "mint"];
+  const dotColor = name => DOT_COLORS[name] || DOT_COLORS.cyan;
+  // one glowing dot: a solid core with a soft halo in the same color (drawn "lighter", so dots
+  // over black bloom the way the board's do). Canvas arcs, not dot(): the matrix stays round
+  // dots whatever dot shape Settings picks for the globes.
+  function glowDot(g, x, y, r, color, alpha = 1) {
+    g.save(); g.globalCompositeOperation = "lighter";
+    g.shadowColor = color; g.shadowBlur = Math.max(4, r * 3);
+    g.fillStyle = color; g.globalAlpha = clamp(alpha);
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+    g.restore();
+  }
+  // the flat dot-matrix grid from the design board: 11 x 7 round dots on pure black, denser and
+  // brighter toward the center, dim toward the edges, all breathing on the shared 5.5 s breath.
+  function gridField(g, W, H, t, o = {}) {
+    const cols = o.cols || 11, rows = o.rows || 7, hc = o.hue ?? 195;
+    const padX = 10, padY = 8, sx = (W - padX * 2) / (cols - 1), sy = (H - padY * 2) / (rows - 1);
+    g.save(); g.globalCompositeOperation = "lighter";
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const x = padX + i * sx, y = padY + j * sy;
+      const dx = (x - W / 2) / (W / 2), dy = (y - H / 2) / (H / 2), d = Math.min(1, Math.hypot(dx, dy));
+      const near = 1 - d, b = breath(t - d * 1.4);
+      const r = 1.5 + 1.7 * near + .5 * b * near;
+      const a = .16 + .74 * Math.pow(near, 1.5) + .1 * b * near;
+      // center dots read almost white-cyan, edge dots dim cyan — all the same hue family
+      g.fillStyle = near > .72 ? col(hc, 95, 88, a) : col(hc, 92, 66, a);
+      g.shadowColor = col(hc, 95, 65, 1); g.shadowBlur = 3 + 7 * near;
+      g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+    }
+    g.restore();
+  }
   function dot(g, x, y, r, rot) {
     if (window.ThetaOrb && ThetaOrb.dotPath) ThetaOrb.dotPath(g, x, y, r, rot || 0); else { g.beginPath(); g.arc(x, y, r, 0, TAU); }
     if (window.ThetaOrb && (ThetaOrb.shape === "node" || ThetaOrb.shape === "mote")) {  // Nodes: a point of light with a glow in the next color along
@@ -285,6 +321,7 @@
   }
 
   window.ThetaDots = {TAU, clamp, ease, easeOut, bump, breath, rng, col, hue, hexHue, dot, orb, sphere, widget, still,
+    DOT_COLORS, DOT_ORDER, dotColor, glowDot, gridField,
     fly, absorb, emitTo, fold, unfold, burst, headPoint, rectPoints, textPoints, edgePoints, centerOf,
     receipt, receiptWrap, foldCard, foldInto, landed, dotPoint};
   if (T) T.dots = window.ThetaDots;

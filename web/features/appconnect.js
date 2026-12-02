@@ -115,3 +115,209 @@
     setTimeout(() => { T.toast(okId ? "Connected." : "Couldn't connect: " + bad, 4000); T.open("settings", "connections"); }, 600);
   }
 })();
+
+/* Apps + Settings: the top-level screens (no-tab-bar shell). Both are new sheets; the
+ * Settings sheet's Apps tab and every settings panel keep working exactly as before —
+ * these screens only read the same endpoints and deep-link into the existing sheet.
+ * - Apps: GET /api/connections (the same list Settings > Apps renders), grouped under
+ *   INTEGRATIONS (third-party apps) and SYSTEM CONNECTIVITY (the Google account family,
+ *   Vantage and web search — Theta's own pipes). A row opens the same connect sheet
+ *   (window.ThetaApps.open) or follows the same connect_url / note / demo-toggle path
+ *   as app.js's appRow. No new endpoint.
+ * - Settings: grouped rows that deep-link into the existing Settings sheet tabs via
+ *   T.open("settings", tab). No panel is moved and no setting is deleted: controls with
+ *   no home in the three brief groups live under MORE SETTINGS, and Log out / About stay
+ *   in the existing sheet's root (they are app.js handlers, not movable panels).
+ * A dedicated web/features/settings.js + one features.js line would be the cleaner home
+ * for the Settings screen; it lives here only because features.js is not this task's file. */
+(() => {
+  "use strict";
+  const T = window.Theta;
+  if (!T) return;
+  const el = T.el;
+  const style = document.createElement("style");
+  style.textContent = `
+.ax, .st { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px calc(24px + env(safe-area-inset-bottom)); max-width: 640px; margin: 0 auto; background: #000; }
+.ax-head, .st-head { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; }
+.ax-menu, .st-menu { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255,255,255,.12);
+  background: rgba(255,255,255,.06); color: var(--text); display: flex; align-items: center; justify-content: center; padding: 0;
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); font-size: 20px; font-weight: 700; line-height: 1; padding-bottom: 2px; }
+.ax-title, .st-title { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-xl); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ax-pill { flex: none; font-size: var(--fs-sm); font-weight: 600; color: var(--text); background: rgba(255,255,255,.08);
+  border: 1px solid rgba(255,255,255,.08); border-radius: 999px; padding: 6px 12px; }
+.ax-sec, .st-sec { margin: 6px 4px 0; font-size: var(--fs-xs); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.ax-note { color: var(--muted); font-size: var(--fs-sm); margin: 2px 4px; }
+/* one dark-glass group, iOS-native rows */
+.ax-group, .st-group { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); border-radius: 18px;
+  overflow: hidden; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.ax-row, .st-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 14px; width: 100%;
+  text-align: left; background: none; border: 0; color: var(--text); font: inherit; cursor: pointer; }
+.ax-row + .ax-row, .st-row + .st-row { border-top: 1px solid rgba(255,255,255,.06); }
+.st-row.static { cursor: default; }
+.ax-txt, .st-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ax-txt b, .st-txt b { font-size: var(--fs-body); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ax-txt span, .st-txt span { color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* monochrome app icons: a dark-glass disc with the initial, no brand colour */
+.ax-ic { flex: none; width: 40px; height: 40px; border-radius: 12px; background: rgba(255,255,255,.08);
+  border: 1px solid rgba(255,255,255,.08); color: var(--text); display: grid; place-items: center;
+  font-size: var(--fs-lg); font-weight: 700; }
+.ax-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.ax-dot.on { background: var(--good); box-shadow: 0 0 8px rgba(76,208,125,.9); }
+.ax-stat { flex: none; font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); }
+.ax-stat.on { color: var(--good); }
+.ax-connect { flex: none; border: 0; border-radius: 999px; padding: 7px 14px; background: var(--fill); color: var(--text);
+  font: inherit; font-size: var(--fs-sm); font-weight: 600; }
+.ax-chev, .st-chev { flex: none; color: var(--muted); font-size: 20px; }
+`;
+  document.head.append(style);
+
+  function drawerBtn(cls) {
+    if (T.drawerButton) { try { const b = T.drawerButton(); if (b) return b; } catch (e) {} }
+    const b = el("button", cls, "="); b.type = "button"; b.setAttribute("aria-label", "Open menu");
+    b.addEventListener("click", () => {
+      if (T.drawer && typeof T.drawer.open === "function") T.drawer.open();
+      else T.close();
+    });
+    return b;
+  }
+
+  // ---------------------------------------------------------------- Apps
+  // System connectivity: Theta's own pipes — the Google account family, Vantage and
+  // web search (the built-ins from server/app.py connections(), plus any Google-cat
+  // row). Everything else is a third-party integration.
+  const SYS_IDS = new Set(["gmail", "calendar", "drive", "vantage", "search"]);
+  const isSystem = c => SYS_IDS.has(c.id) || c.cat === "Google" || c.cat === "Theta";
+  let appsSeq = 0, appsPill = null, appsHeadDone = false;
+  const appsSh = T.sheet("apps", "Apps", () => renderApps());
+  // Built lazily on first render, not at load, so the header always uses the shell's
+  // button even if load order changes.
+  function buildAppsHeadOnce() {
+    if (appsHeadDone) return; appsHeadDone = true;
+    const appsHead = appsSh.root.querySelector(".sheet-head");
+    appsPill = el("span", "ax-pill", "0 connected");
+    const appsHeadWrap = el("div", "ax-head");
+    appsHeadWrap.append(drawerBtn("ax-menu"), el("h2", "ax-title", "Apps"), appsPill);
+    appsHead.replaceChildren(appsHeadWrap);
+  }
+
+  // the same tap behaviour as app.js's appRow (Settings > Apps): setup apps open the
+  // connect sheet, Google rows follow their connect_url, demo toggles in place.
+  function openApp(c) {
+    if (c.soon) { T.toast(`${c.name} isn't built yet. It's on the list.`, 3200); return; }
+    if (c.setup && window.ThetaApps) { window.ThetaApps.open(c); return; }
+    if (T.state.demo) {
+      T.post("/api/connections/" + encodeURIComponent(c.id), {}).then(() => renderApps()).catch(() => {});
+      return;
+    }
+    if (c.connect_url && !c.connected && /^\/api\//.test(c.connect_url)) { location.href = c.connect_url; return; }
+    if (c.note && !c.connected) { T.toast(c.note, 5000); return; }
+    T.toast(c.connected ? `${c.name} is connected.` : `${c.name} needs setting up on the server first.`, 3600);
+  }
+  function appRow(c) {
+    const r = el("button", "ax-row"); r.type = "button";
+    r.setAttribute("aria-label", `${c.name}: ${c.connected ? "Connected" : c.soon ? "Coming soon" : "Connect"}`);
+    const ic = el("div", "ax-ic", (c.name || "?").trim()[0].toUpperCase());
+    const t = el("div", "ax-txt");
+    t.append(el("b", null, c.name), el("span", null, c.account ? c.account : (c.what || "")));
+    r.append(ic, t);
+    if (c.connected) {
+      const dot = el("span", "ax-dot on");
+      r.append(dot, el("span", "ax-stat on", "Connected"));
+    } else if (c.soon) {
+      r.append(el("span", "ax-dot"), el("span", "ax-stat", "Soon"));
+    } else {
+      r.append(el("span", "ax-connect", "Connect"));
+    }
+    r.addEventListener("click", () => openApp(c));
+    return r;
+  }
+  async function renderApps() {
+    buildAppsHeadOnce();
+    const my = ++appsSeq;
+    const box = el("div", "ax");
+    appsSh.body.replaceChildren(box);
+    box.append(el("p", "ax-note", "Loading…"));
+    let all = [];
+    try {
+      const j = await T.api("/api/connections");
+      all = Array.isArray(j) ? j : (j.connections || []);
+    } catch (e) { all = []; }
+    if (my !== appsSeq || !box.isConnected) return;
+    if (appsPill) appsPill.textContent = all.filter(c => c.connected).length + " connected";
+    box.replaceChildren();
+    const group = (title, items) => {
+      if (!items.length) return;
+      box.append(el("div", "ax-sec", title));
+      const g = el("div", "ax-group");
+      for (const c of items) g.append(appRow(c));
+      box.append(g);
+    };
+    group("Integrations", all.filter(c => !isSystem(c)));
+    group("System connectivity", all.filter(isSystem));
+    if (!all.length) box.append(el("p", "ax-note", "No apps listed. Connect one in Settings > Apps."));
+  }
+  window.addEventListener("protos:connections", () => { if (!appsSh.root.hidden) renderApps(); });
+
+  // ---------------------------------------------------------------- Settings
+  // Grouped rows that deep-link into the existing Settings sheet tabs. Two rows have
+  // no existing control to link to, and are honest about it: Text Size follows the
+  // device (Dynamic Type; web/style.css) and Background Runner has no dedicated
+  // toggle — routines and workers are the nearest real controls.
+  const stSh = T.sheet("settings-top", "Settings", () => renderSettings());
+  let stHeadDone = false;
+  function buildSettingsHeadOnce() {
+    if (stHeadDone) return; stHeadDone = true;
+    const stHead = stSh.root.querySelector(".sheet-head");
+    const stHeadWrap = el("div", "st-head");
+    stHeadWrap.append(drawerBtn("st-menu"), el("h2", "st-title", "Settings"));
+    stHead.replaceChildren(stHeadWrap);
+  }
+
+  function navRow(title, sub, tab) {
+    const r = el("button", "st-row"); r.type = "button";
+    const t = el("div", "st-txt"); t.append(el("b", null, title), el("span", null, sub));
+    r.append(t, el("span", "st-chev", "›"));
+    r.addEventListener("click", () => T.open("settings", tab));
+    return r;
+  }
+  function infoRow(title, sub) {
+    const r = el("div", "st-row static");
+    const t = el("div", "st-txt"); t.append(el("b", null, title), el("span", null, sub));
+    r.append(t);
+    return r;
+  }
+  function renderSettings() {
+    buildSettingsHeadOnce();
+    const box = el("div", "st");
+    const group = (title, rows) => {
+      box.append(el("div", "st-sec", title));
+      const g = el("div", "st-group");
+      for (const r of rows) g.append(r);
+      box.append(g);
+    };
+    group("Appearance", [
+      navRow("Look", "Accent, globe style and dots", "general"),
+      infoRow("Text Size", "Follows your device's text size"),
+    ]);
+    group("Intelligence", [
+      navRow("Primary Model", "Which model answers, and Check", "general"),
+      navRow("Worker Cap", "Daily budget for background workers", "agentwork"),
+    ]);
+    group("Autonomy & Privacy", [
+      navRow("Background Runner", "Routines and workers", "agentwork"),
+      navRow("Approval Gates", "Ask first, or just do it", "security"),
+      navRow("Memory & Data", "What's stored, and your data", "data"),
+    ]);
+    group("More Settings", [
+      navRow("Profile", "Name, photo, how Theta talks to you", "profile"),
+      navRow("Personalization", "Your instructions and preferences", "personalize"),
+      navRow("Places", "Home, work and the places you go", "places"),
+      navRow("Memory", "What Theta remembers about you", "memory"),
+      navRow("Chips", "Shortcuts and skills", "chips"),
+      navRow("Notifications", "Push and quiet hours", "notifications"),
+      navRow("Usage", "Cost, models and calls", "usage"),
+      navRow("Apps", "Connected apps and services", "connections"),
+    ]);
+    stSh.body.replaceChildren(box);
+  }
+})();

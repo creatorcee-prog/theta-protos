@@ -1032,10 +1032,13 @@ def run_workspace_turn(ws, thread, text, emit, effort=None, runner=None, client_
 
 # ---------------------------------------------------------------- background handoff
 
-def run_artifact_background(ws_id, artifact_id, goal=None):
+def run_artifact_background(ws_id, artifact_id, goal=None, ping_chat=None):
     """Hand an artifact's next step to a background task (bg_tasks.start): the result lands in the
     main Theta chat + push, and the new artifact version appears in the workspace (or, for a global
-    artifact, as a new global version). `ws_id` is "" for a global artifact."""
+    artifact, as a new global version). `ws_id` is "" for a global artifact. `ping_chat` is the
+    Workspace -> Primary Chat opt-in: True posts one concise status message in Primary Chat with
+    the new artifact version attached once the run saves it (bg_tasks._maybe_ping_chat); False
+    never pings; None defaults to on for a workspace artifact, off for a global one."""
     from . import bg_tasks
     a = get_artifact_by_id(artifact_id)
     if not a or (ws_id and a["workspace_id"] != str(ws_id)):
@@ -1055,7 +1058,8 @@ def run_artifact_background(ws_id, artifact_id, goal=None):
                  f"When you have the new version, {save_with}"
                  f"and a short change_note saying what changed.")
     title = f"Workspace: {a['title']}" if ws_id else a['title']
-    return bg_tasks.start(bot="theta", title=title, goal=full_goal)
+    return bg_tasks.start(bot="theta", title=title, goal=full_goal, ping_chat=ping_chat,
+                          workspace_id=ws_id or "", artifact_id=a["id"])
 
 
 # ---------------------------------------------------------------- routes
@@ -1277,7 +1281,7 @@ def route(req, start):
         if len(parts) == 4 and m == "POST" and parts[3] == "run-background":
             b = _body(req)
             try:
-                rec = run_artifact_background(ws["id"], parts[2], b.get("goal"))
+                rec = run_artifact_background(ws["id"], parts[2], b.get("goal"), ping_chat=b.get("ping_chat"))
             except ToolError as e:
                 raise HTTPError(400, str(e)) from e
             return respond_json(start, {"task": rec})
@@ -1331,7 +1335,7 @@ def artifacts_route(req, start):
     if len(parts) == 2 and parts[1] == "run-background" and m == "POST":
         b = _body(req)
         try:
-            rec = run_artifact_background(a["workspace_id"], a["id"], b.get("goal"))
+            rec = run_artifact_background(a["workspace_id"], a["id"], b.get("goal"), ping_chat=b.get("ping_chat"))
         except ToolError as e:
             raise HTTPError(400, str(e)) from e
         return respond_json(start, {"task": rec})

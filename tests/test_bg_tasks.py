@@ -141,3 +141,31 @@ check("GET /api/tasks/active lists running tasks, pending follow-ups and the bud
       s == 200 and any(t["title"] == "Scan roles" for t in j["tasks"])
       and any(f["goal"] == "Check the city site" for f in j["followups"])
       and abs(j["cap_usd"] - 0.25) < 1e-9 and j["left_usd"] <= j["cap_usd"], j)
+
+# ---------------------------------------------------------------- Workspace -> Primary Chat ping
+from server import workspaces
+_ping_ws = workspaces.create_workspace("Job hunt")
+_ping_t = workspaces.create_thread(_ping_ws["id"], title="Cover letter")
+_ping_a1 = workspaces.save_artifact(_ping_ws["id"], _ping_t["id"], "Cover Letter", "markdown", "v1")
+_ping_payload = {"task_id": "bping1", "ping_chat": True, "workspace_id": _ping_ws["id"],
+                 "artifact_id": _ping_a1["id"]}
+_n_ping_before = len([m for m in db.messages("theta") if (m.get("meta") or {}).get("source") == "workspace_ping"])
+check("no ping when the run saved no new version",
+      bg_tasks._maybe_ping_chat(_ping_payload, "Workspace: Cover Letter") is None
+      and len([m for m in db.messages("theta") if (m.get("meta") or {}).get("source") == "workspace_ping"]) == _n_ping_before)
+_ping_a2 = workspaces.save_artifact(_ping_ws["id"], _ping_t["id"], "Cover Letter", "markdown", "v2")
+_ping = bg_tasks._maybe_ping_chat(_ping_payload, "Workspace: Cover Letter")
+check("a new version pings Primary Chat, concisely, with the artifact card attached",
+      _ping is not None and "Cover Letter" in _ping["text"] and "v2" in _ping["text"]
+      and _ping["meta"].get("source") == "workspace_ping"
+      and _ping["meta"].get("artifact_id") == _ping_a2["id"]
+      and _ping["meta"].get("workspace_id") == _ping_ws["id"]
+      and any(c.get("type") == "artifact" and c.get("version") == 2 for c in _ping["meta"].get("cards") or []),
+      _ping)
+check("the ping is off by default for a global artifact (no workspace)",
+      bg_tasks._maybe_ping_chat({"task_id": "bping2", "workspace_id": "", "artifact_id": _ping_a1["id"]},
+                                "Cover Letter") is None)
+check("ping_chat: false opts out even for a workspace artifact",
+      bg_tasks._maybe_ping_chat(dict(_ping_payload, ping_chat=False), "Workspace: Cover Letter") is None)
+check("no ping for an artifact the run never touched",
+      bg_tasks._maybe_ping_chat(dict(_ping_payload, artifact_id=999999), "Workspace: Cover Letter") is None)

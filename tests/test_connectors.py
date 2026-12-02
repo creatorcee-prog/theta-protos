@@ -186,7 +186,8 @@ js = open(os.path.join(ROOT, "web", "features", "appconnect.js"), encoding="utf-
 check("appconnect.js: key fields as password inputs, sign-in, Theta's browser, no innerHTML",
       'type = f.secret ? "password"' in js and "/start" in js and '"/api/live/act"' in js and ".innerHTML" not in js)
 hj = open(os.path.join(ROOT, "web", "features", "home.js"), encoding="utf-8").read()
-check("home.js: pictures on the Found, story and app cards, and a From your apps row", "thumb(b, f.image)" in hj and "thumb(b, n.image)" in hj and "From your apps" in hj)
+check("home.js: the opening screen is the Chat/Work router, not the old feed",
+      "home-mode-chat" in hj and "home-mode-work" in hj and "thumb(b, f.image)" not in hj)
 if FAILED:
     print(f"{len(FAILED)} failed: {FAILED}")
     sys.exit(1)

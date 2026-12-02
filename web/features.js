@@ -15,7 +15,7 @@
   FEATURES.push("agents"); // the agents beside Theta: Home's row, making and editing one
   FEATURES.push("desktop"); // a mouse can scroll the sideways rows (wheel and drag)
   FEATURES.push("dots", "dotchat", "dothead", "dothome"); // Theta's dots: the engine, the chat (typing, suggestion, reactions), the header, Home and the rest
-  FEATURES.push("tabbar"); // the tab bar under the message box and Home's search
+  FEATURES.push("drawer"); // the swipe-right drawer / desktop sidebar (replaces the tab bar)
   FEATURES.push("projects"); // the menu's Projects & watches (server/projects.py, server/watches.py)
   FEATURES.push("artifacts"); // artifact kind renderers (HTML/table/code/markdown), shared by the workspace sheet
   FEATURES.push("workspace"); // Workspaces: per-project files, threads and artifacts (server/workspaces.py)

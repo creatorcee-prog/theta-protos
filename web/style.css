@@ -834,3 +834,14 @@ html.p3 { --im-blue: color(display-p3 0.0392 0.5176 1); }
 .upd-in .msg { animation: updIn .35s ease both; }
 @keyframes updIn { from { opacity: .35; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .upd-in .msg { animation: none; } }
+
+/* workers-overflow-fix (PR #11 follow-up)
+   Root cause: the Workers screen's `.wk` container and Home's workers block (agents.js) share the bare
+   `.wk` class, and agents.js loads after agentwork.js, so its `.wk { display: grid; ... }` wins over
+   agentwork.js's intended `display: flex`. With no grid-template-columns, the grid's single implicit
+   `auto` column sizes to the widest item min-content — the DONE rows' nowrap history line (406px) —
+   so every section/card/row stretched past the 390px sheet and was clipped by .sheet-body's overflow-x.
+   Zeroing the grid items' automatic minimum lets the column collapse to the sheet width; long lines
+   then truncate through the ellipsis rules already on .wk-grow and .wk-histrow span. Scoped to
+   #workers so Home's .wk block is untouched. */
+#workers .wk > * { min-width: 0; }

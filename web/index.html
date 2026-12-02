@@ -85,8 +85,13 @@
   <!-- home -->
   <section id="home" class="view" hidden aria-label="Home">
     <header class="topbar">
+      <!-- the = button is injected here by drawer.js (T.drawerButton(), grouped with #home-me);
+           Settings lives in the drawer now, but the person button stays for the old path. -->
       <button class="round" id="home-me" aria-label="Settings"><svg><use href="#i-person"/></svg></button>
-      <button class="round" id="home-new" aria-label="New message"><svg><use href="#i-plus"/></svg></button>
+      <!-- kept (hidden) so app.js wiring at load ($("home-new")) never throws; New-message is
+           now the orb / the + button. -->
+      <button class="round" id="home-new" aria-label="New message" hidden><svg><use href="#i-plus"/></svg></button>
+      <button class="round" id="home-newws" aria-label="New workspace"><svg><use href="#i-plus"/></svg></button>
     </header>
     <div class="home-mid">
       <button class="home-bot" id="home-bot" aria-label="Open chat with Theta">
@@ -98,7 +103,18 @@
     <div class="home-results" id="home-results" hidden role="list" aria-label="Search results"></div>
     <div class="home-bottom">
       <div class="banner" id="home-banner" hidden></div>
-      <div class="home-bar">
+      <div class="home-modes" id="home-modes" role="group" aria-label="Mode">
+        <button type="button" class="home-mode on" id="home-mode-chat" aria-pressed="true">Chat<span class="home-mode-dot" id="home-mode-dot" aria-hidden="true" hidden></span></button>
+        <button type="button" class="home-mode" id="home-mode-work" aria-pressed="false">Work</button>
+      </div>
+      <form class="home-composer" id="home-composer">
+        <button type="button" class="hc-attach" id="home-attach" aria-label="Attach a photo or file"><svg><use href="#i-plus"/></svg></button>
+        <textarea id="home-text" rows="1" placeholder="Ask Theta..." aria-label="Message Theta" enterkeyhint="send"></textarea>
+        <button type="submit" class="hc-send" id="home-send" aria-label="Send or voice mode"><span class="hc-disc"><svg class="hc-wave" aria-hidden="true"><use href="#i-wave"/></svg><svg class="hc-up" aria-hidden="true"><use href="#i-up"/></svg></span></button>
+      </form>
+      <!-- kept (hidden) so app.js wiring at load ($("home-apps"), $("home-search")) never throws; the search
+           bar is replaced by the pill composer above. -->
+      <div class="home-legacy" hidden>
         <button class="round lg" id="home-apps" aria-label="Connections"><svg><use href="#i-grid"/></svg></button>
         <label class="search-pill">
           <svg><use href="#i-search"/></svg>
@@ -115,11 +131,14 @@
       <div class="thread" id="thread"></div>
     </div>
     <header class="chat-head">
+      <!-- the = button is injected here by drawer.js (T.drawerButton(), grouped with #chat-back);
+           Back and the "..." menu stay, so the dots header and the menu keep working. -->
       <button class="round" id="chat-back" aria-label="Back"><svg><use href="#i-back"/></svg></button>
       <button class="name-pill" id="chat-name" aria-label="Theta">
         <canvas id="head-orb" aria-hidden="true"></canvas><span>Theta</span>
       </button>
       <button class="round" id="chat-more" aria-label="More" aria-haspopup="menu"><svg><use href="#i-more"/></svg></button>
+      <button class="round" id="chat-new" aria-label="New workspace"><svg><use href="#i-plus"/></svg></button>
     </header>
     <button class="jump" id="jump" hidden aria-label="Jump to the newest message"><svg><use href="#i-down"/></svg><span>New</span></button>
     <footer class="composer-wrap">
