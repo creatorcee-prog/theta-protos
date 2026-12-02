@@ -66,3 +66,9 @@ colored dot with its workers beside it), and information crosses the grid as col
 (message, search, file, money, needs your OK, memory). 14 states, 10 shapes, and the app's sizes.
 In the app (`web/matrix.js`, "at least for testing"): every avatar draws as the matrix. The globes (orb.js styles,
 orb8.js, orb9.js) and the acting props (features/props.js) are archived behind `ThetaMatrix.ON`, not deleted.
+
+**Revised the same day (owner):** only the Home grid. It's built from who you actually have (`web/crew.js`, shared with
+the lab): Theta is the brightest dot in the middle, each agent a dot in its own color with its workers beside it in
+the same color but dimmer, and the dots around an agent carry a faint tint of it. The dots show real activity (from
+`/api/workers`): a busy agent glows, working workers twinkle, and each step sends light worker -> agent -> Theta in
+the color of what it passed. Tapping a dot shows its name and what it's doing.

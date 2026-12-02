@@ -88,6 +88,23 @@
     if (!cv) { cv = document.createElement("canvas"); cv.id = "home-dots"; cv.setAttribute("aria-hidden", "true"); wrap.append(cv); }
     let tries = 0;
     (function attach() {
+      // Gen 10 (owner, Dec 2): the grid is your crew (web/crew.js). Theta is the brightest dot, each agent a dot in its
+      // color with its workers beside it, and the dots show what they're really doing. A tapped dot says who it is.
+      if (window.ThetaCrew) {
+        let tip = wrap.querySelector(".crew-tip"); if (!tip) { tip = document.createElement("div"); tip.className = "crew-tip"; tip.hidden = true; wrap.append(tip); }
+        const crew = window.ThetaCrew.mount(cv, {tip});
+        const last = new Map();  // each job's last step, so a new step sends its light
+        const agents = () => (T.agents && T.agents.list ? T.agents.list() : []) || [];
+        let jobs = [];
+        T.on("workers", d => {
+          jobs = (d && d.jobs) || [];
+          crew.update(agents(), jobs);
+          for (const j of jobs) { const k = j.doing && (j.doing.text || j.doing.kind); if (k && last.get(j.id) !== k) { if (last.has(j.id)) crew.step(j); last.set(j.id, k); } }
+        });
+        T.on("agents", () => crew.update(agents(), jobs));
+        crew.update(agents(), jobs);
+        return;
+      }
       const D = window.ThetaDots;
       if (D && D.widget && D.gridField) { D.widget(cv, (g, t, W, H) => D.gridField(g, W, H, t)); return; }
       if (++tries < 20) setTimeout(attach, 300);

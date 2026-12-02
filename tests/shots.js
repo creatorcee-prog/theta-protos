@@ -131,7 +131,7 @@ async function waitUp(url) {
     await backFromChat(page);
 
     // chat: history, then a message that gets a long, streamed reply
-    await page.click("#home-bot");
+    await page.click("#home-dots", {position: {x: 6, y: 6}});
     await page.waitForSelector("#chat:not([hidden])");
     await sleep(400);
     check((await page.$$("#thread .msg")).length >= 4, "history loaded");
@@ -358,7 +358,7 @@ async function waitUp(url) {
     check(await page.isVisible("#settings-back") && await page.isHidden("#settings-x"), "a Settings page has back and no extra X");
     await page.click("#settings-back");
     await page.waitForSelector("#settings-top:not([hidden])");
-    check(await page.isHidden("#settings"), "back returns to the Settings list");
+    check(await page.waitForSelector("#settings", {state: "hidden", timeout: 3000}).then(() => true, () => false), "back returns to the Settings list");
     const closeAll = async () => { for (let i = 0; i < 5; i++) { if (!(await page.evaluate(() => !!(history.state && history.state.sheet)))) break;
       await page.evaluate(() => Theta.close()); await sleep(350); } };
     await closeAll();
@@ -539,7 +539,7 @@ async function waitUp(url) {
         && e.getBoundingClientRect().right > innerWidth + 1).length}));
     check(big.title > 20 && big.wide === 0, "with large text the app scales up and nothing sticks out sideways: " + JSON.stringify(big));
     await p5.screenshot({path: path.join(OUT, "11-large-text.png")});
-    await p5.click("#home-bot"); await sleep(700);
+    await p5.click("#home-dots", {position: {x: 6, y: 6}}); await sleep(700);
     await p5.screenshot({path: path.join(OUT, "11b-large-text-chat.png")});
     { // Workspaces at large text: the screen and the Context detent open, nothing sticks out sideways
       await p5.evaluate(() => window.Theta.workspace.open("demo"));
@@ -629,7 +629,7 @@ async function waitUp(url) {
       check(r.hidden && r.back === "Menu" && r.inHome, "Escape closes a sheet and puts focus back on what opened it" + (r.hidden && r.back === "Menu" && r.inHome ? "" : ": " + JSON.stringify(r)));
       await p3.evaluate(() => window.Theta.drawer.close()); await sleep(300);
     }
-    await p3.click("#home-bot");
+    await p3.click("#home-dots", {position: {x: 6, y: 6}});
     await p3.waitForSelector("#thread .msg.a[data-id]");
     await sleep(500);
     const reply1 = (await p3.$$("#thread .msg.a[data-id]"))[0];
@@ -709,7 +709,7 @@ async function waitUp(url) {
     { // a question card (type "ask"): pick per question, several where allowed, then Send; the answer is the next message
       const actx = await browser.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 2});
       const pq = await actx.newPage(); const eq = []; pq.on("pageerror", e => eq.push(String(e)));
-      await pq.goto(base + "/?demo=1&cards=1"); await pq.waitForSelector("#home:not([hidden])", {timeout: 8000}); await pq.click("#home-bot");
+      await pq.goto(base + "/?demo=1&cards=1"); await pq.waitForSelector("#home:not([hidden])", {timeout: 8000}); await pq.click("#home-dots", {position: {x: 6, y: 6}});
       await pq.waitForSelector("#thread .cards-ask", {timeout: 8000}).catch(() => {});
       await pq.evaluate(() => document.querySelector("#thread .cards-ask").scrollIntoView({block: "center"})); await sleep(300);
       const opts = await pq.$$("#thread .cards-ask .cards-opt");
@@ -733,7 +733,7 @@ async function waitUp(url) {
       await sleep(2600);
       await dshot("19-dots-home");
       check(await pd.evaluate(() => !!document.querySelector("#home .dk-orbit") && window.Theta.agents.list().length === 3), "Home: the agents orbit Theta's globe");
-      await pd.click("#home-bot"); await pd.waitForSelector("#thread .dr", {timeout: 8000}).catch(() => {}); await sleep(900);
+      await pd.click("#home-dots", {position: {x: 6, y: 6}}); await pd.waitForSelector("#thread .dr", {timeout: 8000}).catch(() => {}); await sleep(900);
       const look = await pd.evaluate(() => { const u = document.querySelector("#thread .msg.u"), a = document.querySelector("#thread .msg.a"), h = getComputedStyle(document.querySelector(".chat-head"));
         return {bg: getComputedStyle(document.getElementById("chat")).backgroundColor, u: u && getComputedStyle(u).backgroundColor, a: a && getComputedStyle(a).backgroundColor,
           head: h.backgroundImage, blur: h.backdropFilter, pill: document.getElementById("chat-name").getAttribute("aria-label"), more: !!document.querySelector("#chat-more canvas")}; });
@@ -779,7 +779,7 @@ async function waitUp(url) {
       await rcdp.send("Emulation.setEmulatedMedia", {features: [{name: "color-gamut", value: "p3"}, {name: "prefers-reduced-motion", value: "reduce"}]});
       await pr.goto(base + "/?demo=1&dots=1"); await pr.waitForSelector("#home:not([hidden])", {timeout: 8000});
       await sleep(1200);
-      await pr.click("#home-bot"); await pr.waitForSelector("#thread .dr", {timeout: 8000}).catch(() => {}); await sleep(600);
+      await pr.click("#home-dots", {position: {x: 6, y: 6}}); await pr.waitForSelector("#thread .dr", {timeout: 8000}).catch(() => {}); await sleep(600);
       await pr.click("#chat-name"); await pr.waitForSelector(".dh-panel", {timeout: 3000}).catch(() => {});
       await pr.click(".dh-panel .dh-b.go"); await sleep(60);
       const rm = await pr.evaluate(() => {
@@ -857,7 +857,7 @@ async function waitUp(url) {
       check(!(await drawerOpen()), "swiping left on the drawer closes it");
       await swipe(200, 400, 330, 400);
       check(!(await drawerOpen()), "a swipe starting mid-screen does not open the drawer");
-      await ps.click("#home-bot"); await ps.waitForSelector("#chat:not([hidden])"); await sleep(500);
+      await ps.click("#home-dots", {position: {x: 6, y: 6}}); await ps.waitForSelector("#chat:not([hidden])"); await sleep(500);
       await cdp.send("Input.dispatchTouchEvent", {type: "touchStart", touchPoints: [{x: 300, y: 400}]});
       for (let i = 1; i <= 4; i++) { await cdp.send("Input.dispatchTouchEvent", {type: "touchMove", touchPoints: [{x: 300 - 40 * i, y: 400}]}); await sleep(16); }
       const peek = await ps.evaluate(() => document.getElementById("thread").classList.contains("peek"));
@@ -945,7 +945,7 @@ async function waitUp(url) {
       await pa.click("#home .drawer-btn"); await sleep(500);
       { const f = path.join(OUT, "16-drawer-agents.png"); await pa.screenshot({path: f}); console.log("shot " + f); }
       await pa.mouse.click(360, 400); await sleep(400); // the scrim closes the drawer
-      await pa.click("#home-bot"); await pa.waitForSelector("#chat:not([hidden])"); await sleep(600);
+      await pa.click("#home-dots", {position: {x: 6, y: 6}}); await pa.waitForSelector("#chat:not([hidden])"); await sleep(600);
       const back = await pa.evaluate(() => ({name: document.querySelector("#chat-name span").textContent,
         leaked: [...document.querySelectorAll("#thread .msg.u")].some(e => e.textContent.includes("Any new roles"))}));
       check(back.name !== "Job hunter" && !back.leaked, "Home's globe opens Theta's own chat, without the agent's messages: " + JSON.stringify(back));

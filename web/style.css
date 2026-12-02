@@ -1088,3 +1088,14 @@ html.p3 { --im-blue: color(display-p3 0.0392 0.5176 1); }
 .settings-body .group, .condensed .group, .sheet .group { padding: 0 14px; }
 .row-set { min-height: 56px; padding: 10px 0; border-top-color: rgba(255, 255, 255, .06); }
 .nav-row + .nav-row::before { border-top-color: rgba(255, 255, 255, .06); }
+
+/* Home's crew grid (web/crew.js): the tooltip a tapped dot shows */
+#home .crew-tip { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, calc(-100% - 18px)); z-index: 3;
+  display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; padding: 8px 12px; border-radius: 14px;
+  background: rgba(28, 28, 32, .92); border: 1px solid rgba(255, 255, 255, .12); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  pointer-events: none; white-space: nowrap; max-width: 220px; text-align: left; }
+#home .crew-tip[data-below="1"] { transform: translate(-50%, 18px); }
+#home .crew-tip[hidden] { display: none; }
+#home .crew-tip i { grid-row: span 2; width: 9px; height: 9px; border-radius: 50%; }
+#home .crew-tip b { font-size: var(--fs-sm); color: var(--text); }
+#home .crew-tip span { font-size: var(--fs-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
