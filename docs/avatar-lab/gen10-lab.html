@@ -46,6 +46,14 @@ h2{font-size:17px;margin:28px 0 4px}
 .mini{background:#000;border:1px solid var(--line);border-radius:18px;padding:10px;position:relative}
 .mini canvas{width:100%;aspect-ratio:11/7;display:block}
 .mini .tip{left:calc(10px + var(--x));top:calc(10px + var(--y))}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{font:inherit;font-size:12px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--fg);cursor:pointer}
+.chips button[aria-pressed=true]{background:#fff;color:#000;border-color:#fff}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.tile{background:#000;border:1px solid var(--line);border-radius:16px;padding:8px;cursor:pointer;text-align:left;color:var(--fg);font:inherit;min-width:0}
+.tile[aria-pressed=true]{border-color:rgba(79,211,255,.6)}
+.tile canvas{width:100%;aspect-ratio:11/7;display:block}
+.tile b{display:block;font-size:13px;margin-top:4px}.tile span{display:block;font-size:11px;color:var(--muted)}
 .mk{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:16px;align-items:start}
 @media (max-width:700px){.mk{grid-template-columns:minmax(0,1fr)}}
 .mkf input{width:100%;box-sizing:border-box;font:inherit;font-size:18px;text-align:center;padding:10px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--fg)}
@@ -74,6 +82,7 @@ canvas.leds{width:30px;height:12px;flex:none}canvas.leds.one{width:28px;height:2
       <div class="grp"><p class="sec">Your agents</p><div id="agents"></div>
         <form class="add" id="addForm"><input type="text" id="addName" placeholder="New agent's name" maxlength="20" aria-label="New agent's name"><input type="color" id="addColor" value="#ff6fae" aria-label="Its color"><button class="s" type="submit">Add</button></form></div>
       <div class="grp"><p class="sec">Simulation</p><div class="row"><button class="s" id="auto" type="button">Pause</button><button class="s" id="busy" type="button">Busy day</button><button class="s" id="quiet" type="button">Quiet</button></div></div>
+      <div class="grp"><p class="sec">State</p><div class="chips" id="states"></div></div>
       <div class="grp"><p class="sec">Messages</p><div class="row"><button class="s" id="recv" type="button">You send Theta a message</button><button class="s" id="sendo" type="button">Theta replies</button></div>
         <label class="row" style="margin-top:10px"><input type="checkbox" id="names"> Agent names under their dots</label></div>
       <div class="grp"><p class="sec">What the light carries</p><div class="legend" id="legend"></div></div>
@@ -84,6 +93,10 @@ canvas.leds{width:30px;height:12px;flex:none}canvas.leds.one{width:28px;height:2
         <li><b>Moving light:</b> a step, worker to agent to Theta.</li><li><b>Rings running in or out:</b> Theta receiving or sending a message.</li></ul></div>
     </div>
   </div>
+
+  <h2>Every animation</h2>
+  <p class="sub">The same states as before, now on your crew grid: crisp dots, switch-light blinking, your agents' colors underneath. Tap one to put it on the big grid.</p>
+  <div class="tiles" id="stateTiles"></div>
 
   <h2>Making an agent</h2>
   <p class="sub">The new-agent sheet shows your grid with the new agent's dot ringed and named. Type a name or pick a color and it updates.</p>
@@ -118,6 +131,8 @@ canvas.leds{width:30px;height:12px;flex:none}canvas.leds.one{width:28px;height:2
  * - Tapping a dot shows a tooltip with its name and what it's doing.
  * - Sending and receiving: rings of blinks run out from Theta when it sends something, and in to it when it receives.
  * - Names under the agents' dots are a setting (Settings > General > Home).
+ * - States (Gen 10's animations in this style): opening, listening, thinking, speaking, working, searching, writing,
+ *   sending, waiting, done, error, sleep, notify light the grid on top of the crew's own activity.
  * ThetaCrew.mount(canvas, {tip, names, highlight}) -> {update(agents, jobs), step(job), send(hue), receive(hue),
  *   names(on), highlight(agentId), destroy()}
  *   agents: [{id, name, color}] (Theta is added), jobs: [{id, agent, title, state, doing: {kind, text}}]
@@ -194,7 +209,7 @@ canvas.leds{width:30px;height:12px;flex:none}canvas.leds.one{width:28px;height:2
     const g = cv.getContext("2d"), tip = o.tip || null;
     let cells = layout([], []), agents = [], jobs = [], raf = 0, dead = false, tipCell = null, tipT = 0;
     const packets = [], flashes = new Map(), waves = [];
-    let names = !!o.names, mark = o.highlight || null;
+    let names = !!o.names, mark = o.highlight || null, state = o.state || "idle", st0 = 0, level = 0;
     const geom = () => {
       const W = cv.clientWidth, H = cv.clientHeight, padX = Math.max(10, W * .04), padY = Math.max(8, H * .06);
       const sx = (W - padX * 2) / (COLS - 1), sy = (H - padY * 2) / (ROWS - 1);
@@ -284,6 +299,34 @@ canvas.leds{width:30px;height:12px;flex:none}canvas.leds.one{width:28px;height:2
         else if (c.role === "worker") { const run = c.who.state === "running"; h = c.hue; a = run ? .55 : .32; r = 2.4; light = 64; on = led(T, seed, run ? .72 : 0); }
         else if (c.hue != null && c.tint > .15) { const busyO = c.owner && busy(c.owner); h = c.hue; light = 60;
           a = a * .55 + .22 * c.tint; on = led(T, seed, busyO ? .2 * c.tint : 0); }
+        // the state (Gen 10's animations, in the switch-light style): it lights dots on top of the crew's own activity
+        if (state !== "idle") {
+          const e = T - st0, u = (c.i - CENTER[0]) / 5, v = (c.j - CENTER[1]) / 3, ring = Math.max(Math.abs(c.i - CENTER[0]), Math.abs(c.j - CENTER[1]));
+          const role = c.role, person = role !== "field";
+          switch (state) {
+            case "opening": { const at = ring * .16 + hash(seed, 5) * .12;  // the dots switch on ring by ring, each with a blink
+              if (e < at) { a = 0; on = false; } else if (e < at + .12) { on = true; } if (e > 1.7) state = "idle"; break; }
+            case "listening": { const lv = level || (.5 + .5 * Math.sin(T * 6.2) * Math.sin(T * 2.3)), reach = Math.hypot(u, v * 1.4);
+              if (reach < .25 + .75 * lv && led(T, seed + 11, .35 + .5 * lv)) { on = true; if (!person) h = 195; } break; }
+            case "thinking": { const ang = Math.atan2(v, u), sw = ((ang - T * 2.4) % TAU + TAU) % TAU;
+              if (sw < .55 && ring > 0 && led(T, seed + 2, .85)) { on = true; if (!person) h = 210; } break; }
+            case "speaking": { const lv = .25 + .6 * Math.abs(Math.sin(T * 7 + Math.abs(u) * 5) * Math.sin(T * 3.1 + Math.abs(u) * 2)) + .3 * level;
+              if (Math.abs(v) <= lv) { on = on || led(T, seed + 4, .8); if (!person) { h = 195; a = Math.max(a, .5); } } else if (!person) a *= .45; break; }
+            case "working": { if (person && led(T, seed + 6, .5)) on = true; else if (!person && led(T, seed + 6, .06)) on = true; break; }
+            case "searching": { const bx = (e * 4.2) % 13 - 1;
+              if (Math.abs(c.i - bx) < .6 && led(T, seed + 8, .9)) { on = true; h = INFO.search; } break; }
+            case "writing": { const pos = (e * 9) % (COLS * ROWS + 6), idx = c.j * COLS + c.i;
+              if (idx < pos - 1 && !person) { a = Math.max(a, .42); h = INFO.write; light = 58; }
+              if (Math.abs(idx - pos) < 1 && led(T, seed + 9, .9)) { on = true; h = INFO.write; } break; }
+            case "sending": { const now = (e % 1.2) / .07; if (Math.abs(now - ring) < .7 && led(T, seed + 3, .85)) { on = true; h = INFO.send; } break; }
+            case "waiting": { const edge = c.i === 0 || c.j === 0 || c.i === COLS - 1 || c.j === ROWS - 1, slow = Math.floor(T / .8) % 2 === 0;
+              if (edge && !person) { h = INFO.wait; light = 60; a = Math.max(a, .35); if (slow && led(T, seed + 1, .9)) on = true; } break; }
+            case "done": { const now = e / .07; if (e < 1.2 && Math.abs(now - ring) < .8) { on = true; h = INFO.write; } else if (e >= 1.2) state = "idle"; break; }
+            case "error": { if (e % 2.4 < .9 && led(T, seed + 12, .45)) { on = true; h = 355; light = 62; } break; }
+            case "sleep": { a = role === "theta" ? .45 : a * .3; on = false; break; }
+            case "notify": { if (c.i === COLS - 1 && c.j === 0) { h = INFO.send; a = .9; on = Math.floor(T * 3) % 2 === 0; } break; }
+          }
+        }
         for (const w of waves) {  // sending: rings run out from Theta; receiving: they run in and land on it
           const ring = Math.max(Math.abs(c.i - CENTER[0]), Math.abs(c.j - CENTER[1])), now = (T - w.t0) / .06;
           const at = w.out ? ring : 5 - ring;
@@ -326,7 +369,10 @@ canvas.leds{width:30px;height:12px;flex:none}canvas.leds.one{width:28px;height:2
       // Theta sends something out (a reply, an email): rings of blinks run out from the middle; receiving runs them in
       send: (hue = 205) => { waves.push({t0: now(), out: true, hue}); kick(); },
       receive: (hue = 205) => { waves.push({t0: now(), out: false, hue}); kick(); },
-      names: v => { names = !!v; kick(); }, highlight: id => { mark = id || null; kick(); }};
+      names: v => { names = !!v; kick(); }, highlight: id => { mark = id || null; kick(); },
+      // the avatar's state: idle, opening, listening, thinking, speaking, working, searching, writing, sending, waiting,
+      // done (one ripple, then idle), error, sleep, notify. level(0..1) drives listening and speaking.
+      state: (s, lv) => { if (s && s !== state) { state = s; st0 = now(); } if (lv != null) level = lv; kick(); }, get current() { return state; }};
   }
   // leds(canvas, hues): a small row of switch lights, one per agent working on something (a workspace card, a
   // running worker's row), each in its agent's color and flickering in quick bursts. One shared loop at 30 fps.
@@ -409,6 +455,26 @@ newJob("job"); newJob("theta");
 crew.update(agents, jobs); paint();
 setInterval(tick, 700);
 
+// the states
+const STATES = [["idle", "Idle", "breathing, the crew's own lights"], ["opening", "Opening", "the switch boots, ring by ring"], ["listening", "Listening", "the middle flickers with your voice"],
+  ["thinking", "Thinking", "a scan sweeps around Theta"], ["speaking", "Speaking", "columns rise and fall as it talks"], ["working", "Working", "every port busy"],
+  ["searching", "Searching", "a beam sweeps across, in teal"], ["writing", "Writing", "the grid fills in, line by line"], ["sending", "Sending", "rings run out from Theta"],
+  ["waiting", "Waiting for you", "the edge blinks amber"], ["done", "Done", "one green ripple, then calm"], ["error", "Something broke", "red bursts, then back"],
+  ["sleep", "Asleep", "dim, no blinking"], ["notify", "New message", "the corner light calls you"]];
+let cur = "idle";
+const loopers = [];
+function pick(k) { cur = k; crew.state(k); document.querySelectorAll("#states button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === k));
+  document.querySelectorAll("#stateTiles .tile").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === k)); }
+for (const [k, n, what] of STATES) {
+  const b = mk("button", null, n); b.type = "button"; b.dataset.k = k; b.onclick = () => pick(k); $("states").append(b);
+  const t = mk("button", "tile"); t.type = "button"; t.dataset.k = k; const c = mk("canvas"); t.append(c, mk("b", null, n), mk("span", null, what));
+  t.onclick = () => { pick(k); scrollTo({top: 0, behavior: "smooth"}); }; $("stateTiles").append(t);
+  const m = ThetaCrew.mount(c, {}); m.update(agents, jobs.slice()); m.state(k); loopers.push([m, k]);
+}
+// opening and done end on their own: play them again every few seconds, and keep the gallery's crews in step
+setInterval(() => { for (const [m, k] of loopers) { m.update(agents, jobs); if (k === "opening" || k === "done") { m.state("idle"); m.state(k); } }
+  if (cur === "opening" || cur === "done") { crew.state("idle"); crew.state(cur); } }, 3200);
+pick("idle");
 $("recv").onclick = () => crew.receive(205);
 $("sendo").onclick = () => crew.send(195);
 $("names").onchange = e => crew.names(e.target.checked);

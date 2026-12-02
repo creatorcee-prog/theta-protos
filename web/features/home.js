@@ -105,8 +105,32 @@
           inp.addEventListener("change", () => { T.store("theta:crew-names", inp.checked ? "1" : "0"); crew.names(inp.checked); });
         }
         // your message reaches Theta: blinks run in to it; its reply goes out: they run out from it
-        T.on("user", () => crew.receive(205));
-        T.on("done", () => crew.send(195));
+        T.on("user", () => { crew.receive(205); crew.state("thinking"); });
+        T.on("done", () => { crew.send(195); crew.state("done"); });
+        // the states (Gen 10's animations, in the crew grid's switch-light style), from what's really happening
+        crew.state("opening");
+        T.on("activity", d => {
+          const k = String((d && (d.kind || "")) + " " + (d && d.text || "")).toLowerCase();
+          crew.state(/search|look|find|brows|read/.test(k) ? "searching" : /writ|draft|fil|sav/.test(k) ? "writing"
+            : /send|email|text|call|messag/.test(k) ? "sending" : /wait|ok\b|approv/.test(k) ? "waiting" : "thinking");
+        });
+        let lastDelta = 0;
+        T.on("delta", () => { const n = performance.now(); crew.state("speaking", Math.min(1, 220 / Math.max(40, n - lastDelta))); lastDelta = n; });
+        T.on("error", () => crew.state("error"));
+        T.on("turn-end", () => { if (!/^(done|error)$/.test(crew.current)) crew.state("idle"); });
+        // a message waiting for you: the corner dot calls; voice: the middle listens; late at night, idle: asleep
+        const badge = document.getElementById("home-badge");
+        const calm = () => {
+          const cur = crew.current, unread = badge && !badge.hidden, hr = new Date().getHours();
+          if (unread && (cur === "idle" || cur === "sleep")) crew.state("notify");
+          else if (!unread && cur === "notify") crew.state("idle");
+          else if (!unread && cur === "idle" && (hr >= 23 || hr < 6)) crew.state("sleep");
+          else if (cur === "sleep" && hr >= 6 && hr < 23) crew.state("idle");
+        };
+        if (badge) new MutationObserver(calm).observe(badge, {attributes: true, attributeFilter: ["hidden"]});
+        setInterval(calm, 60000); setTimeout(calm, 2500);
+        const voice = document.getElementById("voice");
+        if (voice) new MutationObserver(() => crew.state(voice.hidden ? "idle" : "listening")).observe(voice, {attributes: true, attributeFilter: ["hidden"]});
         const last = new Map();  // each job's last step, so a new step sends its light
         const agents = () => (T.agents && T.agents.list ? T.agents.list() : []) || [];
         let jobs = [];

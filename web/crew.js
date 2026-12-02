@@ -8,6 +8,8 @@
  * - Tapping a dot shows a tooltip with its name and what it's doing.
  * - Sending and receiving: rings of blinks run out from Theta when it sends something, and in to it when it receives.
  * - Names under the agents' dots are a setting (Settings > General > Home).
+ * - States (Gen 10's animations in this style): opening, listening, thinking, speaking, working, searching, writing,
+ *   sending, waiting, done, error, sleep, notify light the grid on top of the crew's own activity.
  * ThetaCrew.mount(canvas, {tip, names, highlight}) -> {update(agents, jobs), step(job), send(hue), receive(hue),
  *   names(on), highlight(agentId), destroy()}
  *   agents: [{id, name, color}] (Theta is added), jobs: [{id, agent, title, state, doing: {kind, text}}]
@@ -84,7 +86,7 @@
     const g = cv.getContext("2d"), tip = o.tip || null;
     let cells = layout([], []), agents = [], jobs = [], raf = 0, dead = false, tipCell = null, tipT = 0;
     const packets = [], flashes = new Map(), waves = [];
-    let names = !!o.names, mark = o.highlight || null;
+    let names = !!o.names, mark = o.highlight || null, state = o.state || "idle", st0 = 0, level = 0;
     const geom = () => {
       const W = cv.clientWidth, H = cv.clientHeight, padX = Math.max(10, W * .04), padY = Math.max(8, H * .06);
       const sx = (W - padX * 2) / (COLS - 1), sy = (H - padY * 2) / (ROWS - 1);
@@ -174,6 +176,34 @@
         else if (c.role === "worker") { const run = c.who.state === "running"; h = c.hue; a = run ? .55 : .32; r = 2.4; light = 64; on = led(T, seed, run ? .72 : 0); }
         else if (c.hue != null && c.tint > .15) { const busyO = c.owner && busy(c.owner); h = c.hue; light = 60;
           a = a * .55 + .22 * c.tint; on = led(T, seed, busyO ? .2 * c.tint : 0); }
+        // the state (Gen 10's animations, in the switch-light style): it lights dots on top of the crew's own activity
+        if (state !== "idle") {
+          const e = T - st0, u = (c.i - CENTER[0]) / 5, v = (c.j - CENTER[1]) / 3, ring = Math.max(Math.abs(c.i - CENTER[0]), Math.abs(c.j - CENTER[1]));
+          const role = c.role, person = role !== "field";
+          switch (state) {
+            case "opening": { const at = ring * .16 + hash(seed, 5) * .12;  // the dots switch on ring by ring, each with a blink
+              if (e < at) { a = 0; on = false; } else if (e < at + .12) { on = true; } if (e > 1.7) state = "idle"; break; }
+            case "listening": { const lv = level || (.5 + .5 * Math.sin(T * 6.2) * Math.sin(T * 2.3)), reach = Math.hypot(u, v * 1.4);
+              if (reach < .25 + .75 * lv && led(T, seed + 11, .35 + .5 * lv)) { on = true; if (!person) h = 195; } break; }
+            case "thinking": { const ang = Math.atan2(v, u), sw = ((ang - T * 2.4) % TAU + TAU) % TAU;
+              if (sw < .55 && ring > 0 && led(T, seed + 2, .85)) { on = true; if (!person) h = 210; } break; }
+            case "speaking": { const lv = .25 + .6 * Math.abs(Math.sin(T * 7 + Math.abs(u) * 5) * Math.sin(T * 3.1 + Math.abs(u) * 2)) + .3 * level;
+              if (Math.abs(v) <= lv) { on = on || led(T, seed + 4, .8); if (!person) { h = 195; a = Math.max(a, .5); } } else if (!person) a *= .45; break; }
+            case "working": { if (person && led(T, seed + 6, .5)) on = true; else if (!person && led(T, seed + 6, .06)) on = true; break; }
+            case "searching": { const bx = (e * 4.2) % 13 - 1;
+              if (Math.abs(c.i - bx) < .6 && led(T, seed + 8, .9)) { on = true; h = INFO.search; } break; }
+            case "writing": { const pos = (e * 9) % (COLS * ROWS + 6), idx = c.j * COLS + c.i;
+              if (idx < pos - 1 && !person) { a = Math.max(a, .42); h = INFO.write; light = 58; }
+              if (Math.abs(idx - pos) < 1 && led(T, seed + 9, .9)) { on = true; h = INFO.write; } break; }
+            case "sending": { const now = (e % 1.2) / .07; if (Math.abs(now - ring) < .7 && led(T, seed + 3, .85)) { on = true; h = INFO.send; } break; }
+            case "waiting": { const edge = c.i === 0 || c.j === 0 || c.i === COLS - 1 || c.j === ROWS - 1, slow = Math.floor(T / .8) % 2 === 0;
+              if (edge && !person) { h = INFO.wait; light = 60; a = Math.max(a, .35); if (slow && led(T, seed + 1, .9)) on = true; } break; }
+            case "done": { const now = e / .07; if (e < 1.2 && Math.abs(now - ring) < .8) { on = true; h = INFO.write; } else if (e >= 1.2) state = "idle"; break; }
+            case "error": { if (e % 2.4 < .9 && led(T, seed + 12, .45)) { on = true; h = 355; light = 62; } break; }
+            case "sleep": { a = role === "theta" ? .45 : a * .3; on = false; break; }
+            case "notify": { if (c.i === COLS - 1 && c.j === 0) { h = INFO.send; a = .9; on = Math.floor(T * 3) % 2 === 0; } break; }
+          }
+        }
         for (const w of waves) {  // sending: rings run out from Theta; receiving: they run in and land on it
           const ring = Math.max(Math.abs(c.i - CENTER[0]), Math.abs(c.j - CENTER[1])), now = (T - w.t0) / .06;
           const at = w.out ? ring : 5 - ring;
@@ -216,7 +246,10 @@
       // Theta sends something out (a reply, an email): rings of blinks run out from the middle; receiving runs them in
       send: (hue = 205) => { waves.push({t0: now(), out: true, hue}); kick(); },
       receive: (hue = 205) => { waves.push({t0: now(), out: false, hue}); kick(); },
-      names: v => { names = !!v; kick(); }, highlight: id => { mark = id || null; kick(); }};
+      names: v => { names = !!v; kick(); }, highlight: id => { mark = id || null; kick(); },
+      // the avatar's state: idle, opening, listening, thinking, speaking, working, searching, writing, sending, waiting,
+      // done (one ripple, then idle), error, sleep, notify. level(0..1) drives listening and speaking.
+      state: (s, lv) => { if (s && s !== state) { state = s; st0 = now(); } if (lv != null) level = lv; kick(); }, get current() { return state; }};
   }
   // leds(canvas, hues): a small row of switch lights, one per agent working on something (a workspace card, a
   // running worker's row), each in its agent's color and flickering in quick bursts. One shared loop at 30 fps.
