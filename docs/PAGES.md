@@ -14,7 +14,7 @@ and `web/features/review.js` moves merged pages into it (`Theta.condense`).
 | Settings › Usage | condense | inside Data and storage |
 | Routines & workflows, Call history | condense | sections on the Workers page |
 | Artifacts | condense | a section on Workspaces; its drawer row is gone |
-| Shop | condense | a section on Spending & travel, which has a drawer row now |
+| Shop | condense, then (Dec 2) its own page | a storefront and cart, drawer › Shop; Spending & travel links to it |
 | Network | condense | a section on Settings › Memory |
 | Agent sheet | archive (for review) | still in use: making an agent needs it; to be rethought |
 | Workspaces list | condense | the one list of workspaces: a workspace's title opens it (the switcher sheet is gone); Watching moved to Workers |
@@ -49,7 +49,7 @@ opens it, so a new page has to be placed on purpose (add its row here and give i
 | Spending & travel | `habits` | drawer › Spending & travel |
 | Atlas | `atlas` | drawer › Atlas |
 | Vantage | `vantage` | drawer › Vantage (its dot is the world level; grey when Vantage isn't running or is out of date) |
-| Shop | `shop` | a section on Spending & travel |
+| Shop | `shop` | drawer › Shop; the Shop row on Spending & travel (Dec 2: a storefront and cart again, its own page) |
 | Network | `network` | a section on Settings › Memory |
 | Settings | `settings-top` | the drawer's gear |
 | Theta's screen | `live` | a browser card in the chat |

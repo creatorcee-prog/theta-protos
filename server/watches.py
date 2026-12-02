@@ -172,7 +172,7 @@ def check(w, now=None):
         return None
     try:  # a price worth acting on goes on the Shop list (server/shop.py)
         from . import shop
-        shop.add([{"title": w["subject"], "why": f"Down to ${p:,.2f} from ${last:,.2f}", "price": f"${p:,.2f}", "url": w["url"]}], "pick", by=w.get("bot") or "theta")
+        shop.add([{"title": w["subject"], "why": f"Down to ${p:,.2f} from ${last:,.2f}", "price": f"${p:,.2f}", "was": f"${last:,.2f}", "url": w["url"]}], "pick", by=w.get("bot") or "theta")
     except Exception:  # noqa: BLE001
         pass
     text = f"**{w['subject']}** is now **${p:,.2f}**, down from ${last:,.2f}" + (f" (under your ${w['below']:,.0f})" if w.get("below") else "") + f". {w['url']}"

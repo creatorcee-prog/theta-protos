@@ -1,8 +1,5 @@
 /* shop: two "apps" on Home (a row of buttons under the greeting) and the sheets they open.
- * - Shop (server/shop.py): what the agents picked for you (why, price, link, who picked it) and every planned meal's
- *   ingredients, grouped by meal. Check off what you already have; Order sends one message to Theta, which fills
- *   the cart at the store you pick in its browser and waits for your yes at checkout. Each item also links to a
- *   search for it at that store.
+ * - Shop: the storefront and cart are web/features/store.js (Dec 2); Spending & travel shows a row that opens it.
  * - Spending & travel (server/habits.py): this month and last by category, where the money went, what looks like a
  *   subscription; trips away from home, days away, and visits to your places.
  * DOM nodes only, never innerHTML. Styles prefixed sp-. Uses window.Theta. */
@@ -40,6 +37,7 @@
 .sp-bar i { height: 8px; border-radius: 4px; background: var(--accent); display: block; }
 .sp-row { display: flex; justify-content: space-between; gap: 10px; font-size: var(--fs-sm); }
 .sp-row span:last-child { color: var(--text-2); flex: none; }
+.sp-shoprow { text-align: left; width: 100%; }
 .sp-big { font-size: 1.9rem; font-weight: 600; letter-spacing: -.01em; }
 `;
   document.head.append(css);
@@ -70,50 +68,7 @@
   T.on("home-rendered", () => setTimeout(launcher, 0));
   setTimeout(countShop, 1800);
 
-  // ---------------------------------------------------------------- Shop
-  const shop = T.sheet("shop", "Shop", () => renderShop());
-  T.menu && T.menu("Shop", "i-bag", "shop");
-  let store = T.store("theta:store") || "instacart";
-  async function renderShop() {
-    const box = el("div", "sp");
-    let j = {items: [], stores: []};
-    try { j = await T.api("/api/shop"); } catch (e) { box.append(el("p", "sp-sub", "Couldn't load the list.")); shop.body.replaceChildren(box); return; }
-    const items = j.items || [], picks = items.filter(x => x.kind === "pick"), meals = {};
-    for (const x of items) if (x.kind === "ingredient") (meals[x.meal || "Other"] = meals[x.meal || "Other"] || []).push(x);
-    shopCount = items.filter(x => !x.have).length; launcher();
-    if (!items.length) {
-      box.append(el("p", "sp-sub", "Nothing yet. When Theta or an agent picks something for you, or plans meals, it lands here, ready to order."));
-      shop.body.replaceChildren(box); return;
-    }
-    const searchUrl = (title) => ({instacart: "https://www.instacart.com/store/s?k=", walmart: "https://www.walmart.com/search?q=", amazon: "https://www.amazon.com/s?k=",
-      target: "https://www.target.com/s?searchTerm="}[store] || "https://www.google.com/search?tbm=shop&q=") + encodeURIComponent(title);
-    const item = x => {
-      const r = el("div", "sp-it" + (x.have ? " have" : "")), cb = el("input"); cb.type = "checkbox"; cb.checked = !!x.have; cb.setAttribute("aria-label", "Have it: " + x.title);
-      cb.addEventListener("change", async () => { r.classList.toggle("have", cb.checked); try { await T.post("/api/shop", {id: x.id, have: cb.checked}); } catch (e) {} });
-      const t = el("div", "sp-t"); t.append(el("span", null, x.title + (x.qty ? ` · ${x.qty}` : "") + (x.price ? ` · ${x.price}` : "")));
-      const sub = [x.why, x.kind === "pick" && x.by && x.by !== "theta" ? "picked by " + x.by : ""].filter(Boolean).join(" · "); if (sub) t.append(el("small", null, sub));
-      const a = el("a", null, x.url ? "Open" : "Find"); a.href = x.url || searchUrl(x.title); a.target = "_blank"; a.rel = "noopener";
-      r.append(cb, t, a); return r;
-    };
-    // where to order: one tap picks the store for every Find link and the order
-    const stores = el("div", "sp-stores");
-    for (const s of j.stores || []) { const b = el("button", null, s.name); b.type = "button"; b.setAttribute("aria-pressed", String(s.key === store));
-      b.addEventListener("click", () => { store = s.key; T.store("theta:store", store); renderShop(); }); stores.append(b); }
-    const order = el("button", "sp-order", "Order what I don't have"); order.type = "button";
-    order.addEventListener("click", async () => {
-      try { const o = await T.post("/api/shop", {order: store}); T.close(); setTimeout(() => T.send(o.text), 300); } catch (e) { T.toast("Couldn't start the order."); }
-    });
-    box.append(el("p", "sp-sub", "Picked by your agents, and the ingredients for every planned meal. Check what you have; Theta fills the cart and waits for your yes at checkout."),
-      el("h3", null, "Order from"), stores);
-    if (picks.length) { const c = el("div", "sp-card"); c.append(el("b", null, "Picked for you"), ...picks.map(item)); box.append(c); }
-    for (const [m, xs] of Object.entries(meals)) {
-      const c = el("div", "sp-card"), x = el("button", "sp-meal-x", "Remove this meal"); x.type = "button";
-      x.addEventListener("click", async () => { try { await T.http("/api/shop?meal=" + encodeURIComponent(m), {method: "DELETE"}); renderShop(); } catch (e) {} });
-      c.append(el("b", null, m), ...xs.map(item), x); box.append(c);
-    }
-    box.append(order);
-    shop.body.replaceChildren(box);
-  }
+  // ---------------------------------------------------------------- Shop: its own page now (web/features/store.js)
 
   // ---------------------------------------------------------------- Spending & travel
   const hab = T.sheet("habits", "Spending & travel", () => renderHabits());
@@ -124,6 +79,10 @@
     let j;
     try { j = await T.api("/api/habits"); } catch (e) { hab.body.replaceChildren(el("p", "sp-sub", "Couldn't load it.")); return; }
     const sp = j.spending || {}, tr = j.travel || {};
+    const shopRow = el("button", "sp-card sp-shoprow"); shopRow.type = "button";
+    shopRow.append(el("b", null, "Shop"), el("span", "sp-sub", shopCount ? `${shopCount} on your list. Picks from your agents and every planned meal, ready to order.` : "Picks from your agents and every planned meal, ready to order."));
+    shopRow.addEventListener("click", () => T.open("shop"));
+    box.append(shopRow);
     box.append(el("h3", null, "Spending"));
     if (!sp.connected && !(sp.months || []).length) {
       const c = el("div", "sp-card"), go = el("button", "sp-order", "Connect a bank"); go.type = "button";

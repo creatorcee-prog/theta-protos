@@ -22,12 +22,22 @@
       preview: "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="150"><rect width="200" height="150" fill="${c}"/><text x="100" y="82" font-family="sans-serif" font-size="16" fill="#141414" text-anchor="middle">${title}</text></svg>`)}));
 
   const demoShop = [
-    {id: "s1", kind: "pick", title: "Sony WH-1000XM6", price: "$348", why: "Best battery and noise canceling under $400", by: "money", url: "https://www.bestbuy.com/", have: false},
-    {id: "s2", kind: "ingredient", meal: "Chicken tikka masala", title: "Chicken thighs", qty: "2 lb", have: false},
+    {id: "s1", kind: "pick", title: "Sony WH-1000XM6", price: "$348", was: "$399", why: "Best battery and noise canceling under $400. Down to your target price this morning.", by: "money", url: "https://www.bestbuy.com/",
+      prices: [{store: "Amazon", price: 348}, {store: "Best Buy", price: 349.99}, {store: "Target", price: 379.99}], have: false},
+    {id: "s7", kind: "pick", title: "Anker 737 power bank", price: "$89.99", why: "Charges your laptop and phone at once, for the trip on the 14th.", by: "theta", prices: [{store: "Amazon", price: 89.99}, {store: "Walmart", price: 92.4}], have: false},
+    {id: "s2", kind: "ingredient", meal: "Chicken tikka masala", title: "Chicken thighs", qty: "2 lb", price: "$8.98", have: false},
     {id: "s3", kind: "ingredient", meal: "Chicken tikka masala", title: "Garam masala", have: true},
-    {id: "s4", kind: "ingredient", meal: "Chicken tikka masala", title: "Basmati rice", qty: "2 cups", have: false},
-    {id: "s5", kind: "ingredient", meal: "Veggie tacos", title: "Corn tortillas", qty: "12", have: false},
-    {id: "s6", kind: "ingredient", meal: "Veggie tacos", title: "Black beans", qty: "2 cans", have: false}];
+    {id: "s4", kind: "ingredient", meal: "Chicken tikka masala", title: "Basmati rice", qty: "2 cups", price: "$4.29", have: false},
+    {id: "s5", kind: "ingredient", meal: "Veggie tacos", title: "Corn tortillas", qty: "12", price: "$3.49", have: false},
+    {id: "s6", kind: "ingredient", meal: "Veggie tacos", title: "Black beans", qty: "2 cans", price: "$2.38", have: false},
+    {id: "s8", kind: "ingredient", meal: "Veggie tacos", title: "Avocados", qty: "3", have: false}];
+  // what the server adds for the page (server/shop.py view()): aisles, numbers, in the cart
+  const AISLES = [["Produce", /avocado|lime|onion|tomato|cilantro/i], ["Meat & seafood", /chicken|beef|pork|fish/i], ["Bakery", /tortilla|bread/i], ["Pantry", /./]];
+  const num = v => { const m = String(v || "").match(/\d[\d,]*(\.\d+)?/); return m ? parseFloat(m[0].replace(/,/g, "")) : null; };
+  const shopView = () => ({items: demoShop.map(x => ({...x, n: x.n || 1, cart: x.cart !== false, aisle: x.kind === "pick" ? "Picked for you" : AISLES.find(([, r]) => r.test(x.title))[0],
+    price_n: num(x.price), was_n: num(x.was), prices: x.prices || [], img: ""})),
+    stores: [{key: "instacart", name: "Instacart"}, {key: "walmart", name: "Walmart"}, {key: "target", name: "Target"}, {key: "amazon", name: "Amazon"}],
+    watching: [{id: "w1", title: "Kindle Paperwhite", below: 110, last: 129.99}]});
   // a little history, so the chat isn't empty
   const H = now() - 3600 * 20;
   const seed = [
@@ -181,10 +191,11 @@
     // the Shop list and the spending and travel log (server/shop.py, server/habits.py)
     if (p === "/api/shop") {
       if (method === "POST" && body.order) return json({text: "Order these from " + ({instacart: "Instacart", walmart: "Walmart", amazon: "Amazon", target: "Target"}[body.order] || body.order) +
-        ". Fill the cart in your browser, show me the total, and wait for my OK before checkout:\n" + demoShop.filter(x => !x.have).map(x => "- " + x.title + (x.qty ? ` (${x.qty})` : "")).join("\n")});
-      if (method === "POST") { const x = demoShop.find(i => i.id === body.id); if (x) x.have = !!body.have; }
+        ". Fill the cart in your browser, show me the total, and wait for my OK before checkout:\n" + demoShop.filter(x => !x.have && x.cart !== false).map(x => "- " + x.title + (x.qty ? ` (${x.qty})` : "")).join("\n")});
+      if (method === "POST") { for (const x of demoShop) if (x.id === body.id || (body.meal && x.meal === body.meal)) {
+        if ("have" in body) x.have = !!body.have; if ("n" in body) x.n = Math.max(1, +body.n || 1); if ("cart" in body) x.cart = !!body.cart; } }
       if (method === "DELETE") { const m = u.searchParams.get("meal"); for (let i = demoShop.length - 1; i >= 0; i--) if (m && demoShop[i].meal === m) demoShop.splice(i, 1); }
-      return json({items: demoShop, stores: [{key: "instacart", name: "Instacart"}, {key: "walmart", name: "Walmart"}, {key: "amazon", name: "Amazon"}, {key: "target", name: "Target"}]});
+      return json(shopView());
     }
     if (p === "/api/network") {  // the network (server/network.py): a small life, dated
       const dd = k => new Date(Date.now() - k * 86400000).toISOString().slice(0, 10);

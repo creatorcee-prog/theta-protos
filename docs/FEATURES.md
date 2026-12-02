@@ -536,9 +536,12 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
 - Places (server/places.py, Settings > Places): home, work and other places from an address (OpenStreetMap's
   geocoder) or "I'm here now"; Theta knows them. A location log from the app's rounded spot and, for precise
   location, an iPhone Shortcut posting to /api/places/ping with a location-only token (Find My has no API for apps).
-- Shop (server/shop.py, Home > Shop): agents' picks (a comparison's winner, a price-watch drop, a suggestion with a
-  why) and every planned meal's ingredients; check off what you have, pick a store, and Order sends Theta one
-  message to fill the cart, with checkout waiting for your yes.
+- Shop (server/shop.py, web/features/store.js; drawer › Shop, and a row on Spending & travel): a storefront and a cart
+  (Dec 2). The storefront shows agents' picks as cards (the product page's picture through the image proxy, price and
+  the price before a drop, why, every store's price with the cheapest marked, who picked it), each planned meal as a
+  kit you put in the cart in one tap, and the price watches. The cart sorts items into aisles with quantity steppers
+  and what you have struck through, lets you pick the store, and totals the prices that are known; ordering sends
+  Theta one message to fill the cart, with checkout waiting for your yes.
 - Spending & travel (server/habits.py, Home): spending by month and category from the bank, top merchants and
   subscriptions, months kept past the bank's 90-day window; trips away from home, days away, distance, and visits
   to your places (with the Shortcut's exact points). Tool habits_summary.

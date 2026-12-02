@@ -18,7 +18,7 @@
   T.condense("routines", "workers", "Routines");
   T.condense("callhist", "workers", "Calls");
   T.condense("artifacts", "projects", "Artifacts");
-  T.condense("shop", "habits", "Shop");
+  // Shop is its own page again (Dec 2: the storefront and cart, web/features/store.js); Spending & travel links to it
   T.condense("network", "settings:memory", "Your network");
 
   // a Settings page shown inside another page: the panel element moves; its feature fills it on "settings-page"

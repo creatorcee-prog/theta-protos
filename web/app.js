@@ -319,7 +319,7 @@
       if (tab === "connections") return ["apps", undefined];
       if (tab === "usage") return ["settings", "data"];
     }
-    const to = {routines: "workers", callhist: "workers", artifacts: "projects", shop: "habits"}[sheet];
+    const to = {routines: "workers", callhist: "workers", artifacts: "projects"}[sheet];
     if (to) return [to, undefined];
     if (sheet === "network") return ["settings", "memory"];
     return [sheet, tab];

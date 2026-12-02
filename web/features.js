@@ -19,7 +19,7 @@
   FEATURES.push("projects"); // the menu's Projects & watches (server/projects.py, server/watches.py)
   FEATURES.push("artifacts"); // artifact kind renderers (HTML/table/code/markdown), shared by the workspace sheet
   FEATURES.push("workspace"); // Workspaces: per-project files, threads and artifacts (server/workspaces.py)
-  FEATURES.push("shop", "places", "network");
+  FEATURES.push("shop", "store", "places", "network"); // store: the Shop as a storefront and cart (Dec 2)
   //(retired: the acting props, docs/archive/avatars/props.js) // agents and workers act out what they're doing (searching, sending...) in their own look // Home's Shop and Spending & travel (server/shop.py, server/habits.py); Settings > Places (server/places.py)
   FEATURES.push("appconnect"); // Apps: connecting an app with a key, a sign-in or Theta's browser (server/connectors.py)
   FEATURES.push("voicenote"); // Theta's voice messages in the chat, the waveform in its dots (server/voicenote.py)

@@ -71,6 +71,25 @@ s, j = call("POST", "/api/shop", {"id": next(x["id"] for x in shop.items() if x[
 s, j = call("POST", "/api/shop", {"order": "instacart"})
 check("Order builds one chat message: what you don't have, and checkout waits for your OK",
       "Instacart" in j["text"] and "Chicken thighs (3 lb)" in j["text"] and "Garam masala" not in j["text"] and "wait for my OK" in j["text"], j)
+# the storefront and cart (Dec 2): aisles, numbers, how many, in the cart or not, store prices, the deal's old price
+tools.execute("shop_add", {"items": [{"title": "Anker power bank", "price": "$89.99", "was": "$109.99",
+                                      "prices": [{"store": "Walmart", "price": "$92.40"}, {"store": "Amazon", "price": 89.99}, {"store": "x", "price": "free"}]}]}, {"bot": "theta"})
+s, j = call("GET", "/api/shop")
+V = {x["title"]: x for x in j["items"]}
+check("each item comes with its aisle", V["Chicken thighs"]["aisle"] == "Meat & seafood" and V["Garam masala"]["aisle"] == "Pantry" and V["Sony WH-1000XM6"]["aisle"] == "Picked for you", {k: v["aisle"] for k, v in V.items()})
+check("prices as numbers, with the price before a drop", V["Anker power bank"]["price_n"] == 89.99 and V["Anker power bank"]["was_n"] == 109.99 and V["Garam masala"]["price_n"] is None)
+check("store prices are kept as numbers; one that isn't a price is dropped", V["Anker power bank"]["prices"] == [{"store": "Walmart", "price": 92.4}, {"store": "Amazon", "price": 89.99}])
+check("new items are in the cart, one each", V["Anker power bank"]["n"] == 1 and V["Anker power bank"]["cart"] is True)
+check("the price watches ride along for the Watching shelf", "watching" in j)
+s, j = call("POST", "/api/shop", {"id": V["Chicken thighs"]["id"], "n": 3})
+check("how many: set from the cart's stepper", next(x for x in j["items"] if x["title"] == "Chicken thighs")["n"] == 3)
+s, j = call("POST", "/api/shop", {"id": V["Sony WH-1000XM6"]["id"], "cart": False})
+s, j = call("POST", "/api/shop", {"order": "walmart"})
+check("the order is what's in the cart, with how many", "Chicken thighs (3 lb) x3" in j["text"] and "Sony" not in j["text"] and "Anker" in j["text"], j["text"])
+s, j = call("POST", "/api/shop", {"meal": "Chicken tikka masala", "cart": False})
+check("a whole meal comes out of the cart in one tap", all(not x["cart"] for x in j["items"] if x["meal"] == "Chicken tikka masala"))
+s, j = call("POST", "/api/shop", {"id": V["Chicken thighs"]["id"], "n": "lots"})
+check("a quantity that isn't a number is refused", s == 400, s)
 s, j = call("DELETE", "/api/shop?meal=Chicken%20tikka%20masala")
 check("a whole meal comes off at once", not any(x["meal"] for x in j["items"]), j)
 from server import models, projects, workers  # noqa: E402

@@ -121,6 +121,7 @@ html.drawer-open #drawer { transform: none; visibility: visible; transition: tra
   const NAV = [
     ["home", "Home", ["M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"]],
     ["workspaces", "Workspaces", ["M4 8.5h16v10a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5z", "M6 5.5h12", "M8 3h8"]],
+    ["shop", "Shop", ["M5 8h14l-1 12H6z", "M9 8V6a3 3 0 0 1 6 0v2"]],
     ["money", "Spending & travel", ["M4 7.5h16v11H4z", "M4 11h16", "M8 15h3"]],
     ["atlas", "Atlas", ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", "M3.5 12h17", "M12 3c2.6 2.8 2.6 15.2 0 18", "M12 3c-2.6 2.8-2.6 15.2 0 18"]],
     ["vantage", "Vantage", ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", "M12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9z", "M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"]],
@@ -129,7 +130,7 @@ html.drawer-open #drawer { transform: none; visibility: visible; transition: tra
     ["apps", "Apps", ["M7 4.5l2.5 2.5L7 9.5 4.5 7z", "M17 4l3 5h-6z", "M7 14a2.8 2.8 0 1 1 0 5.6A2.8 2.8 0 0 1 7 14z", "M14.2 14.2h5.6v5.6h-5.6z"]],
   ];
   const CHAT_ICON = ["M12 4c4.4 0 8 2.9 8 6.6s-3.6 6.6-8 6.6c-.9 0-1.8-.1-2.6-.3L5 19l1.1-3.4C4.8 14.4 4 12.6 4 10.6 4 6.9 7.6 4 12 4z"];
-  const SHEET_OF = {workspaces: "projects", artifacts: "artifacts", today: "calendar", workers: "workers", apps: "apps", money: "habits", atlas: "atlas", vantage: "vantage", settings: "settings-top"};
+  const SHEET_OF = {workspaces: "projects", artifacts: "artifacts", today: "calendar", workers: "workers", apps: "apps", money: "habits", shop: "shop", atlas: "atlas", vantage: "vantage", settings: "settings-top"};
 
   // ---- build ---------------------------------------------------------------
   const scrim = el("div", "drawer-scrim"); scrim.setAttribute("aria-hidden", "true");
@@ -337,6 +338,7 @@ html.drawer-open #drawer { transform: none; visibility: visible; transition: tra
       return sel && sel.textContent.trim() === "Artifacts" ? "artifacts" : "workspaces";
     }
     if (sheetVisible("habits")) return "money";
+    if (sheetVisible("shop")) return "shop";
     if (sheetVisible("atlas")) return "atlas";
     if (sheetVisible("vantage")) return "vantage";
     if (sheetVisible("workers")) return "workers";
@@ -368,6 +370,7 @@ html.drawer-open #drawer { transform: none; visibility: visible; transition: tra
     else if (page === "chat") T.agents.open("theta"); // always the Primary Chat (a no-op when already there)
     else if (page === "workspaces") { T.open("projects"); selectProjectsTab("Workspaces"); }
     else if (page === "money") T.open("habits");
+    else if (page === "shop") T.open("shop");
     else if (page === "atlas") T.open("atlas");
     else if (page === "vantage") T.open("vantage");
     else if (page === "today") T.open("calendar");
