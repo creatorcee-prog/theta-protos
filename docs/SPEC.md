@@ -120,6 +120,6 @@ Rules:
 
 ## Vantage
 
-Vantage runs inside Theta (theta-app) at `/vantage`. The bridge reads `VANTAGE_URL` (e.g. `https://<theta>/vantage`) with `VANTAGE_KEY` (Theta's dashboard key) from `GET /api/state`, or reads a local Vantage checkout via `VANTAGE_DIR`. It turns that into events. The event rules come from theta-app `api/_parts/vantage.py` `vantage_events()`: near you (quake, tsunami, official alerts, storm or volcano zones, military activity confirmed by 3+ outlets, severe space weather) and world (a story 5+ outlets carry, M7+, a region far above normal, a tsunami warning, a market shock).
+Since Dec 2, protos carries its own copy of Vantage (`vantage/`, from theta-app) and runs it in-process on Railway with nothing to set up; the settings below are optional overrides. Vantage runs inside Theta (theta-app) at `/vantage`. The bridge reads `VANTAGE_URL` (e.g. `https://<theta>/vantage`) with `VANTAGE_KEY` (Theta's dashboard key) from `GET /api/state`, or reads a local Vantage checkout via `VANTAGE_DIR`. It turns that into events. The event rules come from theta-app `api/_parts/vantage.py` `vantage_events()`: near you (quake, tsunami, official alerts, storm or volcano zones, military activity confirmed by 3+ outlets, severe space weather) and world (a story 5+ outlets carry, M7+, a region far above normal, a tsunami warning, a market shock).
 
 Storage note: **SQLite, local.** Theta-app went down when its hosted Redis ran out of free commands; protos must never depend on a metered per-command store.

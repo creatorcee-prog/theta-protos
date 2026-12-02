@@ -3,9 +3,12 @@
 Vantage lives inside Theta (theta-app, vantage/). protos reads its state one of two ways:
   - over HTTP: GET {VANTAGE_URL}/api/state with the header x-dashboard-key: VANTAGE_KEY (Theta's dashboard key).
     VANTAGE_URL is e.g. https://<theta>/vantage. Cached 4 minutes in db settings.
-  - locally: VANTAGE_DIR points at a theta-app checkout's vantage/ folder; it is imported and app.safe_state()
-    is called in this process (its files go to $PROTOS_DATA/vantage unless VANTAGE_DATA says otherwise).
-With neither, get_state() returns (None, reason).
+  - locally: VANTAGE_DIR points at a vantage/ folder; it is imported and app.safe_state() is called in this
+    process (its files go to $PROTOS_DATA/vantage unless VANTAGE_DATA says otherwise).
+  - bundled (Dec 2): with neither set, protos's own copy of Vantage (vantage/ in this repo, copied from theta-app with
+    its Dec 2 layers) runs locally, so Vantage works with nothing to set up. On where Railway runs protos
+    (RAILWAY_ENVIRONMENT) or with VANTAGE_BUNDLED=1; never in tests (PROTOS_TICK=0), so they don't reach the network.
+With none of these, get_state() returns (None, reason).
 
 `vantage_events()` is a faithful port of theta-app api/_parts/vantage.py vantage_events(): the same levels
 (4 = Red, 3 = Orange, 0 = information), distances, world rules and ids. Rumors never get here. Each event also
@@ -172,12 +175,29 @@ def fetch_state(now=None):
     return s
 
 
+BUNDLED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "vantage")
+
+
+def _vdir():
+    """The Vantage folder to run in this process: VANTAGE_DIR, else the bundled copy (not in tests), else None."""
+    if os.environ.get("VANTAGE_DIR"):
+        return os.path.abspath(os.path.expanduser(os.environ["VANTAGE_DIR"]))
+    on = os.environ.get("VANTAGE_BUNDLED") == "1" or bool(os.environ.get("RAILWAY_ENVIRONMENT"))
+    if on and not _base() and os.environ.get("PROTOS_TICK") != "0" and os.path.isfile(os.path.join(BUNDLED, "app.py")):
+        return BUNDLED
+    return None
+
+
+def configured():
+    return bool(_vdir() or _base())
+
+
 def _local_mods():
     """Vantage's modules from VANTAGE_DIR, loaded once. Raises if they can't be loaded."""
     if _LOCAL:
         return _LOCAL
     import importlib
-    vdir = os.path.abspath(os.path.expanduser(os.environ["VANTAGE_DIR"]))
+    vdir = _vdir()
     if vdir not in sys.path:
         sys.path.append(vdir)   # appended: none of Vantage's module names can shadow ours
     mods = {n: importlib.import_module(n) for n in ("core", "app")}
@@ -220,7 +240,7 @@ def local_state(now=None):
 def get_state(now=None):
     """(state, None), or (None, reason). VANTAGE_DIR (local) wins over VANTAGE_URL (HTTP)."""
     global REASON
-    if os.environ.get("VANTAGE_DIR"):
+    if _vdir():
         s = local_state(now)
     elif _base():
         s = fetch_state(now)

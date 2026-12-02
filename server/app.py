@@ -1554,7 +1554,8 @@ def settings(req, start):
 # ---- other API
 
 def connections():
-    vantage = bool(os.environ.get("VANTAGE_URL") or os.environ.get("VANTAGE_DIR"))
+    from . import vantage as _vantage
+    vantage = _vantage.configured()
     base = [
         {"id": "gmail", "name": "Gmail", "connected": False, "what": "Search, read, draft and send mail"},
         {"id": "calendar", "name": "Google Calendar", "connected": False, "what": "See and add events, reminders"},

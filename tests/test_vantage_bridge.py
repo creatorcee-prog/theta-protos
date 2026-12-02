@@ -197,4 +197,17 @@ evs, s, why = v.events(NOW, LOC)
 check("events(): the picture and the official alerts through the rules", why is None and [e["id"] for e in evs] == ["q:near", "nws:urn:1"])
 v.get_state = lambda now=None: (None, "Vantage is not configured")
 check("events() without Vantage: no events, and the reason", v.events(NOW, LOC) == ([], None, "Vantage is not configured"))
+# ---- the bundled copy (Dec 2): on Railway, protos runs its own vantage/ with nothing to set up
+for k in ("VANTAGE_DIR", "VANTAGE_URL", "PROTOS_TICK"):
+    os.environ.pop(k, None)
+check("bundled: off unless on Railway or asked for", v._vdir() is None and not v.configured())
+os.environ["RAILWAY_ENVIRONMENT"] = "production"
+check("bundled: on Railway, the repo's own vantage/ is used", v._vdir() == v.BUNDLED and v.configured()
+      and os.path.isfile(os.path.join(v.BUNDLED, "app.py")))
+os.environ["VANTAGE_URL"] = "https://theta.example/vantage"
+check("bundled: an explicit VANTAGE_URL still wins", v._vdir() is None)
+os.environ["PROTOS_TICK"] = "0"
+os.environ.pop("VANTAGE_URL")
+check("bundled: never in tests (PROTOS_TICK=0)", v._vdir() is None)
+os.environ.pop("RAILWAY_ENVIRONMENT")
 print("all vantage bridge tests passed")

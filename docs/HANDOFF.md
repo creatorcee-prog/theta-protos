@@ -177,7 +177,7 @@ later).
   (around Dec 1) or an upgrade.
 - **Fixes merged there** (PRs #154 and #155) batch Vantage's storage and show the database's reason on a
   readable error page.
-- **Vantage lives there.** After the reset, set `VANTAGE_URL` and `VANTAGE_KEY` on Railway to get Vantage texts
+- **Vantage lives there.** (Dec 2: no longer needed; protos runs its bundled `vantage/` copy.) After the reset, set `VANTAGE_URL` and `VANTAGE_KEY` on Railway to get Vantage texts
   and briefs.
 - **Change its `DASHBOARD_KEY`:** the current one appeared in Vercel's request logs.
 
