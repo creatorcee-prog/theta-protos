@@ -319,7 +319,7 @@
       const stop = el("button", "pj-stop", "Stop"); stop.type = "button";
       stop.addEventListener("click", async () => {
         if (T.state.demo) { T.toast("Demo mode: nothing to stop."); return; }
-        try { await T.http("/api/watches?id=" + encodeURIComponent(w.id), {method: "DELETE"}); render(); } catch (e) { T.toast("Couldn't stop it."); }
+        try { await T.http("/api/watches?id=" + encodeURIComponent(w.id), {method: "DELETE"}); window.ThetaWatching(p); } catch (e) { T.toast("Couldn't stop it."); }
       });
       r.append(t, stop); c.append(r); p.append(c);
     }

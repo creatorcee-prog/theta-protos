@@ -213,8 +213,8 @@ class WebApp(unittest.TestCase):
         for gone in ("chat-back", "chat-new", "home-me"):
             self.assertNotIn(f'id="{gone}"', html, f"index.html still has #{gone}")
         pj = read("features/projects.js")
-        self.assertIn('const TABS = [["workspaces", "Workspaces"], ["watching", "Watching"]];', pj,
-                      "Workspaces | Watching only — the Artifacts tab moved to its own page")
+        # the owner's Dec 2 page review moved Watching to the Workers page: Workspaces is the only section here
+        self.assertIn('const TABS = [["workspaces", "Workspaces"]];', pj, "Workspaces only; Watching lives on Workers")
         self.assertIn("pj-wsdot", pj, "workspace cards carry the glowing color dot")
         self.assertIn('"Active Workers"', pj, "running workers pin under an Active Workers header")
         self.assertIn('"Workspaces"', pj, "the workspace list has its own Workspaces header")
