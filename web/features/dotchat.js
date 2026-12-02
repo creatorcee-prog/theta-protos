@@ -48,6 +48,12 @@
   // calm resting state (globes settle to the baseline on one slow shared breath, glow dimmed,
   // .dt-calm on the bubble) instead of the loader vanishing mid-bounce; the bubble is
   // replaced by the reply a beat later, so the rest is what the eye last sees.
+  // the colors of who's working right now: Theta first, then each agent with a worker running (from /api/workers)
+  let crewNow = [];
+  T.on("workers", d => { const ids = [...new Set(((d && d.jobs) || []).filter(j => j.state === "running").map(j => j.agent || "theta"))];
+    crewNow = ids.map(id => { const a = T.agents.list().find(x => x.id === id); return a && a.color ? D.hexHue(a.color) : hue(); }); });
+  const crewHues = () => { const hs = [hue()].concat(crewNow.filter(h => Math.abs(h - hue()) > 8)); return hs; };
+  const ledHash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
   D.typing = (box) => {
     box.classList.add("dt-on");
     const bub = el("div", "dt-bub"), cv = el("canvas"); cv.setAttribute("aria-hidden", "true"); bub.append(cv); box.append(bub);
@@ -58,17 +64,18 @@
       st.calm += ((st.resting ? 1 : 0) - st.calm) * .06;
       const calm = st.calm > .5;
       if (calm !== st.calmClass) { st.calmClass = calm; bub.classList.toggle("dt-calm", calm); }
-      if (st.mode === "stream") {
-        orb(g, 16, H / 2, 6, t, {n: 30, size: .8, state: "thinking"});
-        g.save(); g.globalCompositeOperation = "lighter";
-        for (let k = 0; k < 7; k++) { const p = (t / (1.7 + st.calm * 2.5) + k / 7) % 1; g.fillStyle = col(hue(), 85, 70, Math.sin(p * Math.PI) * (1 - .3 * st.calm)); dot(g, 26 + p * (W - 34), H / 2, .9 + 1.1 * p, k); }
-        g.restore(); return;
+      // Gen 10: the bubble's dots are switch lights in the colors of whoever is working on this reply (Theta, and the
+      // agents whose workers are running), flickering in quick bursts; streaming hops the light left to right
+      const hs = crewHues(), n = 5, x0 = 14, dx = (W - 28) / (n - 1);
+      g.save(); g.globalCompositeOperation = "lighter";
+      for (let i = 0; i < n; i++) {
+        const h = hs[i % hs.length], slot = Math.floor(t * 18);
+        const on = st.mode === "stream" ? (Math.floor(t * 9) % (n + 2)) === i || ledHash(slot, i + 7) < .18
+          : ledHash(slot, i + 1) < (.55 - .43 * st.calm) + st.pulse * .3;
+        g.fillStyle = col(h, 92, on ? 80 : 62, on ? 1 : .32); g.shadowColor = col(h, 95, 66, 1); g.shadowBlur = on ? 7 : 2;
+        g.beginPath(); g.arc(x0 + i * dx, H / 2, on ? 2.9 : 2.4, 0, TAU); g.fill();
       }
-      for (let i = 0; i < 3; i++) {
-        const ph = t * 4.5 - i * .9, amp = 3.2 * (1 - st.calm * .85);
-        const glow = (1 - st.calm) * (.18 + .18 * Math.sin(ph)) + st.calm * .06;
-        orb(g, 21 + i * 15, H / 2 - Math.sin(ph) * amp, 4.9, t + i, {n: 26, size: .8, state: "thinking", pulse: st.pulse + glow});
-      }
+      g.restore();
     });
     bub._t = st;
     st.rest = () => { st.resting = true; };

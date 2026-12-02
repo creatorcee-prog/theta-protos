@@ -6,7 +6,10 @@
  *   quick irregular bursts, a finished worker rests dim, and each step a worker takes sends a light worker -> agent -> Theta in the color of what it is
  *   (a search, a message, a file, money, something that needs your OK).
  * - Tapping a dot shows a tooltip with its name and what it's doing.
- * ThetaCrew.mount(canvas, {tip: element}) -> {update(agents, jobs), step(job), destroy()}
+ * - Sending and receiving: rings of blinks run out from Theta when it sends something, and in to it when it receives.
+ * - Names under the agents' dots are a setting (Settings > General > Home).
+ * ThetaCrew.mount(canvas, {tip, names, highlight}) -> {update(agents, jobs), step(job), send(hue), receive(hue),
+ *   names(on), highlight(agentId), destroy()}
  *   agents: [{id, name, color}] (Theta is added), jobs: [{id, agent, title, state, doing: {kind, text}}]
  * Same code in docs/avatar-lab/gen10-lab.html (copied in). DOM nodes only. */
 (() => {
@@ -80,7 +83,8 @@
   function mount(cv, o = {}) {
     const g = cv.getContext("2d"), tip = o.tip || null;
     let cells = layout([], []), agents = [], jobs = [], raf = 0, dead = false, tipCell = null, tipT = 0;
-    const packets = [], flashes = new Map();
+    const packets = [], flashes = new Map(), waves = [];
+    let names = !!o.names, mark = o.highlight || null;
     const geom = () => {
       const W = cv.clientWidth, H = cv.clientHeight, padX = Math.max(10, W * .04), padY = Math.max(8, H * .06);
       const sx = (W - padX * 2) / (COLS - 1), sy = (H - padY * 2) / (ROWS - 1);
@@ -139,7 +143,7 @@
     // a switch's port light: time cut into ~70 ms slots, each one on or off by a hash of the slot and the dot, so busy
     // dots flicker in quick irregular bursts like LEDs passing traffic (the owner: "a switch at work")
     const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-    const led = (T, seed, rate) => rate > 0 && hash(Math.floor(T * 14), seed) < rate;
+    const led = (T, seed, rate) => rate > 0 && hash(Math.floor(T * 18), seed) < rate;  // ~18 changes a second
     let lastDraw = 0;
     function draw(ms) {
       raf = 0; if (dead) return;
@@ -165,11 +169,17 @@
         const [x, y] = at(c, G), dx = (c.i - 5) / 5, dy = (c.j - 3) / 3, near = 1 - Math.min(1, Math.hypot(dx, dy)), ph = c.i * 1.7 + c.j * 2.3;
         const br = breath(T - (1 - near) * 1.4 - .35 * Math.sin(ph)), seed = c.i * 31 + c.j * 7 + 1;
         let a = .16 + .74 * Math.pow(near, 1.5) + .1 * br * near, r = 1.5 + 1.7 * near + .5 * br * near, h = 195, light = near > .72 ? 88 : 66, on = false;
-        if (c.role === "theta") { a = 1; r = 3.4; light = 92; on = led(T, seed, jobs.some(j => j.state === "running") ? .22 : 0); }
-        else if (c.role === "agent") { const busyA = busy(c.who.id); h = c.hue; a = busyA ? .95 : .8; r = 3.1; light = 74; on = led(T, seed, busyA ? .42 : 0); }
-        else if (c.role === "worker") { const run = c.who.state === "running"; h = c.hue; a = run ? .55 : .32; r = 2.4; light = 64; on = led(T, seed, run ? .55 : 0); }
+        if (c.role === "theta") { a = 1; r = 3.4; light = 92; on = led(T, seed, jobs.some(j => j.state === "running") ? .38 : .03); }
+        else if (c.role === "agent") { const busyA = busy(c.who.id); h = c.hue; a = busyA ? .95 : .8; r = 3.1; light = 74; on = led(T, seed, busyA ? .58 : .05); }
+        else if (c.role === "worker") { const run = c.who.state === "running"; h = c.hue; a = run ? .55 : .32; r = 2.4; light = 64; on = led(T, seed, run ? .72 : 0); }
         else if (c.hue != null && c.tint > .15) { const busyO = c.owner && busy(c.owner); h = c.hue; light = 60;
-          a = a * .55 + .22 * c.tint; on = led(T, seed, busyO ? .07 * c.tint : 0); }
+          a = a * .55 + .22 * c.tint; on = led(T, seed, busyO ? .2 * c.tint : 0); }
+        for (const w of waves) {  // sending: rings run out from Theta; receiving: they run in and land on it
+          const ring = Math.max(Math.abs(c.i - CENTER[0]), Math.abs(c.j - CENTER[1])), now = (T - w.t0) / .06;
+          const at = w.out ? ring : 5 - ring;
+          if (Math.abs(now - at) < .7 && led(T, seed + 3, .8)) { on = true; h = w.hue; light = 72; }
+          if (!w.out && c.role === "theta" && now > 5 && now < 8) { on = true; h = w.hue; }
+        }
         const hp = hop.get(c); if (hp != null) { on = true; h = hp; light = 70; }
         const fl = flashes.get(c); if (fl) { if ((T - fl.t) < .35) { on = led(T, seed + 9, .7) || (T - fl.t) < .1; h = fl.hue; } else flashes.delete(c); }
         if (on) { a = 1; r *= 1.18; light = Math.min(95, light + 18); }
@@ -180,6 +190,19 @@
         g.fillStyle = hsl(h, 94, light, clamp(a)); g.beginPath(); g.arc(x, y, r * k, 0, TAU); g.fill();
       }
       g.restore();
+      for (let i = waves.length - 1; i >= 0; i--) if ((T - waves[i].t0) / .06 > 9) waves.splice(i, 1);
+      // names under the agents' dots (a setting), and a ring on the one being made in the new-agent sheet
+      if (names || mark) {
+        g.font = `600 ${Math.round(9 * Math.min(k, 1.4))}px Inter, system-ui, sans-serif`; g.textAlign = "center"; g.textBaseline = "top";
+        for (const c of cells.values()) {
+          if (c.role !== "agent" && c.role !== "theta") continue;
+          const [x, y] = at(c, G), isMark = mark && c.who.id === mark;
+          if (isMark) { g.strokeStyle = hsl(c.hue, 90, 72, .55 + .3 * Math.sin(T * 4)); g.lineWidth = 1.3; g.beginPath(); g.arc(x, y, 8 * k, 0, TAU); g.stroke(); }
+          if (names || isMark) { const n = String(c.who.name || "").slice(0, 12); g.fillStyle = "rgba(0,0,0,.65)";
+            const w = g.measureText(n).width + 6, ty = y + 5.5 * Math.min(k, 1.4);
+            g.fillRect(x - w / 2, ty - 1, w, 11 * Math.min(k, 1.4)); g.fillStyle = hsl(c.hue, 70, 82, .9); g.fillText(n, x, ty); }
+        }
+      }
       // the chosen dot: a thin ring, so you can see which one the tooltip is about
       if (tipCell) { const [x, y] = at(tipCell, G); g.strokeStyle = hsl(tipCell.hue, 90, 75, .7); g.lineWidth = 1.2; g.beginPath(); g.arc(x, y, 7.5 * k, 0, TAU); g.stroke();
         if (performance.now() - tipT > 5000) hideTip(); }
@@ -188,7 +211,39 @@
     function destroy() { dead = true; cv.removeEventListener("pointerdown", onDown); cv.removeEventListener("click", onClick, true); hideTip(); }
     raf = requestAnimationFrame(draw);
     const kick = () => { if (!raf && !dead) raf = requestAnimationFrame(draw); };
-    return {update: (a, j) => { update(a, j); kick(); }, step: j => { step(j); kick(); }, destroy, layout: () => cells};
+    const now = () => (RM.matches ? 2 : performance.now() / 1000);
+    return {update: (a, j) => { update(a, j); kick(); }, step: j => { step(j); kick(); }, destroy, layout: () => cells,
+      // Theta sends something out (a reply, an email): rings of blinks run out from the middle; receiving runs them in
+      send: (hue = 205) => { waves.push({t0: now(), out: true, hue}); kick(); },
+      receive: (hue = 205) => { waves.push({t0: now(), out: false, hue}); kick(); },
+      names: v => { names = !!v; kick(); }, highlight: id => { mark = id || null; kick(); }};
   }
-  window.ThetaCrew = {mount, layout, infoHue};
+  // leds(canvas, hues): a small row of switch lights, one per agent working on something (a workspace card, a
+  // running worker's row), each in its agent's color and flickering in quick bursts. One shared loop at 30 fps.
+  const strips = new Set(); let lraf = 0, lastL = 0;
+  const lhash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  function lloop(ms) {
+    lraf = 0;
+    if (ms - lastL >= 30 || RM.matches) { lastL = ms;
+      for (const st of strips) {
+        const cv = st.cv; if (!cv.isConnected) { strips.delete(st); continue; }
+        const W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) continue; const dpr = Math.min(2, devicePixelRatio || 1);
+        if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+        const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+        const n = st.hues.length || 1, r = Math.min(3, H * .22), gap = Math.min(r * 3.4, (W - r * 4) / Math.max(1, n - 1)), x0 = W / 2 - gap * (n - 1) / 2, slot = Math.floor((RM.matches ? 2 : ms / 1000) * 18);
+        g.save(); g.globalCompositeOperation = "lighter";
+        st.hues.forEach((h, i) => { const on = lhash(slot, i * 13 + st.seed) < .6;
+          g.fillStyle = hsl(h, 92, on ? 80 : 62, on ? 1 : .35); g.shadowColor = hsl(h, 95, 66, 1); g.shadowBlur = on ? 7 : 2;
+          g.beginPath(); g.arc(x0 + i * gap, H / 2, on ? r * 1.15 : r, 0, TAU); g.fill(); });
+        g.restore();
+      }
+    }
+    if (strips.size && !RM.matches) lraf = requestAnimationFrame(lloop);
+  }
+  function leds(cv, hues) {
+    const st = {cv, hues: (hues || []).slice(0, 6), seed: Math.floor(Math.random() * 999)}; strips.add(st);
+    if (!lraf) lraf = requestAnimationFrame(lloop);
+    return {set(h) { st.hues = (h || []).slice(0, 6); }, stop() { strips.delete(st); }};
+  }
+  window.ThetaCrew = {mount, layout, infoHue, leds, hexHue};
 })();

@@ -416,31 +416,15 @@ async function waitUp(url) {
     check((await page.inputValue("#tab-chips .chp-edit textarea")).length > 0, "a chip opens to its steps");
     await closeAll();
     await openPage("personalize"); await page.click("#tab-personalize .pz-row");
-    { // Theta's look, in its own sheet: live globes to swipe through for style, dots and opening (not menus of names)
-      await page.waitForSelector("#agent-edit .lk-row .lk-tile canvas", {timeout: 4000}).catch(() => {});
-      const n = await page.$$eval("#agent-edit .lk-row", rs => rs.map(r => r.querySelectorAll(".lk-tile canvas").length));
-      // one dot now (Home's, Dec 2): its row is built but hidden
-      check(n.join(",") === "6,5,10,1,3", "look: color, style in three rows (Default 6, Marble 5, Forms 10), one dot and opening (3, with Sweep) each show live previews: " + n.join(","));
-      check(await page.$$eval("#agent-edit .lk-fam", e => e.map(x => x.textContent).join(",")) === "Default,Marble,Forms", "the styles are grouped as Default, Marble and Forms");
-      { // each Form opens with its own animation (web/orb9.js) and ends; it draws light while it plays
-        const r = await page.evaluate(() => Promise.all(ThetaOrb9.styles.map(s => new Promise(res => {
-          const cv = document.createElement("canvas"); cv.style.cssText = "position:fixed;left:0;top:0;width:200px;height:200px"; document.body.append(cv);
-          const o = ThetaOrb.mount(cv, {dots: 200, style: s}); let done = false; o.opening("converge", () => { done = true; }, 2);
-          setTimeout(() => { const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let lit = 0; for (let i = 3; i < d.length; i += 4) lit += d[i];
-            setTimeout(() => { res([s, o.open ? null : true, done, Math.round(lit / (d.length / 4))]); cv.remove(); }, 1500); }, 700);
-        }))));
-        check(r.length === 10 && r.every(x => x[2] && x[3] > 0), "each of the 10 Forms plays its own opening, lit, and it ends: " + JSON.stringify(r));
-      }
-      { // a glass style (Generation 8) draws light in its preview tile
-        const lit = await page.evaluate(() => { const cv = [...document.querySelectorAll("#agent-edit .lk-row")][1].querySelectorAll("canvas")[0];
-          const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let s = 0; for (let i = 3; i < d.length; i += 4) s += d[i]; return s / (d.length / 4); });
-        check(lit > 8, "the Ribbons preview draws light (mean alpha " + Math.round(lit) + ")");
-      }
-      await page.click("#agent-edit .lk-groups .lk-row >> nth=0 >> .lk-tile >> nth=2");
-      await page.evaluate(() => document.querySelector("#agent-edit .lk-row").scrollIntoView({block: "start"})); await sleep(700);
+    { // Theta's sheet (Gen 10, Dec 2): the preview is your crew grid with Theta's dot ringed and named; the look is its
+      // color only (the globe styles, dots and openings are archived)
+      await page.waitForSelector("#agent-edit canvas.ag-crew", {timeout: 4000}).catch(() => {}); await sleep(800);
+      const sh = await page.evaluate(() => { const cv = document.querySelector("#agent-edit canvas.ag-crew"); let lit = 0;
+        if (cv && cv.width) { const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; for (let i = 3; i < d.length; i += 4) lit += d[i]; lit = lit / (d.length / 4); }
+        return {crew: !!cv, lit: Math.round(lit), pickers: document.querySelectorAll("#agent-edit .lk-row").length, colors: document.querySelectorAll("#agent-edit .ag-colors > *").length}; });
+      check(sh.crew && sh.lit > 0 && sh.pickers === 0 && sh.colors >= 5, "Theta's sheet previews the crew grid and offers colors, no style pickers: " + JSON.stringify(sh));
       await shot("09k-look");
       await page.click("#agent-edit .ag-save"); await sleep(400);
-      check(await page.evaluate(() => ThetaOrb.style === "lumen" && localStorage.getItem("theta:style") === "lumen"), "picking a style and saving applies it");
       await page.evaluate(() => { ThetaOrb.setStyle("urchin"); });
       { // Sweep: light sweeps across the whole canvas first, then the globe takes over and the opening ends
         const r = await page.evaluate(() => new Promise(res => {
@@ -879,13 +863,13 @@ async function waitUp(url) {
       await pa.click("#drawer .drawer-agents .ag-new"); await pa.waitForSelector("#agent-edit:not([hidden]) .ag-starts button", {timeout: 4000});
       await pa.click("#agent-edit .ag-starts button:first-child"); await sleep(200);
       check(await pa.inputValue("#agent-edit #ag-name") === "Job hunter", "a ready-made start fills in the agent's form");
-      { // one sheet, in order: a live preview with name and job, then Look (shape, color, dots), Instructions (and apps), Personality
+      { // one sheet, in order: the crew-grid preview with name and job, then Color, Instructions (and apps), Personality
+        // (Gen 10, Dec 2: an agent is a colored dot on your grid; the shape pickers are archived)
         const sh = await pa.evaluate(() => ({h: [...document.querySelectorAll("#agent-edit .ag-h")].map(x => x.textContent), pv: !!document.querySelector("#agent-edit .ag-pv"),
           job: !!document.querySelector("#agent-edit #ag-job"), forms: document.querySelectorAll("#agent-edit .lk-groups .lk-row").length,
           apps: document.querySelectorAll("#agent-edit .ag-apps button").length, seg: document.querySelectorAll("#agent-edit .ag-seg").length}));
-        check(sh.pv && sh.job && sh.h.join(",") === "Start from,Look,Instructions,Personality" && sh.forms === 3 && sh.apps > 1 && sh.seg === 4,
-          "making an agent is one sheet: preview, name and job, Look, Instructions with apps, Personality: " + JSON.stringify(sh));
-        await pa.click("#agent-edit .lk-groups .lk-row >> nth=2 >> .lk-tile >> nth=4");  // Forms: Flock
+        check(sh.pv && sh.job && sh.h.join(",") === "Start from,Color,Instructions,Personality" && sh.forms === 0 && sh.apps > 1 && sh.seg === 4,
+          "making an agent is one sheet: preview, name and job, Color, Instructions with apps, Personality: " + JSON.stringify(sh));
         await pa.click('#agent-edit .ag-seg[aria-label="Warmth"] button[data-v="more"]'); await sleep(200);
       }
       { const f = path.join(OUT, "14-agent-new.png"); await pa.screenshot({path: f}); console.log("shot " + f); }
@@ -896,7 +880,7 @@ async function waitUp(url) {
         msgs: document.querySelectorAll("#thread .msg").length}));
       check(head.name === "Job hunter" && head.ph === "Ask Job hunter", "the new agent's chat opens under its own name: " + JSON.stringify(head));
       { const ag = await pa.evaluate(() => { const a = window.ThetaApp.state.agents.find(x => x.name === "Job hunter"); return a && {look: a.look, warmth: a.personality && a.personality.warmth}; });
-        check(ag && ag.look.style === "flock" && ag.warmth === "more", "it keeps its own look and personality: " + JSON.stringify(ag)); }
+        check(ag && ag.look && ag.warmth === "more", "it keeps its own look and personality: " + JSON.stringify(ag)); }
       check(await pa.evaluate(() => { const i = document.querySelector('#menu [data-act="agent-edit"]'); return !i.hidden && i.textContent.trim() === "Edit Job hunter"; }),
         "the chat's ... menu edits the open agent, by name");
       await pa.fill("#c-text", "Any new roles near me?"); await pa.click("#c-send");

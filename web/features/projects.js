@@ -62,6 +62,8 @@
 .pj-runrow { display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,.05);
   border: 1px solid rgba(255,255,255,.08); border-radius: 16px; padding: 10px 14px;
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.pj-leds { flex: none; width: 30px; height: 12px; align-self: center; display: block; }
+.pj-leds.one { width: 28px; height: 28px; }
 .pj-orbit { position: relative; flex: none; width: 28px; height: 28px; border: 1px solid rgba(255,255,255,.14); border-radius: 50%; }
 .pj-orbit > i { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--accent); }
 .pj-orbit > b { display: block; position: absolute; inset: -4px; animation: pjOrbit 2.4s linear infinite; }
@@ -121,7 +123,7 @@
   let tab = "workspaces"; // Workspaces | Watching; kept across opens. A stale "artifacts"
   // value (from before the Artifacts tab was removed) falls back to Workspaces in
   // render(), so the UI can never strand on a dead tab.
-  let data = {list: [], watches: [], legacy: [], workers: []};
+  let data = {list: [], watches: [], legacy: [], workers: [], tasks: []};
   let seq = 0, panelEl = null;
 
   // The workspace card's glowing dot: one of the three dot-language colors
@@ -185,16 +187,18 @@
           files: [{title: "Sony WH-1000XM6: $348 at Best Buy", author: "w1.theta@home"}], notes: []}],
         workers: [{id: "w1", title: "Sony WH-1000XM6", state: "done", address: "w1.theta@home", started: now - 3600, ended: now - 3000},
           {id: "w2", title: "Bose QC Ultra", state: "running", address: "w2.theta@home", started: now - 600}],
+        tasks: [],  // no task running in the demo workspace, so its card keeps its plain dot (the lab shows the lights)
       };
       return;
     }
-    const [list, watches, legacy, workers] = await Promise.all([
+    const [list, watches, legacy, workers, tasks] = await Promise.all([
       T.api("/api/workspaces").then(j => j.workspaces || []).catch(() => []),
       T.api("/api/watches").then(j => j.watches || []).catch(() => []),
       T.api("/api/projects").then(j => j.projects || []).catch(() => []),
       T.api("/api/workers").then(j => j.jobs || []).catch(() => []),
+      T.api("/api/tasks/active").then(j => j.tasks || []).catch(() => []),
     ]);
-    data = {list, watches, legacy, workers};
+    data = {list, watches, legacy, workers, tasks};
   }
 
   // ---- render ------------------------------------------------------------------
@@ -261,27 +265,39 @@
     }
   }
   function wsCard(w) {
+    // who's working on it right now (background tasks in this workspace): their colors as switch lights; else its dot
+    const on = [...new Set((data.tasks || []).filter(t => String(t.workspace_id || "") === String(w.id) && !/^(done|failed|stopped|cancel)/.test(t.state || "")).map(t => t.bot || "theta"))];
     const c = el("div", "pj-card pj-ws"); c.setAttribute("role", "button"); c.tabIndex = 0;
     const row = el("div", "pj-row"), t = el("div", "pj-grow");
     t.append(el("b", null, w.name));
     // no summary line: the workspace's instructions are not rendered on the card
-    t.append(el("div", "pj-meta", wsMeta(w)));
+    t.append(el("div", "pj-meta", wsMeta(w) + (on.length ? ` · ${on.length} working` : "")));
     // the glowing color dot (size/shape in C-rows.css .pj-wsdot; the color is
     // per-workspace data, so it rides inline — same pattern as app.js's avatar tint)
-    const dot = el("i", "pj-wsdot lv-breathe"); dot.setAttribute("aria-hidden", "true");
+    const dot = on.length && window.ThetaCrew ? ledsFor(on.map(agentHue)) : el("i", "pj-wsdot lv-breathe"); dot.setAttribute("aria-hidden", "true");
     const color = wsColor(w.id != null ? w.id : w.name);
-    dot.style.background = color; dot.style.boxShadow = "0 0 8px " + color;
+    if (!on.length) { dot.style.background = color; dot.style.boxShadow = "0 0 8px " + color; }
     row.append(dot, t, el("span", "pj-chev", "›"));
     c.append(row);
     c.addEventListener("click", () => openWorkspace(w.id));
     c.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openWorkspace(w.id); } });
     return c;
   }
+  // an agent's color as a hue, for the switch lights (Theta's own color for Theta)
+  function agentHue(id) {
+    const a = (T.agents && T.agents.list ? T.agents.list() : []).find(x => x.id === (id || "theta"));
+    const H = window.ThetaCrew && ThetaCrew.hexHue;
+    return (a && a.color && H && H(a.color)) ?? (H && H(T.store("theta:accent") || "#4fd3ff")) ?? 195;
+  }
+  function ledsFor(hues, cls) {
+    const cv = el("canvas", cls || "pj-leds"); cv.setAttribute("aria-hidden", "true");
+    if (window.ThetaCrew && ThetaCrew.leds) ThetaCrew.leds(cv, hues);
+    return cv;
+  }
   function runningRow(j) {
     const row = el("div", "pj-runrow");
-    const orb = el("div", "pj-orbit"); orb.setAttribute("aria-hidden", "true");
-    const sat = el("b"); sat.append(el("i"));
-    orb.append(el("i"), sat);
+    // Gen 10: a running worker shows a switch light in its agent's color (the orbit avatar is archived)
+    const orb = window.ThetaCrew ? ledsFor([agentHue(j.agent)], "pj-leds one") : el("div", "pj-orbit"); orb.setAttribute("aria-hidden", "true");
     const t = el("div", "pj-grow");
     t.append(el("b", null, j.title), el("div", "pj-sub", [j.address, "running"].filter(Boolean).join(" · ")));
     row.append(orb, t);

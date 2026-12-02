@@ -52,6 +52,7 @@
 .ag-form { display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; }
 .ag-hero { display: grid; justify-items: center; gap: 6px; padding: 4px 0 6px; }
 .ag-pv { width: 150px; height: 150px; display: block; margin: -6px 0; }
+.ag-pv.ag-crew { width: 100%; max-width: 360px; height: auto; aspect-ratio: 11 / 7; margin: 0; }
 /* the look rows are compact here: smaller tiles, so a family fits four or five across */
 #agent-edit .sheet-body { padding-bottom: 0; }  /* the Save bar sits at the very bottom, nothing shows under it */
 #agent-edit .lk-tile { width: 70px; padding: 4px 2px 6px; font-size: var(--fs-xs); }
@@ -240,9 +241,15 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
 
     // the preview: its globe as it will look, opening with its own animation when the shape changes
     const hero = el("div", "ag-hero"), pv = el("canvas", "ag-pv"); pv.setAttribute("aria-hidden", "true"); hero.append(pv);
-    let porb = null;
-    const paint = (replay) => { if (!window.ThetaOrb) return; if (!porb) porb = ThetaOrb.mount(pv, {dots: 260, scale: 0.95, glow: 0.9, maxDpr: 2});
-      Object.assign(porb.opt, {color: f.color, style: f.style, shape: f.dot}); porb._lk = null; if (replay) porb.opening("converge", null, 1.3); };
+    // the preview (Gen 10): your crew grid with this agent's dot in it, ringed and named, in the color you pick
+    pv.classList.add("ag-crew");
+    let pcrew = null;
+    const paint = () => {
+      if (!window.ThetaCrew) return; if (!pcrew) pcrew = ThetaCrew.mount(pv, {names: true});
+      const me = primary ? "theta" : (a ? a.id : "new"), nm = (name.value || "").trim() || (primary ? "Theta" : "New agent");
+      const others = T.agents.list().filter(x => x.id !== "theta" && x.id !== me);
+      pcrew.update(primary ? others : others.concat([{id: me, name: nm, color: f.color}]), []); pcrew.highlight(me);
+    };
     const name = el("input"); name.maxLength = 24; name.autocomplete = "off"; name.required = true; name.placeholder = primary ? "Theta" : "Name, e.g. Job hunter";
     name.className = "ag-name"; name.id = "ag-name"; name.setAttribute("aria-label", "Name");
     const about = el("input"); about.maxLength = 140; about.placeholder = "Its job, in a line"; about.className = "ag-job"; about.id = "ag-job"; about.setAttribute("aria-label", "Job");
@@ -264,19 +271,12 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
     function buildLook() {
       lookBox.replaceChildren(); rows = [];
       if (!T.lookRow) return;
-      const shape = T.lookRow("style", f.style, v => { f.style = v; refresh(); paint(true); }, lookOf);
-      const dots = T.lookRow("dot", f.dot, v => { f.dot = v; refresh(); paint(); }, lookOf);
-      rows = [shape, dots];
-      // every dot is Home's dot now (owner, Dec 2), so there's no dots picker
-      dotsWrap.replaceChildren(el("span", "ag-l", "Dots"), dots); dotsWrap.hidden = true;
-      lookBox.append(el("span", "ag-l", "Shape"), shape, el("span", "ag-l", "Color"), colors, dotsWrap);
-      if (primary) {  // only Theta opens the app: how it appears on the splash (a Marble or Form plays its own)
-        const op = T.lookRow("opening", f.opening, v => { f.opening = v; }, lookOf); rows.push(op);
-        lookBox.append(el("span", "ag-l", "Opening"), op);
-      }
+      // Gen 10: an agent is a dot on your grid, so its look is its color. Shapes, dots and openings are archived.
+      void lookOf; void dotsWrap;
+      lookBox.append(colors, el("p", "ag-note", primary ? "Theta's dot sits in the middle of your grid." : "Its dot takes this color, and its workers sit beside it, dimmer."));
     }
     const refresh = () => rows.forEach(r => r.refresh && r.refresh());
-    form.append(card("Look", lookBox));
+    form.append(card("Color", lookBox));
 
     // Instructions
     const instr = el("textarea"); instr.maxLength = primary ? 1500 : 2000;
@@ -320,7 +320,7 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
       if (!rows.length) buildLook();
     }
     allB.addEventListener("click", () => { f.apps = f.apps == null ? [] : null; fill(); });
-    name.addEventListener("input", () => { f.name = name.value; }); about.addEventListener("input", () => { f.about = about.value; });
+    name.addEventListener("input", () => { f.name = name.value; paint(); }); about.addEventListener("input", () => { f.about = about.value; });
     instr.addEventListener("input", () => { f.instructions = instr.value; });
 
     const acts = el("div", "ag-actions"), save = el("button", "ag-save", a ? "Save" : "Make agent"); save.type = "submit";

@@ -92,7 +92,21 @@
       // color with its workers beside it, and the dots show what they're really doing. A tapped dot says who it is.
       if (window.ThetaCrew) {
         let tip = wrap.querySelector(".crew-tip"); if (!tip) { tip = document.createElement("div"); tip.className = "crew-tip"; tip.hidden = true; wrap.append(tip); }
-        const crew = window.ThetaCrew.mount(cv, {tip});
+        const crew = window.ThetaCrew.mount(cv, {tip, names: T.store("theta:crew-names") === "1"});
+        T.crew = crew;
+        // Settings > General > Home: show the agents' names under their dots
+        if (T.settings) {
+          const g = T.settings("Home", "general"), row = document.createElement("div"); row.className = "row-set";
+          const txt = document.createElement("div"); txt.className = "txt"; const b = document.createElement("b"); b.textContent = "Agent names on Home";
+          const sp = document.createElement("span"); sp.textContent = "Show each agent's name under its dot."; txt.append(b, sp);
+          const lab = document.createElement("label"); lab.className = "switch"; const inp = document.createElement("input"); inp.type = "checkbox";
+          inp.setAttribute("switch", ""); inp.id = "set-crew-names"; inp.setAttribute("aria-label", "Agent names on Home"); inp.checked = T.store("theta:crew-names") === "1";
+          lab.append(inp, document.createElement("i")); row.append(txt, lab); g.append(row);
+          inp.addEventListener("change", () => { T.store("theta:crew-names", inp.checked ? "1" : "0"); crew.names(inp.checked); });
+        }
+        // your message reaches Theta: blinks run in to it; its reply goes out: they run out from it
+        T.on("user", () => crew.receive(205));
+        T.on("done", () => crew.send(195));
         const last = new Map();  // each job's last step, so a new step sends its light
         const agents = () => (T.agents && T.agents.list ? T.agents.list() : []) || [];
         let jobs = [];
