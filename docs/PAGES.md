@@ -17,7 +17,6 @@ and `web/features/review.js` moves merged pages into it (`Theta.condense`).
 | Shop | condense | a section on Spending & travel, which has a drawer row now |
 | Network | condense | a section on Settings › Memory |
 | Agent sheet | archive (for review) | still in use: making an agent needs it; to be rethought |
-
 | Workspaces list | condense | the one list of workspaces: a workspace's title opens it (the switcher sheet is gone); Watching moved to Workers |
 | App detail | condense | opens under its row on the Apps page |
 | Privacy and security | condense | Location joins Places, Sign-in joins Profile; approvals stay as the Approval gates page |
