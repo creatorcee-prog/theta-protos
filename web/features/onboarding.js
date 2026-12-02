@@ -144,6 +144,7 @@
     const live = [];
     for (const r of c.rows || []) {
       vals[r.key] = r.value;
+      if (r.preview && r.preview !== "accent") continue;  // one look now (Gen 10): only its color is a choice
       if (r.preview && T.lookRow) {  // Make it yours: live globes to swipe through, each showing the whole look
         const row = el("div", "onb-row onb-look");
         row.append(el("b", null, r.label));

@@ -163,38 +163,7 @@
       <span class="count-pill" id="settings-mode"></span>
     </header>
     <div class="sheet-body settings-body">
-      <div class="tab-panel" id="tab-root" aria-label="Settings">
-        <div class="set-warn" id="set-storage-warn" role="alert" hidden></div>
-        <button type="button" class="set-me" data-go="profile" aria-label="Your profile">
-          <span class="set-avatar" id="set-avatar" aria-hidden="true">?</span>
-          <span class="set-me-txt"><b id="set-me-name">Your profile</b><span id="set-me-sub">Name, photo, how Theta talks to you</span></span>
-          <svg class="chev"><use href="#i-chev"/></svg>
-        </button>
-        <h3 class="sec">Theta and agents</h3>
-        <div class="group nav-group">
-          <button type="button" class="nav-row" data-go="personalize"><svg><use href="#i-sliders"/></svg><span>Personalization</span><em id="nav-v-personalize"></em><svg class="chev"><use href="#i-chev"/></svg></button>
-          <button type="button" class="nav-row" data-go="memory"><svg><use href="#i-book"/></svg><span>Memory</span><em id="nav-v-memory"></em><svg class="chev"><use href="#i-chev"/></svg></button>
-          <button type="button" class="nav-row" data-go="chips"><svg><use href="#i-chip"/></svg><span>Chips</span><em id="nav-v-chips"></em><svg class="chev"><use href="#i-chev"/></svg></button>
-          <button type="button" class="nav-row" data-go="agentwork"><svg><use href="#i-repeat"/></svg><span>Workers and routines</span><em></em><svg class="chev"><use href="#i-chev"/></svg></button>
-        </div>
-        <h3 class="sec">You</h3>
-        <div class="group nav-group">
-          <button type="button" class="nav-row" data-go="profile"><svg><use href="#i-person"/></svg><span>Profile</span><em></em><svg class="chev"><use href="#i-chev"/></svg></button>
-          <button type="button" class="nav-row" data-go="places"><svg><use href="#i-pin"/></svg><span>Places</span><em id="nav-v-places"></em><svg class="chev"><use href="#i-chev"/></svg></button>
-          <button type="button" class="nav-row" data-go="notifications"><svg><use href="#i-bell"/></svg><span>Notifications</span><em></em><svg class="chev"><use href="#i-chev"/></svg></button>
-          <button type="button" class="nav-row" data-go="security"><svg><use href="#i-shield"/></svg><span>Privacy and security</span><em></em><svg class="chev"><use href="#i-chev"/></svg></button>
-        </div>
-        <h3 class="sec">App</h3>
-        <div class="group nav-group">
-          <button type="button" class="nav-row" data-go="connections"><svg><use href="#i-grid"/></svg><span>Apps</span><em id="nav-v-apps"></em><svg class="chev"><use href="#i-chev"/></svg></button>
-          <button type="button" class="nav-row" data-go="general"><svg><use href="#i-gear"/></svg><span>General</span><em></em><svg class="chev"><use href="#i-chev"/></svg></button>
-          <button type="button" class="nav-row" data-go="usage"><svg><use href="#i-gauge"/></svg><span>Usage</span><em id="nav-v-usage"></em><svg class="chev"><use href="#i-chev"/></svg></button>
-          <button type="button" class="nav-row" data-go="data"><svg><use href="#i-db"/></svg><span>Data and storage</span><em id="nav-v-data"></em><svg class="chev"><use href="#i-chev"/></svg></button>
-        </div>
-        <div class="group nav-group set-out">
-          <button type="button" class="nav-row danger" id="set-logout"><svg><use href="#i-logout"/></svg><span>Log out</span><em></em></button>
-        </div>
-      </div>
+      <div class="tab-panel" id="tab-root" aria-label="Settings"></div>  <!-- the old Settings list, retired (Dec 2): the drawer's Settings list replaces it -->
       <div class="tab-panel" id="tab-profile" hidden></div>
       <div class="tab-panel" id="tab-personalize" hidden><div id="pz-main"></div></div>
       <div class="tab-panel" id="tab-places" hidden></div>
@@ -285,15 +254,7 @@
           </div>
         </div>
       </div>
-      <div class="tab-panel" id="tab-connections" hidden>
-        <div class="conn-top">
-          <label class="search-pill"><svg><use href="#i-search"/></svg>
-            <input id="connect-search" type="search" placeholder="Search apps" aria-label="Search apps" autocomplete="off"></label>
-          <span class="count-pill" id="connect-count">0 connected</span>
-        </div>
-        <div class="chips fade-x" id="connect-chips" role="tablist" aria-label="Filter apps"></div>
-        <div id="connect-list"></div>
-      </div>
+      <div class="tab-panel" id="tab-connections" hidden></div>  <!-- app settings only; the list is the Apps page -->
       <div class="tab-panel" id="tab-security" hidden>
         <h3 class="sec">Location</h3>
         <div class="group">
@@ -367,8 +328,6 @@
 
 <script src="/static/hdr.js"></script>
 <script src="/static/orb.js"></script>
-<script src="/static/orb8.js"></script>
-<script src="/static/orb9.js"></script>
 <script src="/static/matrix.js"></script>
 <script src="/static/crew.js"></script>
 <script src="/static/haptics.js"></script>

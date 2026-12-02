@@ -89,36 +89,21 @@
     }
     g.restore();
   }
-  function dot(g, x, y, r, rot) {
-    if (window.ThetaOrb && ThetaOrb.dotPath) ThetaOrb.dotPath(g, x, y, r, rot || 0); else { g.beginPath(); g.arc(x, y, r, 0, TAU); }
-    if (window.ThetaOrb && ThetaOrb.shape === "glow") {  // Home's dot: its own color as a soft halo
-      g.shadowColor = g.fillStyle; g.shadowBlur = Math.max(3, r * 3); g.fill(); g.shadowBlur = 0; return;
-    }
-    if (window.ThetaOrb && (ThetaOrb.shape === "node" || ThetaOrb.shape === "mote")) {  // Nodes: a point of light with a glow in the next color along
-      g.shadowColor = typeof g.fillStyle === "string" && /hsla?\(/.test(g.fillStyle) ? g.fillStyle.replace(/hsla?\(\s*([\d.]+)/, (m, h) => m.replace(h, String(+h + 60))) : g.fillStyle;
-      g.shadowBlur = Math.max(4, r * (ThetaOrb.shape === "mote" ? 9 : 5)); g.fill(); g.shadowBlur = 0; return;
-    }
-    g.fill();
+  // one dot: round, with a soft halo in its own color (the other dot shapes are retired)
+  function dot(g, x, y, r) {
+    g.beginPath(); g.arc(x, y, r, 0, TAU);
+    g.shadowColor = g.fillStyle; g.shadowBlur = Math.max(3, r * 3); g.fill(); g.shadowBlur = 0;
   }
+
   // ---- a small globe: a Fibonacci sphere of dots, depth sorted, breathing with the clock (from the design's orb())
   const SPH = {};
   function sphere(n) { if (SPH[n]) return SPH[n]; const a = []; for (let i = 0; i < n; i++) { const y = 1 - 2 * (i + .5) / n, q = Math.sqrt(1 - y * y), th = i * 2.39996; a.push([Math.cos(th) * q, y, Math.sin(th) * q]); } return SPH[n] = a; }
+  // a small avatar: the dot matrix (matrix.js), since Gen 10. The small globes are retired (docs/archive/avatars/).
   function orb(g, cx, cy, R, t, o = {}) {
-    // Gen 10: the small globes are archived; the matrix (matrix.js) draws in their place
-    if (window.ThetaMatrix && ThetaMatrix.ON) { ThetaMatrix.mini(g, cx, cy, R * 1.25, t, {state: o.state, hue: o.hue ?? hue(), alpha: o.alpha,
-      rings: o.pulse ? [{age: .45 * (1 - o.pulse)}] : []}); return; }
-    const st = o.state || "idle", h = o.hue ?? hue(), br = breath(t), pulse = o.pulse || 0, a0 = o.alpha ?? 1;
-    const Rr = R * (1 + .05 * br + .22 * pulse), spin = t * (st === "thinking" ? 1.2 : .22), cs = Math.cos(spin), sn = Math.sin(spin), ct = Math.cos(.38), stl = Math.sin(.38);
-    g.save(); g.globalCompositeOperation = "lighter";
-    const gr = g.createRadialGradient(cx, cy, 0, cx, cy, Rr * 2.4);
-    gr.addColorStop(0, col(h, 90, 60, (.14 + .08 * br + .3 * pulse) * a0)); gr.addColorStop(1, col(h, 90, 60, 0));
-    g.fillStyle = gr; g.fillRect(cx - Rr * 2.4, cy - Rr * 2.4, Rr * 4.8, Rr * 4.8);
-    const pts = [];
-    for (const [x, y, z] of sphere(o.n || 60)) { const X = x * cs + z * sn, Z0 = -x * sn + z * cs, Y = y * ct - Z0 * stl, Z = y * stl + Z0 * ct; pts.push([X, Y, Z]); }
-    pts.sort((a, b) => a[2] - b[2]);
-    for (const [X, Y, Z] of pts) { const d = (Z + 1) / 2; g.fillStyle = col(h + d * 14, 88, 52 + 26 * d, (.12 + .88 * d * (.78 + .22 * br)) * a0); dot(g, cx + X * Rr, cy + Y * Rr, (o.size || 1) * (.45 + .8 * d), X * 2); }
-    g.restore();
+    if (!window.ThetaMatrix) return;
+    ThetaMatrix.mini(g, cx, cy, R * 1.25, t, {state: o.state, hue: o.hue ?? hue(), alpha: o.alpha, rings: o.pulse ? [{age: .45 * (1 - o.pulse)}] : []});
   }
+
 
   // ---------------------------------------------------------------- the loop
   const widgets = new Set(), flights = [];

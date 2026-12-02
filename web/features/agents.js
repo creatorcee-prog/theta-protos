@@ -161,11 +161,7 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
       t.append(el("b", null, j.title), el("small", null, `${j.address} · ${state}${j.ended ? " · " + ago(j.ended) : ""}`));
       t.setAttribute("aria-label", `${j.title}, ${state}, by ${ag.name || j.agent}`);
       t.addEventListener("click", () => T.agents.open(j.agent));
-      if (j.state === "running" && window.ThetaProps) {  // acting out its current step, in its agent's look
-        const cv = el("canvas", "wk-prop"); cv.setAttribute("aria-hidden", "true"); r.append(cv, t);
-        ThetaProps.mount(cv, {style: (ag.look && ag.look.style) || (ag.id === "theta" || !ag.id ? (window.ThetaOrb && ThetaOrb.style) : "urchin"),
-          color: ag.color || T.store("theta:accent") || "#4fd3ff", kind: ThetaProps.kindOf(j.doing) || "search"});
-      } else r.append(el("span", "wk-dot"), t);
+      r.append(el("span", "wk-dot"), t);
       if (j.state === "running") {
         const st = el("button", "wk-stop", "Stop"); st.type = "button";
         st.addEventListener("click", async () => { st.disabled = true; try { await T.post(`/api/workers/${encodeURIComponent(j.id)}/stop`, {}); toast("Stopping. What it has so far will be posted."); } catch (e) { toast("It already finished."); } loadWorkers(); });
@@ -228,7 +224,7 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
     const a = editing, body = sheet.body, primary = !!(a && a.id === "theta");
     sheet.root.querySelector(".sheet-head h2").textContent = primary ? "Edit " + ((T.state.settings && T.state.settings.bot_name) || "Theta") : a ? "Edit " + a.name : "New agent";
     const used = new Set(T.agents.list().map(x => x.look && x.look.style).filter(Boolean));
-    const freshStyle = (window.ThetaOrb9 ? ThetaOrb9.styles : ["urchin"]).find(x => !used.has(x)) || "grid";
+    const freshStyle = "urchin";  // looks are colors now (Gen 10); the style field stays for saved agents
     const f = primary ? await thetaNow() : {
       name: a ? a.name : "", color: a ? a.color : COLORS[(T.agents.list().length - 1) % COLORS.length],
       style: (a && a.look && a.look.style) || (a ? "urchin" : freshStyle), dot: (a && a.look && a.look.dot) || "circle",

@@ -109,7 +109,7 @@
     const rows = [];
     const build = () => {
       const l = cur(); box.replaceChildren(); rows.length = 0;
-      for (const [k, label] of [["accent", "Color"], ["style", "Style"], ["opening", "Opening"]]) {  // no Dots: one dot now
+      for (const [k, label] of [["accent", "Color"]]) {  // one look now (Gen 10): its color is the only choice
         const row = lookRow(k, l[k], v => {
           applyLook({[k]: v}, true);
           if (k === "dot" && dotSel) dotSel.value = v;

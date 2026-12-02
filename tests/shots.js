@@ -19,7 +19,6 @@ const freePort = () => new Promise(res => { const s = net.createServer(); s.list
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const problems = [];
 const check = (ok, what) => { console.log((ok ? "ok   " : "FAIL ") + what); if (!ok) problems.push(what); };
-const ThetaPropsArchived = r => !r.acting && r.off;  // the props drew nothing (web/features/props.js ARCHIVED)
 
 async function waitUp(url) {
   for (let i = 0; i < 50; i++) { try { const r = await fetch(url); if (r.ok) return; } catch (e) {} await sleep(100); }
@@ -975,22 +974,16 @@ async function waitUp(url) {
         // Shop now opens inside Spending & travel, so more than one sheet entry can be open here: close them all
         for (let i = 0; i < 5 && await pa.evaluate(() => !!(history.state && history.state.sheet)); i++) { await pa.evaluate(() => Theta.close()); await sleep(350); }
       }
-      { // agents act out what they're doing (web/features/props.js): the chat's typing globe, and a running worker on Home
+      { // the acting props are deleted (Dec 2 deletion pass; kept in docs/archive/avatars/): nothing acts out on the
+        // typing globe, and the engine isn't loaded at all
         const r = await pa.evaluate(() => new Promise(res => {
           const row = document.createElement("div"); row.className = "pending-row"; const pend = document.createElement("div"); pend.className = "pending-orb";
           pend.style.cssText = "width:40px;height:40px"; row.append(pend); document.getElementById("thread").append(row);
           Theta.emit("activity", {kind: "search", text: "Searching the web for desks", state: "start"});
-          setTimeout(() => { const cv = pend.querySelector(".prop-cv"), d = cv ? cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data : [];
-            let lit = 0; for (let i = 3; i < d.length; i += 4) lit += d[i];
-            Theta.emit("activity", {text: "Thinking"});
-            const off = !pend.classList.contains("acting"); row.remove();
-            res({acting: !!cv, lit: Math.round(lit / Math.max(1, d.length / 4)), off, kinds: ThetaProps.KINDS.length,
-                 file: ThetaProps.kindOf({kind: "write", text: "Filing it under desks"}), wait: ThetaProps.kindOf({text: "Waiting for your OK"})}); }, 400);
+          setTimeout(() => { const cv = pend.querySelector(".prop-cv"); Theta.emit("activity", {text: "Thinking"}); row.remove();
+            res({acting: !!cv, engine: typeof window.ThetaProps}); }, 400);
         }));
-        // the props are archived (owner, Dec 2: the matrix is every avatar and shows the work itself): nothing acts out
-        // on the typing globe, and steps are still classified for whoever needs them
-        check(ThetaPropsArchived(r) && r.kinds === 10 && r.file === "file" && r.wait === "wait",
-          "the props are archived: the typing globe doesn't act out, steps are still classified: " + JSON.stringify(r));
+        check(!r.acting && r.engine === "undefined", "the acting props are gone: nothing acts out, the engine isn't loaded: " + JSON.stringify(r));
         await backFromChat(pa);
         // the Home workers block (and its acting-out props canvas) is gone with the feed: the live
         // step now shows on the Workers screen, asserted above — nothing to check for on Home

@@ -24,7 +24,7 @@ and `web/features/review.js` moves merged pages into it (`Theta.condense`).
 The app settings that lived on Settings › Apps (Contacts, Bank accounts, Web browsing, Calendar, Phone calls, Theta's
 browser) are at the end of the Apps page. Every page uses the Settings list's look (style.css "one look").
 Every dot is Home's glowing dot and pulses (orb.js HOME_DOTS; the dot pickers are gone).
-Not done yet: deleting the old Settings list markup; server texts that still say "Settings > Apps".
+Deleted (Dec 2): the old Settings list and Settings › Apps list (Log out moved to the Settings list's Account group), the globes, Marble, Forms and the acting props (archived in docs/archive/avatars/). Not done yet: server texts that still say "Settings > Apps".
 
 Chat (same day): the box sits at the very bottom (the app fills the screen while the keyboard is down), with no
 chips row and no "Suggested" label above it; the suggestion is only the box's placeholder.

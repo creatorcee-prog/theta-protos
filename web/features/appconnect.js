@@ -160,6 +160,7 @@
 .ax-row + .ax-row, .st-row + .st-row { border-top: 1px solid rgba(255,255,255,.06); }
 .ax-detail { padding: 6px 14px 14px; border-top: 1px solid rgba(255,255,255,.06); }
 .st-row.static { cursor: default; }
+.st-row.st-danger b, .st-row.st-danger .ios-ico { color: var(--bad-text); }
 .ax-txt, .st-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ax-txt b, .st-txt b { font-size: var(--fs-body); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ax-txt span, .st-txt span { color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -379,7 +380,7 @@
   const ST_ICON = {
     look: "i-sparkle", textsize: "text-a", model: "i-chip", cap: "i-gauge", runner: "i-repeat",
     gates: "i-shield", data: "i-db", profile: "i-person", personalize: "i-sliders", places: "i-pin",
-    memory: "i-book", chips: "i-grid", notifications: "i-bell", usage: "i-file", apps: "i-link",
+    memory: "i-book", chips: "i-grid", notifications: "i-bell", usage: "i-file", apps: "i-link", logout: "i-logout",
   };
   function rowIcon(key) {
     const w = el("span", "ios-ico"); w.setAttribute("aria-hidden", "true");
@@ -519,7 +520,7 @@
     const runner = runnerRow(cap, setCap);
     runnerSync = v => runner.sync(v);
     group("Appearance", [
-      navRow("Look", "Accent, globe style and dots", "general", "look", lookVal),
+      navRow("Look", "Theta's color", "general", "look", lookVal),
       infoRow("Text Size", "Follows your device's text size", "textsize", "System"),
     ]);
     group("Intelligence", [
@@ -540,5 +541,11 @@
       navRow("Notifications", "Push and quiet hours", "notifications", "notifications", notifVal),
       navRow("Apps", "Connected apps and services", "connections", "apps", appsVal),
     ]);
+    // Account: Log out (it lived on the old Settings list, retired Dec 2)
+    const out = el("button", "st-row ios-row st-danger"); out.type = "button";
+    const ot = el("div", "st-txt"); ot.append(el("b", null, "Log out"), el("span", null, "Your chats and memory stay on Theta"));
+    out.append(rowIcon("logout"), ot);
+    out.addEventListener("click", () => T.logout && T.logout());
+    group("Account", [out]);
   }
 })();

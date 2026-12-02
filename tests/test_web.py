@@ -88,8 +88,10 @@ class WebApp(unittest.TestCase):
     def test_api_contract(self):
         src = read("app.js")
         for path in ("/api/health", "/api/messages?bot=", "/api/chat", "/api/inbox?since=", "/api/login", "/api/push/key",
-                     "/api/push/subscribe", "/api/push/test", "/api/connections", "/api/settings"):
+                     "/api/push/subscribe", "/api/push/test", "/api/settings"):
             self.assertIn(path, src, path)
+        # the apps list moved to the Apps page (Dec 2 deletion pass: the old Settings > Apps list is gone)
+        self.assertIn("/api/connections", read("features/appconnect.js"))
         self.assertIn("getReader()", src, "SSE is read from a ReadableStream")
         for ev in ('"user"', '"route"', '"delta"', '"done"', '"error"'):
             self.assertIn(f"ev === {ev}", src, ev)
@@ -112,10 +114,15 @@ class WebApp(unittest.TestCase):
         self.assertNotIn(".typing", css, "no plain three-dot typing indicator: Theta types with its globes")
 
     def test_orb(self):
-        orb = read("orb.js")
-        self.assertIn("dots: 520", orb)
-        for needle in ('"converge"', '"signal"', '"thinking"', '"speaking"', '"waiting"', "ack()", "done()", "sort(", "star", "hexagon"):
+        # since Gen 10 (Dec 2) every avatar is the dot matrix: orb.js keeps ThetaOrb's API and draws through matrix.js;
+        # the globes, Marble and Forms are deleted (kept in docs/archive/avatars/)
+        orb, mx = read("orb.js"), read("matrix.js")
+        self.assertIn("ThetaMatrix.render", orb)
+        for needle in ("setState(", "pulse(", "ring(", "ack()", "done()", "opening(", "destroy()", "mount:", "setColor("):
             self.assertIn(needle, orb, needle)
+        for needle in ('"thinking"', '"speaking"', '"waiting"', '"listening"'):
+            self.assertIn(needle, mx, needle)
+        self.assertFalse(os.path.exists(os.path.join(WEB, "orb8.js")) or os.path.exists(os.path.join(WEB, "orb9.js")), "the retired engines are gone")
 
     def test_no_foreign_brand(self):
         for name in ("index.html", "app.js", "demo.js", "style.css", "manifest.webmanifest"):

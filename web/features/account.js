@@ -74,31 +74,13 @@
     return acc;
   }
   async function save(part, patch) {
-    if (demo()) { Object.assign(acc[part], patch); paintRoot(); T.toast("Saved (demo)."); return true; }
-    try { acc = await T.post("/api/account", {[part]: patch}); paintRoot(); return true; }
+    if (demo()) { Object.assign(acc[part], patch); T.toast("Saved (demo)."); return true; }
+    try { acc = await T.post("/api/account", {[part]: patch}); return true; }
     catch (e) { T.toast((e && e.message) || "Couldn't save that.", 4000); return false; }
   }
   function avatar(node, p) {
     node.textContent = p.photo ? "" : ((p.nickname || p.name || "?").trim()[0] || "?").toUpperCase();
     node.style.backgroundImage = p.photo ? `url("${p.photo}")` : "";
-  }
-
-  // ---------------------------------------------------------------- the root list
-  function paintRoot() {
-    if (!acc) return;
-    const p = acc.profile, st = acc.storage;
-    avatar($("set-avatar"), p);
-    $("set-me-name").textContent = p.name || p.nickname || "Add your name";
-    $("set-me-sub").textContent = p.email || p.occupation || "Name, photo, how Theta talks to you";
-    $("nav-v-memory").textContent = acc.personalize.memory ? "On" : "Off";
-    const w = $("set-storage-warn");
-    w.hidden = !!st.persistent;
-    if (!st.persistent) {
-      const b = el("button", "btn-white", "How to fix"); b.type = "button";
-      b.addEventListener("click", () => T.open("settings", "data"));
-      w.replaceChildren(el("b", null, "Theta forgets everything on each deploy"), document.createTextNode(st.why), el("br"), b);
-    }
-    $("nav-v-data").textContent = st.persistent ? "" : "Not saved";
   }
 
   // ---------------------------------------------------------------- Profile
@@ -373,9 +355,6 @@
     if (!d) return;
     await load();
     if (!acc) return;
-    if (d.page === "root") paintRoot();
-    else if (PAGES[d.page]) PAGES[d.page]();
+    if (PAGES[d.page]) PAGES[d.page]();
   });
-  const sheet = document.getElementById("settings");
-  if (sheet) new MutationObserver(async () => { if (!sheet.hidden) { await load(); paintRoot(); } }).observe(sheet, {attributes: true, attributeFilter: ["hidden"]});
 })();

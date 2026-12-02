@@ -1869,61 +1869,21 @@
     $("settings-title").textContent = TAB_TITLE[tab];
     $("settings-back").hidden = tab === "root"; $("settings").querySelector(".sheet-head").classList.toggle("paged", tab !== "root");
     $("set-about").hidden = tab !== "root";
-    if (tab === "connections" && changed) loadConnections();
     if (changed) { $("settings").querySelector(".settings-body").scrollTop = 0; Theta.emit("settings-page", {page: tab}); }
   }
-  $("tab-root").addEventListener("click", e => {
-    const b = e.target.closest("[data-go]"); if (!b) return;
-    go(Object.assign({}, cur(), {sheet: "settings", tab: b.dataset.go, fromRoot: true}));
-  });
   $("settings-back").addEventListener("click", () => {
     const prev = history.state && history.state.fromRoot;
     if (prev) history.back(); else Theta.open("settings-top");
   });
-  $("set-logout").addEventListener("click", async () => {
+  // Log out (Settings list > Account, features/appconnect.js)
+  const logout = async () => {
     if (S.demo) { toast("Demo mode: there's no sign-in to leave."); return; }
     if (!confirm("Log out of Theta on this device? Your chats and memory stay on Theta.")) return;
     try { await post("/api/logout", {}); } catch (e) {}
     location.replace(location.pathname);
-  });
+  };
 
-  // ---------------------------------------------------------------- Connections (a Settings tab)
-  let connFilter = "All";
-  async function loadConnections() {
-    const list = $("connect-list");
-    if (!S.connections) list.replaceChildren(el("p", "empty", "Loading…"));
-    try { S.connections = await api("/api/connections"); }
-    catch (e) {
-      if (e instanceof AuthError) return;
-      const r = await window.ThetaDemo.fetch("/api/connections"); S.connections = await r.json(); // a mock list until the server has one
-      S.connMock = true;
-    }
-    if (!Array.isArray(S.connections)) S.connections = (S.connections && S.connections.connections) || [];
-    renderConnections();
-  }
-  function renderConnections() {
-    const all = S.connections || [], q = $("connect-search").value.trim().toLowerCase();
-    $("connect-count").textContent = all.filter(c => c.connected).length + " connected";
-    const cats = ["All", "Connected", ...new Set(all.map(c => c.cat || "Other"))];
-    if (!cats.includes(connFilter)) connFilter = "All";
-    const chips = $("connect-chips"); chips.replaceChildren();
-    for (const c of cats) { const b = el("button", "chip", c); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(c === connFilter));
-      b.addEventListener("click", () => { connFilter = c; renderConnections(); }); chips.append(b); }
-    const pass = c => (connFilter === "All" || (connFilter === "Connected" ? c.connected : (c.cat || "Other") === connFilter))
-      && (!q || (c.name + " " + (c.what || "") + " " + (c.cat || "")).toLowerCase().includes(q));
-    const shown = all.filter(pass), list = $("connect-list"); list.replaceChildren();
-    const section = (title, items) => {
-      if (!items.length) return;
-      list.append(el("h3", "sec", title));
-      for (const c of items) list.append(appRow(c));
-    };
-    section("Connected", shown.filter(c => c.connected));
-    section("Ready to connect", shown.filter(c => !c.connected && !c.soon));
-    section("Coming soon", shown.filter(c => c.soon));
-    if (!shown.length) list.append(el("p", "empty", q ? "No apps match that." : "Nothing here yet."));
-    if (S.connMock) list.append(el("p", "fine center", "Sample list: the server doesn't list connections yet."));
-    // features add their own groups (web browsing, calendar feeds, phone calls) below the list
-  }
+  // the app tile (a brand logo when web/logos.js has one): T.logo, used by the Apps page and the connect panel
   const SVGNS = "http://www.w3.org/2000/svg";
   function appIcon(c) {
     const logo = (window.ThetaLogos || {})[c.id];
@@ -1937,26 +1897,6 @@
     ic.style.background = `linear-gradient(145deg, hsl(${h} 45% 34%), hsl(${(h + 30) % 360} 50% 22%))`;
     return ic;
   }
-  function appRow(c) {
-    const row = el("div", "app-row" + (c.soon ? " soon" : ""));
-    const t = el("div", "app-txt"); t.append(el("b", null, c.name), el("span", null, c.account ? c.account : (c.what || "")));
-    const label = c.connected ? "Connected" : c.soon ? "Soon" : "Connect";
-    const b = el("button", "btn-dark" + (c.connected || c.soon ? " on" : ""), label); b.type = "button";
-    b.setAttribute("aria-label", `${label}: ${c.name}`);
-    b.addEventListener("click", async () => {
-      if (c.soon) { toast(`${c.name} isn't built yet. It's on the list.`, 3200); return; }
-      if (c.setup && window.ThetaApps) { window.ThetaApps.open(c); return; }  // key, sign-in or browser apps (features/appconnect.js)
-      if (S.demo) { try { await post("/api/connections/" + encodeURIComponent(c.id), {}); c.connected = !c.connected; renderConnections(); } catch (e) {} return; }
-      if (c.connect_url && !c.connected && /^\/api\//.test(c.connect_url)) { location.href = c.connect_url; return; }
-      if (c.note && !c.connected) { toast(c.note, 5000); return; }
-      toast(c.connected ? `${c.name} is connected.` : `${c.name} needs setting up on the server first.`, 3600);
-    });
-    row.append(appIcon(c), t, b);
-    return row;
-  }
-  $("connect-search").addEventListener("input", renderConnections);
-  window.addEventListener("protos:connections", () => { S.connections = null; loadConnections(); });
-
   // ---------------------------------------------------------------- Settings
   const pushOn = () => store("protos:push") === "1";
   function b64u(s) { const p = "=".repeat((4 - s.length % 4) % 4), raw = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(raw, c => c.charCodeAt(0)); }
@@ -2253,6 +2193,7 @@
     api, post, http, toast, send, el, svg, store, md, state: S,
     agents: {list: () => S.agents, current: () => BOT, name: agentName, switch: switchAgent, reload: loadAgents, apply: () => applyAgent(),
              open: async id => { if (await switchAgent(id)) openChat(); }},
+    logout,
     open(id, tab) { [id, tab] = reroute(id, tab); const c = cur();
       // Re-opening the sheet that is already on top must not push a second, identical
       // history entry: T.close() is a single history.back(), so the duplicate left the
