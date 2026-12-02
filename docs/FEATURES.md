@@ -332,6 +332,13 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   reference files (every place, county and normals station, and the county dot grid) come from
   `tools/build_atlas.py`. The `atlas_compare` tool gives Theta the same facts in chat. API: /api/atlas/search, place,
   compare, list, lenses, lens.
+- Vantage page (`server/vantage_page.py`, `web/features/vantage.js`, `tests/test_vantage_page.py`; drawer › Vantage):
+  the situational-awareness app inside Theta, from the Dec 2 artifact: Briefing (signal tiles and what changed, tagged
+  confirmed, reported or rumored), Globe (quakes, warships, military air, GPS jamming, natural events, canals and
+  straits, launches, travel advisories, bases, buoys, ships), Assess, Sources and Prepare. Vantage runs from the
+  bundled `vantage/` copy on Railway (server/vantage.py); the page's picture is trimmed for a phone and cached 4
+  minutes ("vantage_page"). The drawer row's dot is the world level (green, blue, yellow, orange, red), grey when
+  Vantage isn't running or hasn't looked in 3 hours (GET /api/vantage/level, no outside call).
 - Which model writes the final reply (`server/prefs.py`, `web/features/prefs.js`, `tests/test_prefs.py`; setting
   "pref_test", on): the two-drafts writer is DeepSeek or Claude Haiku 5.5 (Haiku needs ANTHROPIC_API_KEY), sampled
   from the user's own picks (Thompson sampling over wins and losses, setting "writer_prefs"). About one reply in

@@ -48,6 +48,7 @@ opens it, so a new page has to be placed on purpose (add its row here and give i
 | App detail | `appconn` | opens under its row on Apps (a sheet only when there's no row) |
 | Spending & travel | `habits` | drawer › Spending & travel |
 | Atlas | `atlas` | drawer › Atlas |
+| Vantage | `vantage` | drawer › Vantage (its dot is the world level; grey when Vantage isn't running or is out of date) |
 | Shop | `shop` | a section on Spending & travel |
 | Network | `network` | a section on Settings › Memory |
 | Settings | `settings-top` | the drawer's gear |

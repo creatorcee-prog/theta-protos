@@ -4,7 +4,8 @@
  *   g.land(points)          [[lat, lon], ...] the grey land dots
  *   g.layer(points)         [{lat, lon, c: "#rrggbb" | null, dim: bool, ref}, ...] colored dots over the land (a lens)
  *   g.lines(rings)          [[[lat, lon], ...], ...] thin outlines (state lines), shown once zoomed in
- *   g.marks(list)           [{lat, lon, c, label, sub, you}] the places, with a halo; `you` pulses
+ *   g.marks(list)           [{lat, lon, c, r?, label?, you?}] marks with a halo (r: radius, default 4); `you` pulses;
+ *                           a label is drawn beside a mark once zoomed in
  *   g.fly(lat, lon, zoom)   g.fit(points)   g.onPick = (mark | layer point | null) => {}
  *
  * Speed: the land, the layer and the lines are drawn into a cached picture that is redrawn only when the view moves
@@ -131,7 +132,7 @@
           x.strokeStyle = m.c + "55"; x.setLineDash([3, 5]); x.beginPath(); x.moveTo(yx, yy); x.lineTo(px, py); x.stroke(); x.setLineDash([]); } }
       for (const m of marks) {
         const [px, py, z] = proj(m.v, R, cx, cy); if (z <= 0) continue;
-        const r = m.you ? 4.2 : 4, c = m.you ? "#ffffff" : m.c, hs = r * 6;
+        const r = m.you ? 4.2 : (m.r || 4), c = m.you ? "#ffffff" : m.c, hs = r * (m.r ? 5 : 6);
         x.drawImage(halo(c), px - hs / 2, py - hs / 2, hs, hs); x.fillStyle = c; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill();
         if (m.you) { const ph = (t / 1600) % 1; x.globalAlpha = 1 - ph; x.strokeStyle = c; x.lineWidth = 1.2; x.beginPath(); x.arc(px, py, r + ph * 14, 0, 7); x.stroke(); x.globalAlpha = 1; }
         if (G.zoom > 4 && m.label) { x.font = "600 12px -apple-system, system-ui, sans-serif"; x.fillStyle = "rgba(242,242,242,.92)";
