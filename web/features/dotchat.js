@@ -6,8 +6,8 @@
  *   show under the typing bubble, each with a small globe in its agent's color and a dot per step it has taken.
  * - A reaction instead of a reply: when Theta reacts to your message (server/quiet.py, the react tool), its dots fly
  *   from the header globe to the corner of your bubble and the tapback forms there.
- * - The suggested next message (server/suggest.py) is the box's plain placeholder, in muted text, with a small
- *   "Suggested" label. It used to be drawn as breathing dots on a canvas; that read as corrupted text, so the
+ * - The suggested next message (server/suggest.py) is the box's plain placeholder, in muted text, with no
+ *   label. It used to be drawn as breathing dots on a canvas; that read as corrupted text, so the
  *   dots rendering is off and the placeholder shows instead. Typing replaces it at once.
  * - doneText(card, state): the one line a finished approval folds into ("Sent the email to Sam").
  * DOM nodes only, never innerHTML. Styles prefixed dt-. */
@@ -155,8 +155,9 @@
   // ---------------------------------------------------------------- the suggested next message, as plain placeholder text
   const form = document.getElementById("composer"), ta = document.getElementById("c-text"), crow = ta && ta.closest(".c-row");
   if (form && ta && crow) {
-    const cv = el("canvas", "dt-sg"), lbl = el("span", "dt-sgl", "Suggested"); cv.setAttribute("aria-hidden", "true"); lbl.setAttribute("aria-hidden", "true");
-    crow.append(cv, lbl);
+    // no "Suggested" label (owner, Dec 2): the muted placeholder in the box is the whole suggestion
+    const cv = el("canvas", "dt-sg"); cv.setAttribute("aria-hidden", "true");
+    crow.append(cv);
     let pts = [];
     // the suggestion used to be sampled here into dots on the canvas; that rendered as dot-matrix text, so no
     // points are sampled anymore and the box's own placeholder (muted, by the stylesheet) is what shows. The

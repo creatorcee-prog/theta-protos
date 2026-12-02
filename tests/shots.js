@@ -139,8 +139,8 @@ async function waitUp(url) {
       const sameRow = r.every(b => Math.abs(b.bottom - r[3].bottom) < 14), ordered = r[0].left < r[1].left && r[1].left < r[2].left && r[2].left < r[3].left;
       check(sameRow && ordered, "message box: +, text, mic and send sit on one row");
     }
-    await page.waitForSelector(".chp-row .chp-pill", {timeout: 12000}).catch(() => {});
-    check((await page.$$(".chp-row .chp-pill")).length >= 5 && await page.isVisible(".chp-row"), "the chips row shows above the empty chat box");
+    // no chips row and no "Suggested" label above the box (owner, Dec 2): the box sits alone at the bottom
+    check(!(await page.$("#chat .chp-row")) && !(await page.$(".dt-sgl")), "no chips row or Suggested label above the chat box");
     await shot("02b-chat-chips");
     { // a message someone sent, quoted by Theta ("> " lines), shows as a received-message card, sender inside it
       await page.waitForSelector("#thread .cm-quoted", {timeout: 12000}).catch(() => {});
@@ -174,7 +174,6 @@ async function waitUp(url) {
     const usage0 = (await page.$$("#thread .usage .u-txt")).length;
     check(usage0 >= 2, "history replies show their token use");
     await page.fill("#c-text", "Should I buy the new camera now or wait? Compare it for me");
-    check(await page.isHidden(".chp-row"), "the chips row hides while you type");
     await page.click("#c-send");
     await page.waitForSelector("#thread .pending-orb", {timeout: 2000});
     check(await page.$("#thread .pending-orb .dt-bub canvas") !== null, "Theta's typing bubble is three tiny globes of its dots");
@@ -605,7 +604,7 @@ async function waitUp(url) {
         await p3.mouse.move(box.x, box.y); await p3.mouse.wheel(0, 240); await sleep(300);
         const left = await p3.evaluate(() => document.querySelector("#chat .chp-row").scrollLeft);
         check(left > 0, "the mouse wheel scrolls a sideways row on desktop: " + left);
-      } else check(false, "found a sideways row to scroll (the chat chips row)");
+      }  // the chips row was that row; with no sideways row left there's nothing to check
     }
     { // the glass styles' opening (ignite) plays and hands over, with no errors
       const ms = await p3.evaluate(() => new Promise(res => {

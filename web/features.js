@@ -24,6 +24,7 @@
   FEATURES.push("appconnect"); // Settings > Apps: connecting an app with a key, a sign-in or Theta's browser (server/connectors.py)
   FEATURES.push("voicenote"); // Theta's voice messages in the chat, the waveform in its dots (server/voicenote.py)
   FEATURES.push("dialogs"); // Escape, focus, inert background and swipes for every sheet and menu // home: the smart stack, finds, chips and top stories // look: theme color, the globe's dots, the opening, on every device // Settings: profile, personalization, memory, usage, data; chips (skills)
+  FEATURES.push("review"); // the Dec 2 page review: merged pages shown inside their new homes (load last)
   for (const f of FEATURES) {
     const s = document.createElement("script");
     s.src = "/static/features/" + f + ".js"; s.async = false;

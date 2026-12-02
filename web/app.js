@@ -304,11 +304,26 @@
     if (!S.authed) return;
     show(st.v === "chat" ? "chat" : "home");
     // "connect" was its own sheet; it's now the Connections tab of Settings, and old links still land there
-    const sheet = st.sheet === "connect" ? "settings" : st.sheet, tab = st.sheet === "connect" ? "connections" : st.tab;
+    const [sheet, tab] = reroute(st.sheet === "connect" ? "settings" : st.sheet, st.sheet === "connect" ? "connections" : st.tab);
     for (const s of SHEETS) { const open = sheet === s, e = $(s); if (open && e.hidden) openSheet(s); else if (!open && !e.hidden) closeSheetEl(e); }
     if (sheet === "settings") setTab(tab || "root");
   }
   const go = st => { history.pushState(st, "", location.href); render(st); };
+  // Pages the owner merged or removed in the Dec 2 page review: old links land on the page that holds them now.
+  // The old Settings list and its Apps and Workers pages are gone (the drawer's Settings list and the Apps page
+  // replace them); Usage lives in Data and storage; Routines and Call history in Workers; Artifacts in Workspaces;
+  // Shop in Spending & travel; Network in Memory. condense() below moves each merged page's content there.
+  function reroute(sheet, tab) {
+    if (sheet === "settings") {
+      if (!tab || tab === "root" || tab === "agentwork") return ["settings-top", undefined];
+      if (tab === "connections") return ["apps", undefined];
+      if (tab === "usage") return ["settings", "data"];
+    }
+    const to = {routines: "workers", callhist: "workers", artifacts: "projects", shop: "habits"}[sheet];
+    if (to) return [to, undefined];
+    if (sheet === "network") return ["settings", "memory"];
+    return [sheet, tab];
+  }
   const cur = () => history.state || {v: view === "chat" ? "chat" : "home"};
   addEventListener("popstate", e => { hideMenu(); closeAttach(); render(e.state); });
 
@@ -1849,7 +1864,7 @@
     if (!TABS.includes(tab)) tab = "root";
     const changed = tab !== settingsTab || !$("tab-" + tab).dataset.shown;
     settingsTab = tab;
-    for (const t of TABS) $("tab-" + t).hidden = t !== tab;
+    for (const t of TABS) { const p = $("tab-" + t); if (p.dataset.joined) continue; p.hidden = t !== tab; }  // a joined page shows inside its host (review.js)
     $("tab-" + tab).dataset.shown = "1";
     $("settings-title").textContent = TAB_TITLE[tab];
     $("settings-back").hidden = tab === "root"; $("settings").querySelector(".sheet-head").classList.toggle("paged", tab !== "root");
@@ -1862,8 +1877,8 @@
     go(Object.assign({}, cur(), {sheet: "settings", tab: b.dataset.go, fromRoot: true}));
   });
   $("settings-back").addEventListener("click", () => {
-    if (history.state && history.state.fromRoot) history.back();
-    else { history.replaceState(Object.assign({}, cur(), {sheet: "settings", tab: "root"}), "", location.href); setTab("root"); }
+    const prev = history.state && history.state.fromRoot;
+    if (prev) history.back(); else Theta.open("settings-top");
   });
   $("set-logout").addEventListener("click", async () => {
     if (S.demo) { toast("Demo mode: there's no sign-in to leave."); return; }
@@ -2172,10 +2187,14 @@
       raf = 0;
       if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
       const v = window.visualViewport, top = Math.max(0, Math.round(v.offsetTop));
-      root.style.setProperty("--vh", Math.round(v.height) + "px");
-      if (appEl) appEl.style.transform = top ? `translateY(${top}px)` : "";
       const wasKb = root.classList.contains("kb");
-      root.classList.toggle("kb", window.innerHeight - v.height > 120 || screen.height - v.height > 200);
+      const kb = window.innerHeight - v.height > 120 || screen.height - v.height > 200;
+      root.classList.toggle("kb", kb);
+      // keyboard down: the app is the whole screen (#app is inset: 0 in CSS). Sizing it to visualViewport here left
+      // a strip under the box in the home-screen app, where iOS reports the visible height short by about the
+      // status bar. Only while the keyboard is up does the app shrink to the visible part.
+      if (kb) root.style.setProperty("--vh", Math.round(v.height) + "px"); else root.style.removeProperty("--vh");
+      if (appEl) appEl.style.transform = kb && top ? `translateY(${top}px)` : "";
       // the keyboard just opened over the chat: keep the newest message in view above it
       if (!wasKb && root.classList.contains("kb") && view === "chat" && stick) toBottom(false);
     };
@@ -2234,7 +2253,7 @@
     api, post, http, toast, send, el, svg, store, md, state: S,
     agents: {list: () => S.agents, current: () => BOT, name: agentName, switch: switchAgent, reload: loadAgents, apply: () => applyAgent(),
              open: async id => { if (await switchAgent(id)) openChat(); }},
-    open(id, tab) { const c = cur();
+    open(id, tab) { [id, tab] = reroute(id, tab); const c = cur();
       // Re-opening the sheet that is already on top must not push a second, identical
       // history entry: T.close() is a single history.back(), so the duplicate left the
       // sheet open after one X tap (the switcher row tap re-opened the workspace it
@@ -2300,6 +2319,27 @@
       if (onOpen) sheetOpeners[id] = onOpen;
       const root = $(id);
       return {root, body: root.querySelector(".sheet-body"), foot: root.querySelector(".sheet-foot"), pill: root.querySelector(".count-pill")};
+    },
+    // condense(src, host, title): show sheet src's content as a section at the end of another page. host is a
+    // sheet id, or "settings:<tab>" for a Settings page. The src sheet's own body moves there (its feature still
+    // renders into the same element), and its opener runs whenever the host opens. A host that redraws its body
+    // drops the section, so it is put back after each redraw.
+    condense(src, host, title) {
+      const sec = $(src); if (!sec) return;
+      const [hid, htab] = host.split(":");
+      const target = htab ? $("tab-" + htab) : $(hid) && $(hid).querySelector(".sheet-body"); if (!target) return;
+      // the whole sheet moves (its feature's #id styles keep applying); it stops being a sheet of its own
+      const i = SHEETS.indexOf(src); if (i >= 0) SHEETS.splice(i, 1);
+      const wrap = el("div", "condensed"); wrap.dataset.from = src;
+      wrap.append(el("h3", "sec", title), sec);
+      sec.hidden = false; sec.classList.remove("full", "sheet"); sec.classList.add("condensed-sheet"); sec.removeAttribute("role"); sec.removeAttribute("aria-modal");
+      // stays below the host's own content; several merged sections keep their order among themselves
+      const keep = () => { let n = wrap.nextElementSibling; while (n && n.classList.contains("condensed")) n = n.nextElementSibling;
+        if (!target.contains(wrap) || n) target.append(wrap); };
+      keep(); new MutationObserver(keep).observe(target, {childList: true});
+      const run = () => { sec.hidden = false; const f = sheetOpeners[src]; if (f) try { f(); } catch (e) { console.warn(e); } };
+      if (htab) Theta.on("settings-page", d => { if (d && d.page === htab) run(); });
+      else { const prev = sheetOpeners[hid]; sheetOpeners[hid] = (...a) => { if (prev) prev(...a); run(); }; }
     },
     // a button in the chat "..." menu that opens a sheet (or runs fn)
     menu(label, icon, sheetOrFn) {

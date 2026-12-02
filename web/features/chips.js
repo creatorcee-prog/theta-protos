@@ -61,7 +61,9 @@
   // ---------------------------------------------------------------- the row above the chat box
   const wrap = document.querySelector(".composer-wrap"), composer = document.getElementById("composer"), text = document.getElementById("c-text");
   const row = el("div", "chp-row"); row.setAttribute("role", "toolbar"); row.setAttribute("aria-label", "Chips");
-  if (wrap && composer) wrap.insertBefore(row, composer);
+  // the row is no longer shown above the chat box (owner, Dec 2: the box sits alone at the bottom); chips still
+  // run when Theta picks them, and from Settings > Chips
+  void wrap; void composer;
   function paintRow() {
     const on = (chips || []).filter(c => c.on);
     row.replaceChildren(...on.map(c => {

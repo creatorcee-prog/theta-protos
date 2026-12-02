@@ -499,7 +499,7 @@
       box.append(g);
     };
     box.replaceChildren();
-    const capRow = navRow("Worker Cap", "Daily budget for background workers", "agentwork", "cap", fmtCap(cap));
+    const capRow = infoRow("Worker Cap", "Daily budget for background workers; set it under Workers below", "cap", fmtCap(cap));
     capValEl = capRow.querySelector(".ios-val");
     const runner = runnerRow(cap, setCap);
     runnerSync = v => runner.sync(v);
@@ -514,7 +514,7 @@
     group("Autonomy & Privacy", [
       runner.row,
       navRow("Approval Gates", "Ask first, or just do it", "security", "gates", gatesVal),
-      navRow("Memory & Data", "What's stored, and your data", "data", "data", ""),
+      navRow("Data & Usage", "Cost, storage and backups", "data", "data", ""),
     ]);
     group("More Settings", [
       navRow("Profile", "Name, photo, how Theta talks to you", "profile", "profile", profileVal),
@@ -523,7 +523,6 @@
       navRow("Memory", "What Theta remembers about you", "memory", "memory", ""),
       navRow("Chips", "Shortcuts and skills", "chips", "chips", ""),
       navRow("Notifications", "Push and quiet hours", "notifications", "notifications", notifVal),
-      navRow("Usage", "Cost, models and calls", "usage", "usage", ""),
       navRow("Apps", "Connected apps and services", "connections", "apps", appsVal),
     ]);
   }
