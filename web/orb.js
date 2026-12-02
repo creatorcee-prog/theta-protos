@@ -158,7 +158,7 @@
     _st() { return STYLES[this.opt.style] || STYLES[style] || {}; }
     _L() { return this.opt.color ? (this._lk || (this._lk = lookFor(this.opt.color))) : LOOK; }
     _dots() { const n = Math.round(this.opt.dots * (this._st().n || 1)); if (this.dotsFor !== n) { this.dots = sphere(n); this.dotsFor = n; } }
-    setState(s) { if (s === "working") s = "thinking"; if (s !== this.state) { this.state = s; this._restDrawn = false; if (s === "speaking") this.burst = 0.5; kick(); } }
+    setState(s) { this.mstate = s; if (s === "working") s = "thinking"; if (s !== this.state) { this.state = s; this._restDrawn = false; if (s === "speaking") this.burst = 0.5; kick(); } }
     pulse(amount) { this.burst = Math.min(1, this.burst + (amount == null ? 0.35 : amount)); }
     ring(hue) { this.rings.push({t0: this.clock, hue: hue == null ? this._L().hue : hue}); kick(); }
     ack() { this.punch = 1; this.ring(); }
@@ -169,8 +169,24 @@
       const W = Math.max(1, Math.round(r.width * dpr)), H = Math.max(1, Math.round(r.height * dpr));
       if (W !== this.W || H !== this.H) { this.cv.width = W; this.cv.height = H; this.W = W; this.H = H; this.dpr = dpr; if (this.open) this._seed(); }
     }
+    // Gen 10 (matrix.js): this avatar as Home's dot matrix. Theta's own (no color of its own) shows its agents' dots.
+    _matrix(t, lv) {
+      const g = this.g; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.W, this.H);
+      let open = null; const op = this.open;
+      if (op) {
+        const ot = (performance.now() - op.t0) / 1000 * (op.speed || 1), END = reduceQ.matches ? 0.3 : 1.6;
+        open = Math.min(1, ot / END);
+        if (ot > END + 0.2) { const d = op.done; this.open = null; open = null; if (d) setTimeout(d, 0); }
+      }
+      this.rings = this.rings.filter(r => this.clock - r.t0 < 0.9);
+      ThetaMatrix.render(g, this.W, this.H, t, {state: this.mstate || this.state, hue: this._L().hue, level: lv, open, dpr: this.dpr,
+        rings: this.rings.map(r => ({age: this.clock - r.t0, hue: r.hue})), agents: this.opt.color ? [] : ThetaMatrix.agentHues(), alpha: this.fade});
+    }
     // ---- openings
     opening(kind, done, speed) {
+      if (window.ThetaMatrix && ThetaMatrix.ON) {  // the matrix (matrix.js): the dots gather from the dark
+        this.open = {kind: "matrix", t0: performance.now(), done, speed: speed > 0 ? speed : 1}; this.fade = 1; kick(); return;
+      }
       if (kind === "sweep" && !reduceQ.matches) {  // the cinematic: light sweeps past, gathers, flashes, then the globe
         this.fade = 0; this.open = {kind: "sweep", t0: performance.now(), done, speed: speed > 0 ? speed : 1}; this._size(); kick(); return;
       }
@@ -346,6 +362,7 @@
       g.restore();
     }
     draw(t, lv) {
+      if (window.ThetaMatrix && ThetaMatrix.ON) { this._matrix(t, lv); return; }  // Gen 10: the globes are archived
       const g = this.g, W = this.W, H = this.H, o = this.opt, cx = W / 2, cy = H / 2, S = Math.min(W, H), LOOK = this._L(), st = this._st();
       const glow = o.glow * (st.glow || 1), dotK = o.dotK * (st.dotK || 1), shp = o.shape || shape;
       const R = o.radiusPx ? o.radiusPx * this.dpr : S * 0.24 * o.scale, D = 3.2;

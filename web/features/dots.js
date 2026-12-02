@@ -104,6 +104,9 @@
   const SPH = {};
   function sphere(n) { if (SPH[n]) return SPH[n]; const a = []; for (let i = 0; i < n; i++) { const y = 1 - 2 * (i + .5) / n, q = Math.sqrt(1 - y * y), th = i * 2.39996; a.push([Math.cos(th) * q, y, Math.sin(th) * q]); } return SPH[n] = a; }
   function orb(g, cx, cy, R, t, o = {}) {
+    // Gen 10: the small globes are archived; the matrix (matrix.js) draws in their place
+    if (window.ThetaMatrix && ThetaMatrix.ON) { ThetaMatrix.mini(g, cx, cy, R * 1.25, t, {state: o.state, hue: o.hue ?? hue(), alpha: o.alpha,
+      rings: o.pulse ? [{age: .45 * (1 - o.pulse)}] : []}); return; }
     const st = o.state || "idle", h = o.hue ?? hue(), br = breath(t), pulse = o.pulse || 0, a0 = o.alpha ?? 1;
     const Rr = R * (1 + .05 * br + .22 * pulse), spin = t * (st === "thinking" ? 1.2 : .22), cs = Math.cos(spin), sn = Math.sin(spin), ct = Math.cos(.38), stl = Math.sin(.38);
     g.save(); g.globalCompositeOperation = "lighter";

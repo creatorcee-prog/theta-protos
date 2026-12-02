@@ -226,8 +226,11 @@
     live.add(p); kick();
     return {set(n) { if (n.kind !== undefined) p.kind = n.kind; if (n.style) p.fam = familyOf(n.style); if (n.color) p.hue = hueOf(n.color); kick(); }, stop() { live.delete(p); }, p};
   }
-  window.ThetaProps = {mount, kindOf, familyOf, KINDS};
-  if (!T) return;
+  // archived (owner, Dec 2): the matrix (matrix.js) is every avatar now, and it shows the work itself, so the props
+  // don't act anything out. mount() still answers (nothing draws) and kindOf/familyOf still classify steps.
+  const ARCHIVED = !!(window.ThetaMatrix && ThetaMatrix.ON);
+  window.ThetaProps = ARCHIVED ? {mount: () => ({set() {}, stop() {}, p: null}), kindOf, familyOf, KINDS, archived: true} : {mount, kindOf, familyOf, KINDS};
+  if (!T || ARCHIVED) return;
 
   // ---------------------------------------------------------------- the chat: the typing globe acts out the step
   const css = document.createElement("style");

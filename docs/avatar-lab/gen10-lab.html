@@ -1,0 +1,327 @@
+<title>Gen 10 Matrix Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{--bg:#000;--panel:rgba(255,255,255,.05);--line:rgba(255,255,255,.08);--fg:#eef1f6;--muted:#8b919c;--accent:#4fd3ff;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-serif;font-size:14px;line-height:1.45}
+.wrap{max-width:1180px;margin:0 auto;padding-block:22px 60px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font-size:24px;margin:0 0 4px;text-wrap:balance}
+.lede{color:var(--muted);max-width:70ch;margin:0 0 18px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:start}
+@media (max-width:860px){.top{grid-template-columns:minmax(0,1fr)}}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:14px;min-width:0}
+.stage canvas{width:100%;aspect-ratio:1/1;display:block;max-height:70vh}
+.caption{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin-top:8px}
+.caption b{color:var(--fg)}
+.panel{display:grid;gap:14px}
+.grp{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:12px 14px;min-width:0}
+.sec{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{font:inherit;font-size:13px;padding:6px 11px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--fg);cursor:pointer}
+.chips button[aria-pressed=true]{background:#fff;color:#000;border-color:#fff}
+.legend{display:grid;gap:6px}
+.legend button{display:flex;align-items:center;gap:10px;font:inherit;font-size:13px;text-align:left;padding:6px 8px;border-radius:10px;border:1px solid transparent;background:none;color:var(--fg);cursor:pointer}
+.legend button:hover{border-color:var(--line)}
+.sw{width:10px;height:10px;border-radius:50%;flex:none;box-shadow:0 0 8px currentColor}
+.legend small{color:var(--muted);margin-left:auto}
+.row{display:flex;align-items:center;gap:10px}
+.row input{flex:1}
+h2{font-size:17px;margin:30px 0 4px}
+.sub{color:var(--muted);margin:0 0 12px;max-width:72ch}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:8px;cursor:pointer;min-width:0;text-align:left;color:var(--fg);font:inherit}
+.tile[aria-pressed=true]{border-color:rgba(79,211,255,.6)}
+.tile canvas{width:100%;aspect-ratio:1/1;display:block}
+.tile b{display:block;font-size:13px;margin-top:4px}
+.tile span{display:block;font-size:11px;color:var(--muted)}
+.inapp{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+.pill{display:flex;align-items:center;gap:10px;padding:6px 16px 6px 6px;border-radius:999px;background:rgba(44,44,48,.6);border:1px solid var(--line)}
+.pill canvas{width:32px;height:32px}
+.chip{display:flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border-radius:999px;background:rgba(255,255,255,.06)}
+.chip canvas{width:22px;height:22px}
+.home{width:220px;height:140px;border-radius:18px;background:#000;border:1px solid var(--line)}
+.home canvas{width:100%;height:100%}
+.note{color:var(--muted);font-size:12px;margin-top:10px}
+</style>
+
+<div class="wrap">
+  <h1>Gen 10: the Matrix</h1>
+  <p class="lede">Home's dot matrix as the one avatar. Every dot is someone: the bright center dot is Theta, each agent has its own colored dot, and its workers sit next to it. When they work, information travels across the grid as colored light, a different color for each kind of thing being passed. Pick a state, a shape or a kind of information to watch it.</p>
+
+  <div class="top">
+    <div class="stage">
+      <canvas id="hero" aria-label="The matrix avatar, animated"></canvas>
+      <div class="caption"><span>State: <b id="capState"></b> · Shape: <b id="capShape"></b></span><span id="capInfo"></span></div>
+    </div>
+    <div class="panel">
+      <div class="grp"><p class="sec">State</p><div class="chips" id="states"></div></div>
+      <div class="grp"><p class="sec">Shape</p><div class="chips" id="shapes"></div></div>
+      <div class="grp"><p class="sec">Who's on the matrix</p><div class="legend" id="who"></div></div>
+      <div class="grp"><p class="sec">Information (tap to send one)</p><div class="legend" id="info"></div></div>
+      <div class="grp"><p class="sec">Speed</p><div class="row"><input type="range" id="speed" min="0.4" max="2" step="0.1" value="1" aria-label="Speed"><span id="speedV">1×</span></div></div>
+    </div>
+  </div>
+
+  <h2>Every animation</h2>
+  <p class="sub">All the states at once, in the current shape. Tap one to put it on the big matrix.</p>
+  <div class="tiles" id="stateTiles"></div>
+
+  <h2>Shapes for the matrix</h2>
+  <p class="sub">The same dots and the same agents, in other outlines. Tap one to try it.</p>
+  <div class="tiles" id="shapeTiles"></div>
+
+  <h2>In the app</h2>
+  <p class="sub">How it reads at the sizes the app uses: Home, the chat header, and an agent's chip. Small sizes use fewer dots so each one stays visible.</p>
+  <div class="inapp">
+    <div class="home"><canvas id="mHome"></canvas></div>
+    <div class="pill"><canvas id="mPill"></canvas><b>Theta</b></div>
+    <div class="chip"><canvas id="mChip1"></canvas><span>Job hunter</span></div>
+    <div class="chip"><canvas id="mChip2"></canvas><span>Money</span></div>
+    <div class="chip"><canvas id="mChip3"></canvas><span>Trip planner</span></div>
+  </div>
+  <p class="note">An agent's own avatar is the same matrix with its dot as the center and its color.</p>
+</div>
+
+<script>
+(() => {
+"use strict";
+const TAU = Math.PI * 2, RM = matchMedia("(prefers-reduced-motion: reduce)");
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const breath = t => .5 + .5 * Math.sin(t * TAU / 5.5 - Math.PI / 2);
+const hsl = (h, s, l, a) => `hsla(${((h % 360) + 360) % 360},${s}%,${l}%,${clamp(a)})`;
+
+// ---- who is on the matrix: Theta in the middle, three agents, their workers beside them
+const AGENTS = [
+  {id: "theta", name: "Theta", hue: 195, role: "In charge"},
+  {id: "job", name: "Job hunter", hue: 145, role: "Agent"},
+  {id: "money", name: "Money", hue: 44, role: "Agent"},
+  {id: "trip", name: "Trip planner", hue: 275, role: "Agent"},
+];
+// ---- kinds of information, each its own color
+const INFO = [
+  {id: "msg", name: "A message", hue: 205, l: 70, note: "texts, emails"},
+  {id: "search", name: "A search", hue: 175, l: 62, note: "web, files"},
+  {id: "file", name: "A file", hue: 150, l: 60, note: "saved, read"},
+  {id: "money", name: "Money", hue: 44, l: 62, note: "prices, spending"},
+  {id: "ask", name: "Needs your OK", hue: 32, l: 60, note: "waits for you"},
+  {id: "memory", name: "A memory", hue: 285, l: 72, note: "something learned"},
+];
+
+// ---- shapes: a lattice and a mask (u, v in -1..1)
+const SHAPES = {
+  home: {name: "Home grid", cols: 11, rows: 7, mask: () => true},
+  square: {name: "Square", cols: 9, rows: 9, mask: () => true},
+  disc: {name: "Disc", cols: 11, rows: 11, mask: (u, v) => u * u + v * v <= 1.05},
+  ring: {name: "Ring", cols: 13, rows: 13, mask: (u, v) => { const r = Math.hypot(u, v); return r <= 1.05 && r >= .42 || r < .12; }},
+  diamond: {name: "Diamond", cols: 11, rows: 11, mask: (u, v) => Math.abs(u) + Math.abs(v) <= 1.02},
+  hex: {name: "Hexagon", cols: 11, rows: 11, hex: true, mask: (u, v) => { const x = Math.abs(u), y = Math.abs(v); return y <= .9 && .5 * y + .866 * x <= .92; }},
+  cross: {name: "Plus", cols: 11, rows: 11, mask: (u, v) => Math.abs(u) <= .3 || Math.abs(v) <= .3},
+  theta: {name: "θ", cols: 11, rows: 13, mask: (u, v) => { const e = (u / .78) ** 2 + v ** 2; return (e <= 1.05 && e >= .55) || (Math.abs(v) <= .1 && Math.abs(u) <= .62); }},
+  wave: {name: "Wave", cols: 15, rows: 7, mask: (u, v) => Math.abs(v - .55 * Math.sin(u * Math.PI)) <= .5},
+  triangle: {name: "Triangle", cols: 11, rows: 10, mask: (u, v) => v >= -.95 && Math.abs(u) <= (v + 1) / 2 * 1.02},
+};
+
+// ---- states: each draws every dot (brightness, size, color) from the time and the dot's place
+const STATES = [
+  ["idle", "Idle", "breathing, a slow shimmer"],
+  ["opening", "Opening", "the dots gather from the dark"],
+  ["listening", "Listening", "the middle swells with your voice"],
+  ["thinking", "Thinking", "a scan sweeps around the center"],
+  ["speaking", "Speaking", "columns rise and fall with its voice"],
+  ["working", "Working", "agents light up, information travels"],
+  ["searching", "Searching", "a beam sweeps across, finds, returns"],
+  ["writing", "Writing", "rows fill in, line by line"],
+  ["sending", "Sending", "a burst leaves the center outward"],
+  ["waiting", "Waiting for you", "an amber ring pulses at the edge"],
+  ["done", "Done", "a ripple, then calm"],
+  ["error", "Something broke", "a red flicker, then back"],
+  ["sleep", "Asleep", "dim, the slowest breath"],
+  ["notify", "New message", "one corner dot calls you"],
+];
+
+function build(shapeKey, opts = {}) {
+  const S = SHAPES[shapeKey];
+  let cols = S.cols, rows = S.rows;
+  if (opts.small) { cols = 5; rows = 5; }  // chip and header sizes: few, big dots
+  const dots = [];
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const u = cols === 1 ? 0 : (i / (cols - 1)) * 2 - 1, v = rows === 1 ? 0 : (j / (rows - 1)) * 2 - 1;
+    const uu = S.hex && j % 2 ? u + 1 / (cols - 1) : u;
+    if (!S.mask(uu, v)) continue;
+    dots.push({i, j, u: uu, v, d: Math.min(1, Math.hypot(uu, v) / Math.SQRT2 * 1.25), agent: null, worker: false});
+  }
+  // Theta: the dot nearest the middle; agents: spread around it; workers: each agent's nearest free dots
+  const near = (u, v, free) => dots.filter(d => !free || !d.agent).sort((a, b) => Math.hypot(a.u - u, a.v - v) - Math.hypot(b.u - u, b.v - v))[0];
+  const center = near(0, 0); center.agent = AGENTS[0]; center.anchor = true;
+  const spots = [[-.6, -.45], [.6, -.45], [0, .62]];
+  const agentDots = [];
+  AGENTS.slice(1).forEach((a, k) => { const d = near(spots[k][0], spots[k][1], true); if (d) { d.agent = a; d.anchor = true; agentDots.push(d); } });
+  if (!opts.small) agentDots.forEach(ad => {
+    const free = dots.filter(d => !d.agent).sort((a, b) => Math.hypot(a.u - ad.u, a.v - ad.v) - Math.hypot(b.u - ad.u, b.v - ad.v)).slice(0, 3);
+    free.forEach(f => { f.agent = ad.agent; f.worker = true; });
+  });
+  return {key: shapeKey, cols, rows, dots, center, agentDots, hex: !!S.hex};
+}
+
+// a path from one dot to another, stepping through neighbouring dots (so light travels the grid)
+function path(M, a, b) {
+  const pts = [a]; let cur = a, guard = 0;
+  while (cur !== b && guard++ < 60) {
+    let best = null, bd = 1e9;
+    for (const d of M.dots) {
+      if (Math.abs(d.i - cur.i) > 1 || Math.abs(d.j - cur.j) > 1 || d === cur) continue;
+      const dist = Math.hypot(d.u - b.u, d.v - b.v); if (dist < bd) { bd = dist; best = d; }
+    }
+    if (!best || Math.hypot(best.u - b.u, best.v - b.v) >= Math.hypot(cur.u - b.u, cur.v - b.v)) { pts.push(b); break; }
+    pts.push(best); cur = best;
+  }
+  return pts;
+}
+
+// one glowing dot as a cached sprite per color (a soft halo around a bright core): far cheaper than shadowBlur
+const SPR = new Map();
+function sprite(h, l) {
+  const key = (Math.round(h / 4) * 4) + "|" + (Math.round(l / 4) * 4); let c = SPR.get(key); if (c) return c;
+  c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, hsl(h, 95, Math.min(96, l + 18), 1)); grd.addColorStop(.2, hsl(h, 95, l, 1)); grd.addColorStop(.27, hsl(h, 95, l, .5));
+  grd.addColorStop(.5, hsl(h, 95, l - 8, .14)); grd.addColorStop(1, hsl(h, 95, l - 10, 0));
+  g.fillStyle = grd; g.fillRect(0, 0, 64, 64); SPR.set(key, c); return c;
+}
+class Matrix {
+  constructor(cv, o = {}) {
+    this.cv = cv; this.g = cv.getContext("2d"); this.state = o.state || "idle"; this.shape = o.shape || "home";
+    this.small = !!o.small; this.focus = o.focus || null; this.packets = []; this.flash = new Map(); this.t0 = performance.now() / 1000;
+    this.speed = 1; this.lastAuto = 0; this.setShape(this.shape);
+  }
+  setShape(k) { this.shape = k; this.M = build(k, {small: this.small}); this.packets = []; this.t0 = performance.now() / 1000; }
+  setState(s) { this.state = s; this.t0 = performance.now() / 1000; this.packets = []; }
+  send(infoId, from, to) {
+    const M = this.M, info = INFO.find(x => x.id === infoId) || INFO[0];
+    const pick = () => M.agentDots[Math.floor(Math.random() * M.agentDots.length)] || M.center;
+    from = from || (Math.random() < .5 ? M.center : pick()); to = to || (from === M.center ? pick() : M.center);
+    if (from === to) to = M.center === from ? pick() : M.center;
+    this.packets.push({info, pts: path(M, from, to), t: 0, dur: .9 + .12 * path(M, from, to).length * .15});
+  }
+  hueOf(d) { return d.agent ? d.agent.hue : (this.focus ? this.focus.hue : 195); }
+  draw(now) {
+    const cv = this.cv, dpr = Math.min(2, devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
+    if (!W || !H) return;
+    if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    const g = this.g; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    const M = this.M, st = this.state, sp = this.speed;
+    const T = RM.matches ? 2 : (now / 1000) * sp, e = RM.matches ? 3 : (now / 1000 - this.t0) * sp;
+    const pad = Math.min(W, H) * (this.small ? .14 : .1);
+    const sx = (W - pad * 2) / Math.max(1, M.cols - 1), sy = (H - pad * 2) / Math.max(1, M.rows - 1), s = Math.min(sx, sy);
+    const ox = W / 2 - s * (M.cols - 1) / 2, oy = H / 2 - s * (M.rows - 1) / 2;
+    const P = d => [ox + (d.i + (M.hex && d.j % 2 ? .5 : 0)) * s, oy + d.j * s];
+    const R0 = s * .16;
+
+    // auto traffic while working
+    if (!RM.matches && (st === "working") && T - this.lastAuto > .45 / Math.max(.4, sp)) { this.lastAuto = T; this.send(INFO[Math.floor(Math.random() * INFO.length)].id); }
+    if (!RM.matches && st === "searching" && T - this.lastAuto > 1.6 / sp) { this.lastAuto = T; this.send("search", M.center, M.agentDots[0]); }
+    // packet light on dots
+    const glow = new Map();
+    for (const p of this.packets) {
+      p.t += 1 / 60 * sp; const u = p.t / p.dur, n = p.pts.length;
+      const head = u * (n - 1);
+      p.pts.forEach((d, k) => { const back = head - k; if (back < -.6 || back > 2.2) return; const w = back < 0 ? 1 + back / .6 : Math.exp(-back * 1.3);
+        const cur = glow.get(d); if (!cur || cur.w < w) glow.set(d, {w, info: p.info}); });
+      if (u >= 1 && !p.landed) { p.landed = true; this.flash.set(p.pts[n - 1], {t: T, info: p.info}); }
+    }
+    this.packets = this.packets.filter(p => p.t < p.dur + .5);
+
+    g.save(); g.globalCompositeOperation = "lighter";
+    for (const d of M.dots) {
+      const [x, y] = P(d), near = 1 - d.d;
+      const ph = d.i * 1.7 + d.j * 2.3;
+      let b = .18 + .55 * Math.pow(near, 1.4) + .12 * breath(T - d.d * 1.4 - .35 * Math.sin(ph)) * near;  // the Home field
+      let r = R0 * (.75 + .55 * near), h = 195, sat = 92, l = near > .72 ? 86 : 66;
+      if (d.agent) { h = d.agent.hue; b = Math.max(b, d.worker ? .38 : .7); r = R0 * (d.anchor ? 1.35 : 1); if (d === M.center) { b = .95; r = R0 * 1.6; l = 88; } }
+      const pulse = Math.pow(.5 + .5 * Math.sin(T * TAU / 2.75 - d.d * 3.2), 3);  // the app's pulse ripple
+      b += .18 * pulse * (.3 + near); r *= 1 + .18 * pulse;
+      switch (st) {
+        case "opening": { const k = clamp((e * 1.3 - (1 - near) * 1.1 - .2 * Math.sin(ph))); b *= k; r *= .4 + .6 * k; if (k < 1 && k > 0) { b += .5 * (1 - Math.abs(k * 2 - 1)); } break; }
+        case "listening": { const v = .5 + .5 * Math.sin(T * 6.2) * Math.sin(T * 2.3); b += .5 * v * Math.pow(near, 2); r *= 1 + .5 * v * Math.pow(near, 2); break; }
+        case "thinking": { const a = Math.atan2(d.v, d.u), sweep = ((a - T * 2.2) % TAU + TAU) % TAU, w = Math.exp(-sweep * 2.4); b += .7 * w * (.3 + d.d); r *= 1 + .4 * w; if (!d.agent) h = 205 + 40 * w; break; }
+        case "speaking": { const col = Math.abs(d.u), lev = .35 + .55 * Math.abs(Math.sin(T * 7 + col * 5) * Math.sin(T * 3.1 + col * 2)); const on = Math.abs(d.v) <= lev; b = on ? Math.max(b, .55 + .4 * (1 - Math.abs(d.v) / Math.max(.1, lev))) : b * .35; break; }
+        case "working": { if (!d.agent) b *= .7; if (d.agent && !d.anchor) { b = .45 + .4 * Math.abs(Math.sin(T * 3 + ph)); } break; }
+        case "searching": { const beam = Math.exp(-(((d.u + 1.2 - ((T * .9) % 2.6)) / .18) ** 2)); b += .8 * beam; r *= 1 + .35 * beam; if (!d.agent) h = 175; break; }
+        case "writing": { const total = M.rows, line = (e * 2.2) % (total + 2), row = d.j, col = (d.i / Math.max(1, M.cols - 1));
+          const filled = row < Math.floor(line) || (row === Math.floor(line) && col <= line % 1);
+          b = filled ? Math.max(b, .6) : b * .4; if (row === Math.floor(line) && Math.abs(col - line % 1) < .1) { b = 1.2; r *= 1.4; } break; }
+        case "sending": { const u = (e % 1.6) / 1.6, ring = Math.exp(-(((d.d - u * 1.2) / .1) ** 2)); b += .9 * ring; r *= 1 + .5 * ring; if (!d.agent && ring > .3) h = 205; break; }
+        case "waiting": { const edge = Math.pow(d.d, 2.2), p = .5 + .5 * Math.sin(T * TAU / 1.6); if (!d.agent) { h = 32; l = 62; } b = b * .6 + .7 * edge * p; break; }
+        case "done": { const u = Math.min(1.6, e * 1.1), ring = Math.exp(-(((d.d - u) / .12) ** 2)) * (1 - u / 1.6); b += 1.1 * ring; if (ring > .2 && !d.agent) { h = 150; l = 72; } break; }
+        case "error": { const f = e % 2.4 < .9 ? (Math.sin(T * 40 + ph) > .2 ? 1 : .2) : 0; if (f) { h = 355; l = 62; b = Math.max(b * .5, .25 + .5 * f * near); } break; }
+        case "sleep": { b = .08 + .14 * Math.pow(near, 1.5) * (.5 + .5 * Math.sin(T * TAU / 9 - d.d)); r *= .8; break; }
+        case "notify": { const corner = d.i === M.cols - 1 && d.j === 0 || (M.key !== "home" && d === M.dots.reduce((m, q) => (q.u - q.v > m.u - m.v ? q : m))); if (corner) { const p = .5 + .5 * Math.sin(T * 5); b = .6 + .5 * p; r = R0 * (1.3 + .5 * p); h = 205; l = 70; } break; }
+      }
+      // information passing through this dot: its color takes over
+      const gl = glow.get(d); if (gl) { const w = gl.w; h = gl.info.hue; l = gl.info.l + 10 * w; b = Math.max(b, .35 + .8 * w); r *= 1 + .7 * w; sat = 95; }
+      const fl = this.flash.get(d); if (fl) { const k = (T - fl.t) / .6; if (k < 1) { b += .9 * (1 - k); r *= 1 + .9 * (1 - k); h = fl.info.hue; } else this.flash.delete(d); }
+      b = clamp(b, 0, 1.3);
+      const size = Math.max(2.4, r) * (4.4 + 1.4 * Math.min(1, b));  // the sprite's core is a fifth of its width
+      g.globalAlpha = Math.min(1, b); g.drawImage(sprite(h, Math.min(88, l + 4 * b)), x - size / 2, y - size / 2, size, size);
+    }
+    g.globalAlpha = 1; g.restore();
+    // a ring of light where information lands (big sizes only)
+    if (!this.small) for (const [d, fl] of this.flash) {
+      const k = (T - fl.t) / .6; if (k >= 1) continue; const [x, y] = P(d);
+      g.strokeStyle = hsl(fl.info.hue, 95, 70, .5 * (1 - k)); g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, R0 * (1.6 + 3 * k), 0, TAU); g.stroke();
+    }
+  }
+}
+
+// ---- the page
+const $ = id => document.getElementById(id);
+const hero = new Matrix($("hero"), {state: "working", shape: "home"});
+const all = [hero];
+let current = {state: "working", shape: "home"};
+const stateName = k => STATES.find(s => s[0] === k)[1];
+function setState(k) { current.state = k; hero.setState(k); sync(); }
+function setShape(k) { current.shape = k; hero.setShape(k); for (const m of stateMs) m.setShape(k); sync(); }
+function sync() {
+  $("capState").textContent = stateName(current.state); $("capShape").textContent = SHAPES[current.shape].name;
+  $("capInfo").textContent = STATES.find(s => s[0] === current.state)[2];
+  document.querySelectorAll("#states button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === current.state));
+  document.querySelectorAll("#shapes button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === current.shape));
+  document.querySelectorAll("#stateTiles .tile").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === current.state));
+  document.querySelectorAll("#shapeTiles .tile").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === current.shape));
+}
+const mk = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+for (const [k, n] of STATES) { const b = mk("button", null, n); b.type = "button"; b.dataset.k = k; b.onclick = () => setState(k); $("states").append(b); }
+for (const [k, s] of Object.entries(SHAPES)) { const b = mk("button", null, s.name); b.type = "button"; b.dataset.k = k; b.onclick = () => setShape(k); $("shapes").append(b); }
+for (const a of AGENTS) { const r = mk("button"); r.type = "button"; const sw = mk("span", "sw"); sw.style.background = hsl(a.hue, 92, 62, 1); sw.style.color = hsl(a.hue, 92, 62, 1);
+  r.append(sw, document.createTextNode(a.name), mk("small", null, a.id === "theta" ? "the center dot" : "a dot + 3 workers"));
+  r.onclick = () => { const M = hero.M, d = a.id === "theta" ? M.center : M.agentDots.find(x => x.agent === a); if (d) hero.send("msg", M.center === d ? M.agentDots[0] : M.center, d); };
+  $("who").append(r); }
+for (const i of INFO) { const r = mk("button"); r.type = "button"; const sw = mk("span", "sw"); sw.style.background = hsl(i.hue, 95, i.l, 1); sw.style.color = hsl(i.hue, 95, i.l, 1);
+  r.append(sw, document.createTextNode(i.name), mk("small", null, i.note)); r.onclick = () => hero.send(i.id); $("info").append(r); }
+$("speed").oninput = e => { const v = +e.target.value; $("speedV").textContent = v + "×"; for (const m of all) m.speed = v; };
+
+const stateMs = [];
+for (const [k, n, what] of STATES) {
+  const t = mk("button", "tile"); t.type = "button"; t.dataset.k = k; const c = mk("canvas"); t.append(c, mk("b", null, n), mk("span", null, what));
+  t.onclick = () => { setState(k); scrollTo({top: 0, behavior: "smooth"}); }; $("stateTiles").append(t);
+  const m = new Matrix(c, {state: k, shape: "home"}); stateMs.push(m); all.push(m);
+}
+for (const [k, s] of Object.entries(SHAPES)) {
+  const t = mk("button", "tile"); t.type = "button"; t.dataset.k = k; const c = mk("canvas"); t.append(c, mk("b", null, s.name), mk("span", null, "working"));
+  t.onclick = () => { setShape(k); scrollTo({top: 0, behavior: "smooth"}); }; $("shapeTiles").append(t);
+  all.push(new Matrix(c, {state: "working", shape: k}));
+}
+all.push(new Matrix($("mHome"), {state: "idle", shape: "home"}));
+all.push(new Matrix($("mPill"), {state: "thinking", shape: "disc", small: true}));
+[["mChip1", 1, "working"], ["mChip2", 2, "idle"], ["mChip3", 3, "waiting"]].forEach(([id, k, s]) => all.push(new Matrix($(id), {state: s, shape: "disc", small: true, focus: AGENTS[k]})));
+// an agent's own chip: its color everywhere
+for (const m of all) if (m.focus) for (const d of m.M.dots) if (!d.agent || d === m.M.center) d.agent = m.focus;
+
+sync();
+const vis = new Set();
+const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting ? vis.add(e.target) : vis.delete(e.target)));
+for (const m of all) io.observe(m.cv);
+function frame(now) { for (const m of all) if (vis.has(m.cv) || m === hero) m.draw(now); if (!RM.matches) requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+if (RM.matches) setTimeout(() => { for (const m of all) m.draw(performance.now()); }, 50);
+})();
+</script>

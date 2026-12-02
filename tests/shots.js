@@ -19,6 +19,7 @@ const freePort = () => new Promise(res => { const s = net.createServer(); s.list
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const problems = [];
 const check = (ok, what) => { console.log((ok ? "ok   " : "FAIL ") + what); if (!ok) problems.push(what); };
+const ThetaPropsArchived = r => !r.acting && r.off;  // the props drew nothing (web/features/props.js ARCHIVED)
 
 async function waitUp(url) {
   for (let i = 0; i < 50; i++) { try { const r = await fetch(url); if (r.ok) return; } catch (e) {} await sleep(100); }
@@ -1002,8 +1003,10 @@ async function waitUp(url) {
             res({acting: !!cv, lit: Math.round(lit / Math.max(1, d.length / 4)), off, kinds: ThetaProps.KINDS.length,
                  file: ThetaProps.kindOf({kind: "write", text: "Filing it under desks"}), wait: ThetaProps.kindOf({text: "Waiting for your OK"})}); }, 400);
         }));
-        check(r.acting && r.lit > 2 && r.off && r.kinds === 10 && r.file === "file" && r.wait === "wait",
-          "the typing globe acts out the step it's on (searching here), and stops for plain thinking: " + JSON.stringify(r));
+        // the props are archived (owner, Dec 2: the matrix is every avatar and shows the work itself): nothing acts out
+        // on the typing globe, and steps are still classified for whoever needs them
+        check(ThetaPropsArchived(r) && r.kinds === 10 && r.file === "file" && r.wait === "wait",
+          "the props are archived: the typing globe doesn't act out, steps are still classified: " + JSON.stringify(r));
         await backFromChat(pa);
         // the Home workers block (and its acting-out props canvas) is gone with the feed: the live
         // step now shows on the Workers screen, asserted above — nothing to check for on Home
@@ -1020,7 +1023,8 @@ async function waitUp(url) {
             Theta.emit("workers", {jobs: []});
             out.idle = !document.querySelector("#home .home-orb-wrap").classList.contains("acting"); res(out); }, 500);
         }));
-        check(hm.globe && hm.lit > 1 && hm.chip !== false && hm.idle, "Home: the dot grid paints and each agent's chip acts out what they're doing, then rest: " + JSON.stringify(hm));
+        // the acting props are archived (Dec 2): Home's dot grid paints, and nothing acts out over it
+        check(!hm.globe && hm.lit > 1 && hm.idle, "Home: the dot grid paints, and the archived props don't act out: " + JSON.stringify(hm));
       }
       await actx.close();
     }

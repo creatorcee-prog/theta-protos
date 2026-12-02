@@ -58,3 +58,11 @@ blended by the eased state weights, with the same moods and moments as Gen 8. On
 every point springs toward its style's target at its own pace, points on one line (an edge, a string, an orbit) are
 joined into a continuous filament so nothing reads as beads, then a haze and a bloom pass. Picks go to the db
 document `feedback/gen9`. `?only=9.1,9.4` draws just those cards.
+
+## Gen 10: the Matrix (Dec 2)
+
+`gen10-lab.html`: Home's dot matrix as the one avatar. Every dot is someone (the center is Theta, each agent has a
+colored dot with its workers beside it), and information crosses the grid as colored light, one color per kind
+(message, search, file, money, needs your OK, memory). 14 states, 10 shapes, and the app's sizes.
+In the app (`web/matrix.js`, "at least for testing"): every avatar draws as the matrix. The globes (orb.js styles,
+orb8.js, orb9.js) and the acting props (features/props.js) are archived behind `ThetaMatrix.ON`, not deleted.
