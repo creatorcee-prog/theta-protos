@@ -14,16 +14,12 @@
   const breath = t => .5 + .5 * Math.sin(t * TAU / 5.5 - Math.PI / 2);
   const hsl = (h, s, l, a) => `hsla(${((h % 360) + 360) % 360},${s}%,${l}%,${clamp(a)})`;
 
-  // one glowing dot as a cached sprite per color: a bright core inside a soft halo (far cheaper than shadowBlur)
-  const SPR = new Map();
-  function sprite(h, l) {
-    const key = (Math.round(h / 4) * 4) + "|" + (Math.round(l / 4) * 4); let c = SPR.get(key); if (c) return c;
-    c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    grd.addColorStop(0, hsl(h, 95, Math.min(96, l + 18), 1)); grd.addColorStop(.2, hsl(h, 95, l, 1)); grd.addColorStop(.27, hsl(h, 95, l, .5));
-    grd.addColorStop(.5, hsl(h, 95, l - 8, .14)); grd.addColorStop(1, hsl(h, 95, l - 10, 0));
-    g.fillStyle = grd; g.fillRect(0, 0, 64, 64); SPR.set(key, c); return c;
+  // Muse's dot (dots.js gridField): a small solid dot with a tight glow in its own color, not a soft halo
+  function dotAt(g, x, y, r, h, l, b, alpha) {
+    const a = Math.min(1, b) * (alpha == null ? 1 : alpha);
+    g.fillStyle = hsl(h, 94, Math.min(94, l + 4 * b), a); g.shadowColor = hsl(h, 95, 65, a); g.shadowBlur = r * (1.6 + 1.6 * Math.min(1, b));
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
   }
-
   // the grid for a size: few big dots when small, Home's 11 x 7 field when wide
   const GRIDS = new Map();
   function grid(cols, rows) {
@@ -91,11 +87,9 @@
     g.save(); g.globalCompositeOperation = "lighter";
     for (const d of G.dots) {
       const [b, r, h, l] = shade(G, d, t, o); if (b < .01) continue;
-      const size = Math.max(2.4 * dpr, R0 * r) * (4.4 + 1.4 * Math.min(1, b));
-      g.globalAlpha = Math.min(1, b) * (o.alpha == null ? 1 : o.alpha);
-      g.drawImage(sprite(h, Math.min(88, l + 4 * b)), ox + d.i * s - size / 2, oy + d.j * s - size / 2, size, size);
+      dotAt(g, ox + d.i * s, oy + d.j * s, Math.max(1.2 * dpr, R0 * r * .9), h, l, b, o.alpha);
     }
-    g.globalAlpha = 1; g.restore();
+    g.shadowBlur = 0; g.restore();
   }
   // a small matrix in a circle (where dots.js drew a small globe): 5 x 5, the corners dropped
   function mini(g, cx, cy, R, t, o) {
@@ -104,11 +98,9 @@
     for (const d of G.dots) {
       if (Math.abs(d.u) === 1 && Math.abs(d.v) === 1) continue;
       const [b, r, h, l] = shade(G, d, t, o);
-      const size = Math.max(2, R0 * r) * (4.4 + 1.4 * Math.min(1, b));
-      g.globalAlpha = Math.min(1, b) * (o.alpha == null ? 1 : o.alpha);
-      g.drawImage(sprite(h, Math.min(88, l + 4 * b)), cx + (d.i - 2) * s - size / 2, cy + (d.j - 2) * s - size / 2, size, size);
+      dotAt(g, cx + (d.i - 2) * s, cy + (d.j - 2) * s, Math.max(.9, R0 * r * .9), h, l, b, o.alpha);
     }
-    g.globalAlpha = 1; g.restore();
+    g.shadowBlur = 0; g.restore();
   }
   // the agents' hues for Theta's own avatar (their dots and their workers' dots)
   function agentHues() {

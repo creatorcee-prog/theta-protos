@@ -2,8 +2,8 @@
  * - Theta is the brightest dot, in the middle.
  * - Each agent is a dot in its own color, the next brightest; its workers sit right beside it in the same color,
  *   dimmer. The dots around an agent take a faint tint of its color, so each agent has a small territory.
- * - The dots show real activity: an agent with work running glows and pulses, a working worker twinkles, a finished
- *   one rests dim, and each step a worker takes sends a light worker -> agent -> Theta in the color of what it is
+ * - The dots show real activity like a network switch's port lights: busy agents and working workers flicker in
+ *   quick irregular bursts, a finished worker rests dim, and each step a worker takes sends a light worker -> agent -> Theta in the color of what it is
  *   (a search, a message, a file, money, something that needs your OK).
  * - Tapping a dot shows a tooltip with its name and what it's doing.
  * ThetaCrew.mount(canvas, {tip: element}) -> {update(agents, jobs), step(job), destroy()}
@@ -30,15 +30,13 @@
     if (/writ|fil|sav|draft/.test(t)) return INFO.write; if (/\$|price|pay|spend|budget/.test(t)) return INFO.money;
     if (/wait|ok\b|approv/.test(t)) return INFO.wait; return INFO.think; };
 
-  const SPR = new Map();
-  function sprite(h, l) {
-    const key = (Math.round(h / 4) * 4) + "|" + (Math.round(l / 4) * 4); let c = SPR.get(key); if (c) return c;
-    c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    grd.addColorStop(0, hsl(h, 95, Math.min(96, l + 18), 1)); grd.addColorStop(.2, hsl(h, 95, l, 1)); grd.addColorStop(.27, hsl(h, 95, l, .5));
-    grd.addColorStop(.5, hsl(h, 95, l - 8, .14)); grd.addColorStop(1, hsl(h, 95, l - 10, 0));
-    g.fillStyle = grd; g.fillRect(0, 0, 64, 64); SPR.set(key, c); return c;
+  const HALO = new Map();
+  function halo(h, l) {
+    const key = Math.round(h / 4) * 4 + "|" + l; let c = HALO.get(key); if (c) return c;
+    c = document.createElement("canvas"); c.width = c.height = 48; const x = c.getContext("2d"), gr = x.createRadialGradient(24, 24, 0, 24, 24, 24);
+    gr.addColorStop(0, hsl(h, 95, l, .55)); gr.addColorStop(.35, hsl(h, 95, l, .22)); gr.addColorStop(1, hsl(h, 95, l, 0));
+    x.fillStyle = gr; x.fillRect(0, 0, 48, 48); HALO.set(key, c); return c;
   }
-
   // where everyone sits: Theta in the middle, agents in slots around it (nearest first), workers beside their agent
   const CENTER = [5, 3];
   const SLOTS = [[2, 1], [8, 1], [2, 5], [8, 5], [5, 0], [5, 6], [0, 3], [10, 3], [3, 3], [7, 3]];
@@ -138,42 +136,52 @@
     const onClick = ev => { if (hit(ev)) { ev.stopPropagation(); ev.preventDefault(); } };  // a dot tap isn't a tap on what's behind
     cv.addEventListener("pointerdown", onDown); cv.addEventListener("click", onClick, true);
 
+    // a switch's port light: time cut into ~70 ms slots, each one on or off by a hash of the slot and the dot, so busy
+    // dots flicker in quick irregular bursts like LEDs passing traffic (the owner: "a switch at work")
+    const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+    const led = (T, seed, rate) => rate > 0 && hash(Math.floor(T * 14), seed) < rate;
+    let lastDraw = 0;
     function draw(ms) {
       raf = 0; if (dead) return;
+      // 30 frames a second is plenty: the port lights change about 14 times a second
+      if (!RM.matches && ms - lastDraw < 30) { raf = requestAnimationFrame(draw); return; } lastDraw = ms;
       if (!cv.isConnected) { destroy(); return; }
       const dpr = Math.min(2, devicePixelRatio || 1), G = geom(); if (!G.W || !G.H) { raf = requestAnimationFrame(draw); return; }
       if (cv.width !== Math.round(G.W * dpr) || cv.height !== Math.round(G.H * dpr)) { cv.width = Math.round(G.W * dpr); cv.height = Math.round(G.H * dpr); }
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, G.W, G.H);
-      const T = RM.matches ? 2 : ms / 1000, R0 = G.s * .16;
-      const glow = new Map();
+      const T = RM.matches ? 2 : ms / 1000;
+      const k = Math.max(.6, Math.min(G.W / 300, G.H / 196));  // Home's grid is about 300 x 196: dots scale with the canvas
+      // a step hops along its route as a run of blinks, one dot after the next
+      const hop = new Map();
       for (const p of packets) {
-        p.t += RM.matches ? 1 : 1 / 60; const head = p.t * 7, n = p.pts.length;
-        p.pts.forEach((c, k) => { const back = head - k; if (back < -.6 || back > 2.4) return; const w = back < 0 ? 1 + back / .6 : Math.exp(-back * 1.2);
-          const cur = glow.get(c); if (!cur || cur.w < w) glow.set(c, {w, hue: p.hue}); });
+        p.t += RM.matches ? 1 : 1 / 60; const head = p.t * 9, n = p.pts.length;
+        p.pts.forEach((c, i) => { const d = head - i; if (d >= 0 && d < .9) hop.set(c, p.hue); });
         if (head >= n - 1 && !p.done) { p.done = true; flashes.set(p.pts[n - 1], {t: T, hue: p.hue}); }
       }
-      for (let k = packets.length - 1; k >= 0; k--) if (packets[k].t * 7 > packets[k].pts.length + 3) packets.splice(k, 1);
+      for (let i = packets.length - 1; i >= 0; i--) if (packets[i].t * 9 > packets[i].pts.length + 2) packets.splice(i, 1);
+      // Muse's dots (dots.js gridField): small solid dots with a tight glow in their own color
       g.save(); g.globalCompositeOperation = "lighter";
       for (const c of cells.values()) {
-        const [x, y] = at(c, G), dx = (c.i - 5) / 5, dy = (c.j - 3) / 3, near = 1 - Math.min(1, Math.hypot(dx, dy) / 1.25), ph = c.i * 1.7 + c.j * 2.3;
-        const br = breath(T - (1 - near) * 1.4 - .35 * Math.sin(ph)), pulse = Math.pow(.5 + .5 * Math.sin(T * TAU / 2.75 - (1 - near) * 3.2), 3);
-        let b, r, h = c.hue ?? 195, l = 66;
-        if (c.role === "theta") { const on = busy("theta") || jobs.some(j => j.state === "running"); b = .92 + .08 * br; r = 1.7 + (on ? .15 * pulse : 0); l = 86; }
-        else if (c.role === "agent") { const on = busy(c.who.id); b = on ? .78 + .2 * pulse : .6 + .08 * br; r = on ? 1.4 + .2 * pulse : 1.25; l = 70; }
-        else if (c.role === "worker") { const run = c.who.state === "running";
-          b = run ? .5 + .32 * Math.abs(Math.sin(T * 2.6 + ph)) : .26; r = run ? 1.1 : .9; l = 62; }
-        else { const base = .1 + .28 * Math.pow(near, 1.5) + .06 * br * near + .1 * pulse * near;
-          if (c.hue != null) { const on = c.owner && busy(c.owner); b = base * .6 + c.tint * (on ? .24 + .06 * pulse : .14); h = c.hue; l = 56; } else { b = base; h = 195; }
-          r = .75 + .35 * near; }
-        const gl = glow.get(c); if (gl) { b = Math.max(b, .4 + .7 * gl.w); r *= 1 + .6 * gl.w; h = gl.hue; l = 72; }
-        const fl = flashes.get(c); if (fl) { const k = (T - fl.t) / .6; if (k < 1) { b += .7 * (1 - k); r *= 1 + .7 * (1 - k); h = fl.hue; } else flashes.delete(c); }
-        if (tipCell === c) { b = Math.max(b, .95); r *= 1.25; }
-        const size = Math.max(2.4, R0 * r) * (4.4 + 1.4 * Math.min(1, b));
-        g.globalAlpha = clamp(b); g.drawImage(sprite(h, Math.min(88, l + 4 * b)), x - size / 2, y - size / 2, size, size);
+        const [x, y] = at(c, G), dx = (c.i - 5) / 5, dy = (c.j - 3) / 3, near = 1 - Math.min(1, Math.hypot(dx, dy)), ph = c.i * 1.7 + c.j * 2.3;
+        const br = breath(T - (1 - near) * 1.4 - .35 * Math.sin(ph)), seed = c.i * 31 + c.j * 7 + 1;
+        let a = .16 + .74 * Math.pow(near, 1.5) + .1 * br * near, r = 1.5 + 1.7 * near + .5 * br * near, h = 195, light = near > .72 ? 88 : 66, on = false;
+        if (c.role === "theta") { a = 1; r = 3.4; light = 92; on = led(T, seed, jobs.some(j => j.state === "running") ? .22 : 0); }
+        else if (c.role === "agent") { const busyA = busy(c.who.id); h = c.hue; a = busyA ? .95 : .8; r = 3.1; light = 74; on = led(T, seed, busyA ? .42 : 0); }
+        else if (c.role === "worker") { const run = c.who.state === "running"; h = c.hue; a = run ? .55 : .32; r = 2.4; light = 64; on = led(T, seed, run ? .55 : 0); }
+        else if (c.hue != null && c.tint > .15) { const busyO = c.owner && busy(c.owner); h = c.hue; light = 60;
+          a = a * .55 + .22 * c.tint; on = led(T, seed, busyO ? .07 * c.tint : 0); }
+        const hp = hop.get(c); if (hp != null) { on = true; h = hp; light = 70; }
+        const fl = flashes.get(c); if (fl) { if ((T - fl.t) < .35) { on = led(T, seed + 9, .7) || (T - fl.t) < .1; h = fl.hue; } else flashes.delete(c); }
+        if (on) { a = 1; r *= 1.18; light = Math.min(95, light + 18); }
+        if (tipCell === c) { a = Math.max(a, .95); }
+        // a tight glow (a cached image, cheaper than shadowBlur) under a crisp solid dot
+        const gw = (on ? 9 : 3 + 6 * Math.max(near, c.role === "field" ? 0 : .6)) * Math.min(k, 1.6) + r * k, hs = halo(h, on ? 70 : 62);
+        g.globalAlpha = clamp(a) * (on ? 1 : .8); g.drawImage(hs, x - gw, y - gw, gw * 2, gw * 2); g.globalAlpha = 1;
+        g.fillStyle = hsl(h, 94, light, clamp(a)); g.beginPath(); g.arc(x, y, r * k, 0, TAU); g.fill();
       }
-      g.globalAlpha = 1; g.restore();
+      g.restore();
       // the chosen dot: a thin ring, so you can see which one the tooltip is about
-      if (tipCell) { const [x, y] = at(tipCell, G); g.strokeStyle = hsl(tipCell.hue, 90, 75, .7); g.lineWidth = 1.2; g.beginPath(); g.arc(x, y, R0 * 3, 0, TAU); g.stroke();
+      if (tipCell) { const [x, y] = at(tipCell, G); g.strokeStyle = hsl(tipCell.hue, 90, 75, .7); g.lineWidth = 1.2; g.beginPath(); g.arc(x, y, 7.5 * k, 0, TAU); g.stroke();
         if (performance.now() - tipT > 5000) hideTip(); }
       if (!RM.matches) raf = requestAnimationFrame(draw);
     }
