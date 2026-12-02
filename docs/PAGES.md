@@ -48,6 +48,7 @@ opens it, so a new page has to be placed on purpose (add its row here and give i
 | App detail | `appconn` | opens under its row on Apps (a sheet only when there's no row) |
 | Spending & travel | `habits` | drawer › Spending & travel |
 | Atlas | `atlas` | drawer › Atlas |
+| Library | `library` | drawer › Library |
 | Vantage | `vantage` | drawer › Vantage (its dot is the world level; grey when Vantage isn't running or is out of date) |
 | Shop | `shop` | drawer › Shop; the Shop row on Spending & travel (Dec 2: a storefront and cart again, its own page) |
 | Network | `network` | a section on Settings › Memory |

@@ -25,7 +25,7 @@
   FEATURES.push("voicenote"); // Theta's voice messages in the chat, the waveform in its dots (server/voicenote.py)
   FEATURES.push("dialogs"); // Escape, focus, inert background and swipes for every sheet and menu // home: the smart stack, finds, chips and top stories // look: theme color, the globe's dots, the opening, on every device // Settings: profile, personalization, memory, usage, data; chips (skills)
   FEATURES.push("appuse"); // how you use the app: counts of pages opened and suggestions taken (server/appuse.py)
-  FEATURES.push("dotglobe", "atlas", "vantagelens", "vantage"); // the dot globe (window.ThetaGlobe), the Atlas page (server/atlas.py), the Vantage page (server/vantage_page.py)
+  FEATURES.push("dotglobe", "atlas", "vantagelens", "vantage", "library"); // library: what you watch, play and read (server/library.py) // the dot globe (window.ThetaGlobe), the Atlas page (server/atlas.py), the Vantage page (server/vantage_page.py)
   FEATURES.push("prefs"); // "Which answer do you like more?": the preference test between models (server/prefs.py)
   FEATURES.push("review"); // the Dec 2 page review: merged pages shown inside their new homes (load last)
   for (const f of FEATURES) {

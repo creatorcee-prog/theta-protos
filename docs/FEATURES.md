@@ -354,6 +354,13 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   it's connected, remembers lasting facts and lists ideas. Once a night (3 to 6 am your time, after 2 quiet hours)
   Theta dreams: ideas from its memory, the last 3 days of chat and the coming week, scored, the best one or two kept
   (setting "dreams") and posted. Leave nudges are server/gcal.py's.
+- Library (`server/library.py`, `server/medialog.py`, `server/media_sources.py`, `web/features/library.js`,
+  `tests/test_library.py`; from theta-app's "Lenz"; drawer › Library): what you watch, play and read, by status (Now, Up
+  next, Waiting, Finished, Paused) with progress, ratings and rankings (setting "library"). It fills from your media
+  log (a Google Doc in its own format, LIBRARY_DOC_URL or LENZ_DOC_URL, or pasted on the page), MyAnimeList
+  (MAL_CLIENT_ID + MAL_USERNAME) and what you tell Theta (`library_update`, `library_list`). Covers from Jikan and TMDB
+  (TMDB_API_KEY); a release calendar (TMDB, Jikan, RAWG with RAWG_API_KEY) marks what's on your list, and Theta posts
+  what you follow on the day it comes out (`releases_list`).
 - Which model writes the final reply (`server/prefs.py`, `web/features/prefs.js`, `tests/test_prefs.py`; setting
   "pref_test", on): the two-drafts writer is DeepSeek or Claude Haiku 5.5 (Haiku needs ANTHROPIC_API_KEY), sampled
   from the user's own picks (Thompson sampling over wins and losses, setting "writer_prefs"). About one reply in
