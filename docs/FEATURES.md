@@ -343,6 +343,11 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   grid), quakes within 500 km, GPS jamming nearby, each country's US travel advisory level and its news coverage
   (countries from `web/atlas/world_countries.json`, made by `tools/build_atlas.py` from Natural Earth), with a
   histogram to drag across, like the Atlas.
+- Stocks (`server/stocks.py`, `tests/test_stocks.py`; from theta-app's "Glass"): `stock_quote` gives live quotes with
+  the day's change and a month of closes, and attaches the stock card; `stock_watch` keeps a watchlist and holdings
+  (setting "stocks"). After the US close on weekdays, a heads-up for a move of 5% or more; Sunday afternoon, the
+  holdings' week against the S&P 500 (SPY). Yahoo Finance's chart endpoint (no key), or Finnhub's price when
+  FINNHUB_API_KEY is set. It reports; it never says buy or sell.
 - Which model writes the final reply (`server/prefs.py`, `web/features/prefs.js`, `tests/test_prefs.py`; setting
   "pref_test", on): the two-drafts writer is DeepSeek or Claude Haiku 5.5 (Haiku needs ANTHROPIC_API_KEY), sampled
   from the user's own picks (Thompson sampling over wins and losses, setting "writer_prefs"). About one reply in
