@@ -29,6 +29,7 @@ FEATURES += ("account", "chips", "files", "runtime", "home", "chiphub", "drivesy
 FEATURES += ("cards",)  # the card kit, connect cards, weather
 FEATURES += ("ogimage",)  # pictures for Home: share images and the image proxy (server/ogimage.py)
 FEATURES += ("prefs",)  # which model writes the final reply: the user's blind picks (server/prefs.py)
+FEATURES += ("appuse",)  # how you use the app: counts of pages opened and suggestions taken (server/appuse.py)
 FEATURES += ("connectors", "app_dev", "app_notes", "app_home", "app_chat", "app_media", "app_google", "app_life", "app_icloud")  # apps (server/connectors.py)
 FEATURES += ("watches", "projects", "shop", "places", "habits", "network")  # watches; research projects and comparisons; the Shop list; places and the location log; spending and travel; the network
 FEATURES += ("undo", "voicenote")  # voicenote: Theta's voice messages (server/voicenote.py)  # Undo on receipts: puts back what an action changed (server/undo.py)

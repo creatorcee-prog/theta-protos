@@ -316,6 +316,11 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   in meta.drafts and "draft_log"; the latest lessons, and a line to reach for cards when they keep winning, go in
   the system prompt; a card the grader asks for is made. From the workers' budget (about $0.001 a reply); without
   it, draft A goes out alone. Developer accounts see which draft was sent in the reply's details.
+- How you use the app (`server/appuse.py`, `web/features/appuse.js`, `tests/test_appuse.py`; setting "track_use",
+  on): counts of the pages you open and the suggestions shown and taken, as ids and numbers only, never what you
+  type or what a page shows, kept 60 days on the server ("app_use") and sent nowhere. Settings › Data and storage
+  shows the last 7 days (pages by use, suggestions taken, replies disliked with their reasons) and a switch; off
+  forgets what was counted.
 - Which model writes the final reply (`server/prefs.py`, `web/features/prefs.js`, `tests/test_prefs.py`; setting
   "pref_test", on): the two-drafts writer is DeepSeek or Claude Haiku 5.5 (Haiku needs ANTHROPIC_API_KEY), sampled
   from the user's own picks (Thompson sampling over wins and losses, setting "writer_prefs"). About one reply in
