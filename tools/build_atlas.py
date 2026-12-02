@@ -37,6 +37,11 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 STEP = 0.2
 
 
+def _gz(path):
+    """A gzip text file with no timestamp inside, so a rebuild with the same data is the same file."""
+    return io.TextIOWrapper(gzip.GzipFile(path, "wb", mtime=0), encoding="utf-8")
+
+
 def gaz(path):
     z = zipfile.ZipFile(path)
     rd = csv.reader(io.TextIOWrapper(z.open(z.namelist()[0]), encoding="latin-1"), delimiter="\t")
@@ -122,11 +127,11 @@ def main(src):
         name = re.sub(r" (city|town|CDP|village|borough|municipality)$", "", r["NAME"])
         rows.append([r["GEOID"], name, r["USPS"], "%.4f" % lat, "%.4f" % lon, "%.1f" % (float(r["ALAND_SQMI"]) * 2.58999),
                      county_at(lon, lat)])
-    with gzip.open(os.path.join(out_srv, "places.tsv.gz"), "wt", encoding="utf-8") as f:
+    with _gz(os.path.join(out_srv, "places.tsv.gz")) as f:
         for r in rows:
             f.write("\t".join(r) + "\n")
     print("places", len(rows), "without a county:", sum(1 for r in rows if not r[6]))
-    with gzip.open(os.path.join(out_srv, "counties.tsv.gz"), "wt", encoding="utf-8") as f:
+    with _gz(os.path.join(out_srv, "counties.tsv.gz")) as f:
         n = 0
         for r in gaz(os.path.join(src, "2024_Gaz_counties_national.zip")):
             f.write("\t".join([r["GEOID"], r["NAME"], r["USPS"], "%.1f" % (float(r["ALAND_SQMI"]) * 2.58999)]) + "\n")
@@ -139,7 +144,7 @@ def main(src):
             names[fips] = name + ", " + st
     with open(os.path.join(out_web, "counties.json"), "w") as f:
         json.dump(names, f, separators=(",", ":"))
-    with gzip.open(os.path.join(out_srv, "stations.tsv.gz"), "wt", encoding="utf-8") as f:
+    with _gz(os.path.join(out_srv, "stations.tsv.gz")) as f:
         n = 0
         for ln in open(os.path.join(src, "inventory_30yr.txt"), encoding="latin-1"):
             if ln.startswith("US"):
