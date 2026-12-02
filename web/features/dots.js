@@ -78,8 +78,10 @@
       const dx = (x - W / 2) / (W / 2), dy = (y - H / 2) / (H / 2), d = Math.min(1, Math.hypot(dx, dy));
       const near = 1 - d, b = breath(t - d * 1.4 - .35 * Math.sin(i * 1.7 + j * 2.3));
       const shim = .5 + .5 * Math.sin(t * .7 + i * 1.3 - j * 1.1);  // slow luminance shimmer
-      const r = 1.5 + 1.7 * near + .5 * b * near + react * .9 * near;
-      const a = .16 + .74 * Math.pow(near, 1.5) + .1 * b * near + .06 * shim * near + react * .28 * near;
+      // the pulse (owner, Dec 2): a ripple runs out from the center every 2.75 s, half the breath
+      const pl = still() ? 0 : Math.pow(.5 + .5 * Math.sin(t * TAU / 2.75 - d * 3.2), 3);
+      const r = 1.5 + 1.7 * near + .5 * b * near + react * .9 * near + .9 * pl * (.35 + near);
+      const a = .16 + .74 * Math.pow(near, 1.5) + .1 * b * near + .06 * shim * near + react * .28 * near + .22 * pl * (.3 + near);
       // center dots read almost white-cyan, edge dots dim cyan — all the same hue family
       g.fillStyle = near > .72 ? col(hc, 95, 88, a) : col(hc, 92, 66, a);
       g.shadowColor = col(hc, 95, 65, 1); g.shadowBlur = 3 + 7 * near;
@@ -89,6 +91,9 @@
   }
   function dot(g, x, y, r, rot) {
     if (window.ThetaOrb && ThetaOrb.dotPath) ThetaOrb.dotPath(g, x, y, r, rot || 0); else { g.beginPath(); g.arc(x, y, r, 0, TAU); }
+    if (window.ThetaOrb && ThetaOrb.shape === "glow") {  // Home's dot: its own color as a soft halo
+      g.shadowColor = g.fillStyle; g.shadowBlur = Math.max(3, r * 3); g.fill(); g.shadowBlur = 0; return;
+    }
     if (window.ThetaOrb && (ThetaOrb.shape === "node" || ThetaOrb.shape === "mote")) {  // Nodes: a point of light with a glow in the next color along
       g.shadowColor = typeof g.fillStyle === "string" && /hsla?\(/.test(g.fillStyle) ? g.fillStyle.replace(/hsla?\(\s*([\d.]+)/, (m, h) => m.replace(h, String(+h + 60))) : g.fillStyle;
       g.shadowBlur = Math.max(4, r * (ThetaOrb.shape === "mote" ? 9 : 5)); g.fill(); g.shadowBlur = 0; return;

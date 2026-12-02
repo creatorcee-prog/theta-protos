@@ -264,10 +264,11 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
     function buildLook() {
       lookBox.replaceChildren(); rows = [];
       if (!T.lookRow) return;
-      const shape = T.lookRow("style", f.style, v => { f.style = v; dotsWrap.hidden = T.styleFamily && T.styleFamily(v) !== "Default"; refresh(); paint(true); }, lookOf);
+      const shape = T.lookRow("style", f.style, v => { f.style = v; refresh(); paint(true); }, lookOf);
       const dots = T.lookRow("dot", f.dot, v => { f.dot = v; refresh(); paint(); }, lookOf);
       rows = [shape, dots];
-      dotsWrap.replaceChildren(el("span", "ag-l", "Dots"), dots); dotsWrap.hidden = T.styleFamily && T.styleFamily(f.style) !== "Default";
+      // every dot is Home's dot now (owner, Dec 2), so there's no dots picker
+      dotsWrap.replaceChildren(el("span", "ag-l", "Dots"), dots); dotsWrap.hidden = true;
       lookBox.append(el("span", "ag-l", "Shape"), shape, el("span", "ag-l", "Color"), colors, dotsWrap);
       if (primary) {  // only Theta opens the app: how it appears on the splash (a Marble or Form plays its own)
         const op = T.lookRow("opening", f.opening, v => { f.opening = v; }, lookOf); rows.push(op);

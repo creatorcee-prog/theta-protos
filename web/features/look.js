@@ -14,8 +14,8 @@
       ["Ribbons", "ribbons"], ["Horizon", "horizon"], ["Plasma", "plasma"], ["Liquid", "liquid"], ["Nebula", "nebula"],  // light in glass (orb8.js)
       ["Grid", "grid"], ["Rain", "rain"], ["Facet", "facet"], ["Shards", "shards"], ["Flock", "flock"], ["Fireflies", "fireflies"],
       ["Field", "field"], ["Strings", "strings"], ["Atom", "atom"], ["Orrery", "orrery"]],  // the Forms (orb9.js)
-    dot: [["Circles", "circle"], ["Stars", "star"], ["Diamonds", "diamond"], ["Hexagons", "hexagon"], ["Triangles", "triangle"], ["Squares", "square"], ["Pentagons", "pentagon"],
-      ["Nodes", "node"], ["Motes", "mote"], ["Binary", "binary"], ["Circuitry", "circuit"]],
+    // one dot now: Home's glowing, pulsing dot (owner, Dec 2). The old shapes are still drawable in orb.js.
+    dot: [["Home dots", "glow"]],
     opening: [["Converge", "converge"], ["Signal", "signal"], ["Sweep", "sweep"]],
   };
   const css = document.createElement("style");
@@ -109,7 +109,7 @@
     const rows = [];
     const build = () => {
       const l = cur(); box.replaceChildren(); rows.length = 0;
-      for (const [k, label] of [["accent", "Color"], ["style", "Style"], ["dot", "Dots"], ["opening", "Opening"]]) {
+      for (const [k, label] of [["accent", "Color"], ["style", "Style"], ["opening", "Opening"]]) {  // no Dots: one dot now
         const row = lookRow(k, l[k], v => {
           applyLook({[k]: v}, true);
           if (k === "dot" && dotSel) dotSel.value = v;

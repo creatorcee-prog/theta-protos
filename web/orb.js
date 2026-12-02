@@ -35,9 +35,14 @@
   const SWEEP_S = 2.15;  // the "sweep" opening's length before the globe takes over (seconds at speed 1)
   // node: points of light in the glass globes' colors (pink to blue, each with a glow); binary: a 0 or a 1;
   // circuit: a solder pad with a short trace; mote: a soft speck of the same light, small and blurred, like dust in a beam
-  const SHAPES = ["circle", "triangle", "square", "diamond", "pentagon", "hexagon", "star", "node", "mote", "binary", "circuit"];
+  const SHAPES = ["glow", "circle", "triangle", "square", "diamond", "pentagon", "hexagon", "star", "node", "mote", "binary", "circuit"];
+  // Home's dots (owner, Dec 2): every dot in the app is Home's round glowing dot, and they pulse. The other shapes
+  // stay below, unused, in case one comes back; while HOME_DOTS is on, every dot draws as "glow" whatever was picked.
+  const HOME_DOTS = true;
+  // the pulse: a ripple that crosses the globe every 2.75 s (half the app's 5.5 s breath), so it reads as alive
+  const pulseAt = (x, y) => 0.5 + 0.5 * Math.sin(performance.now() / 1000 * TAU / 2.75 - (x + y) * 0.018);
   const SIDES = {triangle: 3, square: 4, diamond: 4, pentagon: 5, hexagon: 6};
-  let shape = store("theta:dot") || "circle";
+  let shape = HOME_DOTS ? "glow" : (store("theta:dot") || "circle");
   if (SHAPES.indexOf(shape) < 0) shape = "circle";
   // ---- styles: how the globe is built and moves
   const STYLES = {urchin: {}, precision: {n: 2, dotK: 0.62, glow: 0.7}, lumen: {inner: true, rim: true, glow: 1.2},
@@ -63,7 +68,8 @@
   function dotPath(g, x, y, r, rot, sh) { g.beginPath(); addDot(g, x, y, r, rot, sh); }
   // one dot added to the current path (many dots of one color are filled together: see draw)
   function addDot(g, x, y, r, rot, sh) {
-    sh = sh || shape;
+    sh = HOME_DOTS ? "glow" : (sh || shape);
+    if (sh === "glow") { const p = r * (0.82 + 0.36 * pulseAt(x, y)); g.moveTo(x + p, y); g.arc(x, y, p, 0, TAU); return; }
     if (sh === "mote") { const m = Math.max(0.5, r * 0.6); g.moveTo(x + m, y); g.arc(x, y, m, 0, TAU); return; }
     if (sh === "circle" || sh === "node" || r < 0.9) { g.moveTo(x + r, y); g.arc(x, y, r, 0, TAU); return; }
     if (sh === "binary") {  // a one (a bar) or a zero (a ring: the inner circle runs the other way, so it's a hole)
@@ -106,7 +112,12 @@
     g.fillStyle = col(nh, 70, Math.min(95, l + 26), Math.min(1, a * 0.9));
     g.shadowColor = col(nh + 30, 100, 64, Math.min(1, a * 1.5)); g.shadowBlur = 14 * (dpr || 1);
   }
-  const lightFor = sh => sh === "node" ? nodeLight : sh === "mote" ? moteLight : null;
+  // Home's dot: a solid core with a soft halo in its own color (dots.js glowDot), the halo breathing with the pulse
+  function glowLight(g, h, l, a, dpr) {
+    g.shadowColor = col(h, 95, 65, Math.min(1, a * 1.6));
+    g.shadowBlur = (3 + 4 * pulseAt(0, 0)) * (dpr || 1);
+  }
+  const lightFor = sh => HOME_DOTS || sh === "glow" ? glowLight : sh === "node" ? nodeLight : sh === "mote" ? moteLight : null;
 
   // colors in Display P3 where the screen has it (web/hdr.js): the same hues, more vivid
   const HDR = window.ThetaHDR || null;
