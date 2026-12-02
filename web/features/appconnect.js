@@ -31,14 +31,14 @@
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   const safe = u => /^https:\/\//.test(String(u || "")) ? u : null;
   const sh = T.sheet("appconn", "App");
-  let cur = null;
+  let cur = null, target = null;  // target: the Apps list's inline panel (Dec 2 review: App detail lives in Apps)
 
   async function load(id) {
     try { return await T.api("/api/apps/" + encodeURIComponent(id)); } catch (e) { return Object.assign({}, cur, {loadErr: e.message}); }
   }
   async function render() {
-    const c = cur, s = await load(c.id), body = sh.body;
-    sh.root.querySelector("h2").textContent = s.name || c.name;
+    const c = cur, s = await load(c.id), body = target || sh.body;
+    if (!target) sh.root.querySelector("h2").textContent = s.name || c.name;
     const box = el("div", "ac-body"), head = el("div", "ac-head");
     head.append(T.logo ? T.logo(c) : el("span"), el("p", "ac-what", s.what || c.what || ""));
     box.append(head);
@@ -99,13 +99,18 @@
       acts.append(go);
     } else if (s.kind === "via" && s.via) {
       const go = el("button", "ac-off", "Set up Home Assistant"); go.type = "button";
-      go.addEventListener("click", () => open({id: s.via, name: "Home Assistant"})); acts.append(go);
+      go.addEventListener("click", () => open({id: s.via, name: "Home Assistant"}, target)); acts.append(go);
     }
     box.append(acts, err);
     body.replaceChildren(box);
   }
   function refresh() { try { T.emit("connections-changed", {}); window.dispatchEvent(new Event("protos:connections")); } catch (e) { /* the list reloads when it opens */ } }
-  function open(c) { cur = c; sh.body.replaceChildren(el("p", "fine", "Loading…")); T.open("appconn"); render(); }
+  function open(c, host) {
+    cur = c; target = host && host.isConnected ? host : null;
+    (target || sh.body).replaceChildren(el("p", "fine", "Loading…"));
+    if (!target) T.open("appconn");
+    render();
+  }
   window.ThetaApps = {open};
 
   // back from a sign-in
@@ -153,6 +158,7 @@
 .ax-row, .st-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 14px; width: 100%;
   text-align: left; background: none; border: 0; color: var(--text); font: inherit; cursor: pointer; }
 .ax-row + .ax-row, .st-row + .st-row { border-top: 1px solid rgba(255,255,255,.06); }
+.ax-detail { padding: 6px 14px 14px; border-top: 1px solid rgba(255,255,255,.06); }
 .st-row.static { cursor: default; }
 .ax-txt, .st-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ax-txt b, .st-txt b { font-size: var(--fs-body); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -283,7 +289,7 @@
   // connect sheet, Google rows follow their connect_url, demo toggles in place.
   function openApp(c) {
     if (c.soon) { T.toast(`${c.name} isn't built yet. It's on the list.`, 3200); return; }
-    if (c.setup && window.ThetaApps) { window.ThetaApps.open(c); return; }
+    if (c.setup && window.ThetaApps) { inline(c); return; }
     if (T.state.demo) {
       T.post("/api/connections/" + encodeURIComponent(c.id), {}).then(() => renderApps()).catch(() => {});
       return;
@@ -292,8 +298,17 @@
     if (c.note && !c.connected) { T.toast(c.note, 5000); return; }
     T.toast(c.connected ? `${c.name} is connected.` : `${c.name} needs setting up on the server first.`, 3600);
   }
+  // an app's connect panel opens under its row instead of on a page of its own; tapping the row again closes it
+  function inline(c) {
+    const row = document.querySelector(`#apps .ax-row[data-app="${CSS.escape(c.id)}"]`);
+    const open = document.querySelector("#apps .ax-detail");
+    if (open) { const was = open.dataset.app; open.remove(); if (was === c.id) return; }
+    if (!row) { window.ThetaApps.open(c); return; }
+    const panel = el("div", "ax-detail"); panel.dataset.app = c.id; row.after(panel);
+    window.ThetaApps.open(c, panel);
+  }
   function appRow(c) {
-    const r = el("button", "ax-row"); r.type = "button";
+    const r = el("button", "ax-row"); r.type = "button"; r.dataset.app = c.id;
     r.setAttribute("aria-label", `${c.name}: ${c.connected ? "Connected" : c.soon ? "Coming soon" : "Connect"}`);
     const ic = appIcon(c);
     const t = el("div", "ax-txt");
@@ -336,7 +351,7 @@
     group("Connected", all.filter(c => c.connected));
     group("Integrations", all.filter(c => !isSystem(c) && !c.connected));
     group("System connectivity", all.filter(c => isSystem(c) && !c.connected));
-    if (!all.length) box.append(el("p", "ax-note", "No apps listed. Connect one in Settings > Apps."));
+    if (!all.length) box.append(el("p", "ax-note", "No apps listed yet."));
   }
   window.addEventListener("protos:connections", () => { if (!appsSh.root.hidden) renderApps(); });
 

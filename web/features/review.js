@@ -6,6 +6,9 @@
  * - Shop: a section at the end of Spending & travel, which gets the drawer row the Home launcher used to be
  * - Network: a section at the end of Settings > Memory
  * - Settings > Workers and routines: a section on the Settings list; Settings > Usage: inside Data and storage
+ * - Workspaces: the list page is the one hub (a workspace's title opens it); Watching is a section on Workers
+ * - App detail: opens under its row in Apps (appconnect.js)
+ * - Privacy and security: Location joins Places, Sign-in joins Profile, approvals stay as "Approval gates"
  * DOM nodes only. Uses window.Theta. */
 (() => {
   "use strict";
@@ -38,6 +41,49 @@
     return fill;
   }
   joinTab("usage", "data", null, "Usage");
+
+  // a section a feature fills on its own (fill(el)), at the end of a sheet, put back after the host redraws
+  function section(hostSheet, title, fill) {
+    const target = $(hostSheet) && $(hostSheet).querySelector(".sheet-body"); if (!target) return;
+    const wrap = T.el("div", "condensed"), box = T.el("div", "condensed-body");
+    wrap.append(T.el("h3", "sec", title), box);
+    const keep = () => { let n = wrap.nextElementSibling; while (n && n.classList.contains("condensed")) n = n.nextElementSibling;
+      if (!target.contains(wrap) || n) target.append(wrap); };
+    keep(); new MutationObserver(keep).observe(target, {childList: true});
+    const sh = $(hostSheet);
+    new MutationObserver(() => { if (!sh.hidden) { keep(); fill(box); } }).observe(sh, {attributes: true, attributeFilter: ["hidden"]});
+  }
+  // Watching (what Theta keeps an eye on) left the Workspaces page for Workers: it's background work
+  if (window.ThetaWatching) section("workers", "Watching", box => window.ThetaWatching(box));
+
+  // Privacy and security is split up: location joins Places, sign-in and Face ID join Profile, and what's left
+  // (approvals) is the Approval gates page the Settings list opens
+  function moveSec(fromTab, heading, toTab) {
+    const from = $("tab-" + fromTab), to = $("tab-" + toTab); if (!from || !to) return;
+    const h = [...from.querySelectorAll(":scope > h3.sec")].find(x => x.textContent.trim() === heading); if (!h) return;
+    const g = h.nextElementSibling, wrap = T.el("div", "condensed moved"); wrap.append(h); if (g && !g.matches("h3")) wrap.append(g);
+    // these pages redraw themselves (replaceChildren), so the moved section is put back each time
+    const keep = () => { if (!to.contains(wrap) || wrap.nextElementSibling) to.append(wrap); };
+    keep(); new MutationObserver(keep).observe(to, {childList: true});
+  }
+  // Settings > Apps is gone, but it also held each app's own settings (Contacts, Bank accounts, Web browsing,
+  // Calendar, Phone calls, Theta's browser): those sections move to the end of the Apps page
+  {
+    const from = $("tab-connections"), host = $("apps") && $("apps").querySelector(".sheet-body");
+    if (from && host) {
+      const wrap = T.el("div", "condensed app-settings");
+      for (const h of [...from.querySelectorAll(":scope > h3.sec")]) { const g = h.nextElementSibling; wrap.append(h); if (g && !g.matches("h3")) wrap.append(g); }
+      if (wrap.childElementCount) {
+        const keep = () => { if (!host.contains(wrap) || wrap.nextElementSibling) host.append(wrap); };
+        keep(); new MutationObserver(keep).observe(host, {childList: true});
+        // their features fill them when Settings > Apps opened: now when the Apps page does
+        const ap = $("apps");
+        new MutationObserver(() => { if (!ap.hidden) T.emit("settings-page", {page: "connections"}); }).observe(ap, {attributes: true, attributeFilter: ["hidden"]});
+      }
+    }
+  }
+  moveSec("security", "Location", "places");
+  moveSec("security", "Sign-in", "profile");
   const fillWork = joinTab("agentwork", null, "settings-top", "Workers");
   // the Settings list has no open event of its own here: fill the Workers section when the list shows
   const st = $("settings-top");

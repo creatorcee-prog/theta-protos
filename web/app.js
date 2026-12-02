@@ -1858,7 +1858,7 @@
   // "root" is the list; each row opens a page (tab-<id>). Features fill pages with Theta.settings(title, page).
   const TABS = ["root", "profile", "personalize", "places", "memory", "chips", "agentwork", "notifications", "usage", "data", "security", "connections", "general"];
   const TAB_TITLE = {root: "Settings", profile: "Profile", personalize: "Personalization", places: "Places", memory: "Memory", chips: "Chips", agentwork: "Workers and routines",
-    notifications: "Notifications", usage: "Usage", data: "Data and storage", security: "Privacy and security", connections: "Apps", general: "General"};
+    notifications: "Notifications", usage: "Usage", data: "Data and storage", security: "Approval gates", connections: "Apps", general: "General"};
   let settingsTab = "root";
   function setTab(tab) {
     if (!TABS.includes(tab)) tab = "root";

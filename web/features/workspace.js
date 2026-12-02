@@ -357,7 +357,8 @@
     return b;
   })();
   const titleBtn = el("button", "ws-title", "Workspace ⌄"); titleBtn.type = "button";
-  titleBtn.addEventListener("click", () => openSwitcher());
+  // the Workspaces page is the one list of workspaces (Dec 2 review): the title opens it instead of a second list here
+  titleBtn.addEventListener("click", () => { T.close(); setTimeout(() => T.open("projects"), 350); });
   const subBtn = el("button", "ws-sub", "theta@home · Balanced ⌄"); subBtn.type = "button";
   subBtn.addEventListener("click", e => openEffortMenu(e.currentTarget));
   const titles = el("div", "ws-titles"); titles.append(titleBtn, subBtn);
@@ -667,7 +668,7 @@
     // Context/switcher tap opens a fresh one instead of just removing the hidden one.
     if (ctxSheet) { ctxSheet.remove(); ctxSheet = null; }
     if (swSheet) { swSheet.remove(); swSheet = null; }
-    if (!S.ws) { openSwitcher(); return; }
+    if (!S.ws) { T.close(); setTimeout(() => T.open("projects"), 350); return; }  // no workspace yet: pick one there
     try {
       const msgs = S.thread ? await loadThread(S.thread.id) : [];
       renderMessages(msgs);

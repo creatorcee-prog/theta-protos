@@ -75,7 +75,7 @@
     const st = el("div", "row-set"), stt = el("div", "txt");
     stt.append(el("b", null, "Precise location from your iPhone"), el("span", null, "Apple's Find My has no way in for other apps. A Shortcut can send your exact spot when you arrive or leave a place, so the travel log knows home from work. The token can post a location and nothing else."));
     st.append(stt); sc.append(st, steps, tok, mk);
-    const logNote = el("p", "acc-note", j.log_size ? `${j.log_size} location${j.log_size === 1 ? "" : "s"} logged. See them in Home > Spending & travel.` : "Nothing logged yet.");
+    const logNote = el("p", "acc-note", j.log_size ? `${j.log_size} location${j.log_size === 1 ? "" : "s"} logged. See them in Spending & travel (in the menu).` : "Nothing logged yet.");
     page.replaceChildren(el("h3", "sec", "Your places"), list, el("h3", "sec", "Add a place"), form, el("h3", "sec", "Location"), sc, logNote);
     const em = $("nav-v-places"); if (em) em.textContent = j.places.length ? String(j.places.length) : "";
   }

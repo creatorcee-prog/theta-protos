@@ -200,11 +200,12 @@
   // ---- render ------------------------------------------------------------------
   async function render() {
     buildHeadOnce();
-    if (tab !== "workspaces" && tab !== "watching") tab = "workspaces"; // stale tab (e.g. "artifacts") can never strand the UI
+    tab = "workspaces"; // stale tab (e.g. "artifacts") can never strand the UI
     const my = ++seq;
     const box = el("div", "pj");
     const seg = el("div", "pj-seg"); seg.setAttribute("role", "tablist"); seg.setAttribute("aria-label", "Projects sections");
-    const TABS = [["workspaces", "Workspaces"], ["watching", "Watching"]];
+    // Watching moved to the Workers page (Dec 2 review); this page is the workspaces hub
+    const TABS = [["workspaces", "Workspaces"]];
     for (const [id, label] of TABS) {
       const b = el("button", null, label); b.type = "button"; b.setAttribute("role", "tab");
       b.setAttribute("aria-selected", String(tab === id));
@@ -216,6 +217,7 @@
       });
       seg.append(b);
     }
+    seg.hidden = TABS.length < 2;  // one section left: no switcher
     const panel = el("div", "pj-panel");
     box.append(seg, panel);
     sh.body.replaceChildren(box);
@@ -306,6 +308,8 @@
     return c;
   }
 
+  // the Workers page shows what Theta is watching (review.js)
+  window.ThetaWatching = async p => { await loadAll(); if (p.isConnected) { p.replaceChildren(); watchingPanel(p); } };
   function watchingPanel(p) {
     if (!data.watches.length) p.append(el("p", "pj-sub", "Nothing yet. Ask Theta to watch a price, a topic or the news about something."));
     for (const w of data.watches) {
