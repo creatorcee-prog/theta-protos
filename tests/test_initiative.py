@@ -3,7 +3,7 @@
 NOOP, deduplicates offers for 24 h, and offers with quick-reply buttons; schedule_followup creates a followup job
 that checks and reports, or stays silent and rechecks at most twice; reminders list/cancel/move follow-ups. The model
 is faked."""
-import os, sys, tempfile, time
+import datetime, os, sys, tempfile, time
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 os.environ.update(PROTOS_TICK="0", PROTOS_INITIATIVE="1", PROTOS_QUIET="1", PROTOS_DATA=tempfile.mkdtemp(),
@@ -102,11 +102,13 @@ jobs = [j for j in db.jobs("pending") if j["kind"] == "followup"]
 check("it created a followup job", len(jobs) == 1 and jobs[0]["payload"]["goal"].startswith("Check if the LinkedIn")
       and jobs[0]["payload"]["reschedules"] == 0 and jobs[0]["payload"]["source"] == "schedule_followup", jobs)
 check("due in 3 hours", abs(jobs[0]["due_t"] - (NOW + 3 * 3600)) < 60, jobs[0]["due_t"])
-ok, out = tools.execute("schedule_followup", {"when": "2026-11-29T09:00:00-07:00", "goal": "Check the city site"}, {"bot": "theta"})
-check("an absolute time works too", ok and "2026-11-29" in out, out)
+# a fixed date went stale (it was written for Nov 29, 2026): a date two days ahead of whenever the test runs
+FUTURE = (datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-7))) + datetime.timedelta(days=2)).strftime("%Y-%m-%dT09:00:00-07:00")
+ok, out = tools.execute("schedule_followup", {"when": FUTURE, "goal": "Check the city site"}, {"bot": "theta"})
+check("an absolute time works too", ok and FUTURE[:10] in out, out)
 ok, out = tools.execute("schedule_followup", {"in_hours": 3}, {"bot": "theta"})
 check("no goal: refused", not ok and "goal" in out, out)
-ok, out = tools.execute("schedule_followup", {"in_hours": 3, "when": "2026-11-29T09:00:00-07:00", "goal": "x"}, {"bot": "theta"})
+ok, out = tools.execute("schedule_followup", {"in_hours": 3, "when": FUTURE, "goal": "x"}, {"bot": "theta"})
 check("both when and in_hours: refused", not ok and "either" in out, out)
 ok, out = tools.execute("schedule_followup", {"goal": "x"}, {"bot": "theta"})
 check("neither: refused", not ok and "say when" in out, out)

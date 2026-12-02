@@ -175,10 +175,19 @@ def act(*actions):
 
 def ref(out, label, kind=None):
     """The ref of the element whose line shows this label (and kind: button, link, field...)."""
+    # refs are "@12" since the @ref snapshot engine (PR #8); the old "[f1e2]" form is still accepted. "field" is any
+    # text-entry role there (textbox, searchbox, combobox)
+    if kind and kind.endswith("field"):  # the old engine's "email field", "password field"...: textbox / password now
+        kinds = ("password",) if kind.startswith("password") else ("textbox", "searchbox", "combobox")
+    else:
+        kinds = (kind,) if kind else None
     for line in out.splitlines():
-        m = re.match(r"\[(\w+)\] (.*)", line)
-        if m and re.search('"' + re.escape(label) + '[^"]*"', m.group(2)) and (kind is None or m.group(2).startswith(kind)):
-            return m.group(1)
+        m = re.match(r"\s*(?:\[(\w+)\]|(@\d+)) (.*)", line)
+        if not m:
+            continue
+        r, body = m.group(1) or m.group(2), m.group(3)
+        if re.search('"' + re.escape(label) + '[^"]*"', body) and (kinds is None or body.startswith(kinds)):
+            return r
     raise AssertionError(f"no {kind or 'element'} {label!r} in:\n{out}")
 
 
@@ -196,7 +205,7 @@ check("a request the page makes to a private address is blocked, and said so", "
       and HITS["private"] == 0)
 check("a web component's field and button (shadow DOM) are listed", '"Promo code"' in out and '"Apply code"' in out)
 check("an iframe from another site is read too, with its own refs", "[inside a frame from news.test]" in out
-      and re.search(r"\[f\d+e\d+\] email field \"Email\"", out) is not None)
+      and re.search(r"@\d+ iframe .*\n\s+@\d+ textbox \"Email\"", out) is not None)
 
 # ---------------------------------------------------------------- the cookie wall
 ok, out2 = act({"do": "click", "ref": ref(out, "Products", "link")})
@@ -244,7 +253,7 @@ ok, out = act({"do": "type", "ref": ref(out, "Promo code"), "text": "SAVE10"}, {
 check("typing and clicking inside a web component work", ok and "Code SAVE10 applied" in out)
 email = ref(out, "Email", "email field")
 ok, out = act({"do": "type", "ref": email, "text": "sam@example.com"})
-check("typing into a field inside the iframe works", ok and re.search(r'email field "Email" = \'sam@example.com\'', out) is not None)
+check("typing into a field inside the iframe works", ok and re.search(r'textbox "Email" value="sam@example.com"', out) is not None)
 sub = ref(out, "Subscribe")
 ok, out2 = act({"do": "click", "ref": sub})
 check("the iframe's Subscribe submits, so it needs browse_submit", not ok and "browse_submit" in out2)
@@ -264,7 +273,7 @@ ok, out = act({"do": "type", "ref": f["Full name"], "text": "Sam Lee"},
               {"do": "select", "ref": ref(out, "I need parking"), "text": "on"},
               {"do": "type", "ref": f["Notes"], "text": "Looking for a reading lamp"})
 check("text, email, a date, a dropdown, a radio, a checkbox and a textarea all take their values", ok
-      and "= '2026-12-04'" in out and "= '13:00'" in out and re.search(r'radio "Airport" \[x\]', out)
+      and 'value="2026-12-04"' in out and 'value="13:00"' in out and re.search(r'radio "Airport" \[x\]', out)
       and re.search(r'checkbox "I need parking" \[x\]', out))
 ok, out = act({"do": "click", "ref": ref(out, "Occasion")})
 check("a custom dropdown opens and shows its options", ok and '"Gift"' in out)
@@ -273,7 +282,7 @@ check("and picking one sets it", ok and re.search(r'"Occasion[^"]*Gift"', out) i
 ok, out = act({"do": "type", "ref": f["City"], "text": "D"}, {"do": "key", "text": "ArrowDown"},
               {"do": "key", "text": "ArrowDown"}, {"do": "key", "text": "Enter"})
 check("an autocomplete box: type, arrow down to a suggestion, Enter picks it (and submits nothing)", ok
-      and "= 'Dallas'" in out and HITS["book"] is None)
+      and 'value="Dallas"' in out and HITS["book"] is None)
 ok, out2 = act({"do": "click", "ref": ref(out, "Book visit")})
 check("the booking button needs the user's OK", not ok and "browse_submit" in out2 and HITS["book"] is None)
 ok, out2 = approve({"url": SHOP + "/book.html", "ref": ref(out, "Book visit")})
@@ -390,7 +399,7 @@ x, y = box("#name")
 live.act("theta", live.clean_act({"type": "tap", "x": x, "y": y}))
 live.act("theta", live.clean_act({"type": "type", "text": "Ada"}))
 ok, out = act({"do": "scroll", "text": "up"})
-check("the user's own tap and typing land in the field, and Theta sees it", re.search(r'"Full name" = \'Ada\'', out) is not None)
+check("the user's own tap and typing land in the field, and Theta sees it", re.search(r'"Full name" value="Ada"', out) is not None)
 run("browse_open", {"url": SHOP + "/spa.html"})
 x, y = box("Remove item")
 r = live.act("theta", live.clean_act({"type": "tap", "x": x, "y": y}))

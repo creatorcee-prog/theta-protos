@@ -778,13 +778,18 @@ REF_SNAPSHOT_JS = r"""(prefix) => {
       if (type === "password") role = "password";
       else if (type === "checkbox") role = "checkbox";
       else if (type === "radio") role = "radio";
-      else if (/^(text|search|email|tel|url|number|)$/.test(type)) role = "textbox";
+      else if (type === "file") role = "file";  // an upload field (browse_act "upload")
+      else if (/^(text|search|email|tel|url|number|date|time|datetime-local|month|week|)$/.test(type)) role = "textbox";  // date pickers fill like text
       else if (/^(submit|button|image|reset)$/.test(type)) role = "button";
     } else if (tag === "button") role = "button";
     else { const r = e.getAttribute("role") || "";
       if (r === "button") role = "button"; else if (r === "link") role = "link";
       else if (r === "checkbox") role = "checkbox"; else if (r === "radio") role = "radio";
       else if (r === "combobox" || r === "textbox") role = "textbox"; }
+    // anything else a person can tab to or click (a menu's "Account" label made focusable, a tab, a menu item, a
+    // summary, an onclick element) is listed as a button, so hover menus and custom controls can be reached
+    if (!role && e.matches("[tabindex]:not([tabindex='-1']), [onclick], [aria-haspopup], summary, [role=tab], [role=menuitem], " +
+        "[role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=switch], [role=treeitem], [contenteditable=true]")) role = "button";
     if (!role) return null;
     if (!e.dataset.thetaRef) e.dataset.thetaRef = prefix + (++W.__thetaN);
     const o = {role, label: labelOf(e), value: "", checked: false, options: [], ref: e.dataset.thetaRef,
@@ -1720,12 +1725,12 @@ def _build_plan(s, args):
     if url and url.rstrip("/") != s.page.url.rstrip("/"):
         raise ToolError(f"the open page is {s.page.url}, not {url}; open that page (browse_open) first")
     _snap(s)
-    btn = _el(s, args.get("ref"))
+    btn = resolve_at_ref(s, args.get("ref"))  # @N from the latest snapshot, or an e-ref
     if btn["tag"] in ("input", "textarea", "select") and btn.get("type") not in ("submit", "image", "button"):
         raise ToolError(f"{btn['ref']} is a field, not a button; pass the button to press as ref")
     over = {}
     for f in args.get("fields") or []:
-        e = _el(s, f.get("ref"))
+        e = resolve_at_ref(s, f.get("ref"))
         if is_password(e):
             raise ToolError(NO_PASSWORD)
         if f.get("text") is None:

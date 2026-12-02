@@ -81,7 +81,9 @@ projects._merge(p)
 check("a comparison's pick lands on the Shop list with its price", any(x["title"] == "Bose QC Ultra" and x["price"] == "$379" for x in shop.items()), shop.items())
 
 # ---------------------------------------------------------------- spending
-now = time.time()
+# mid-month, so "a few days ago" stays in this month and "a month ago" in the last, whatever day the test runs
+_t = time.localtime()
+now = time.mktime((_t.tm_year, _t.tm_mon, 15, 12, 0, 0, 0, 0, -1))
 month = 30 * 86400
 TX = [("NETFLIX.COM", -15.49, now - 2 * 86400), ("NETFLIX.COM", -15.49, now - month - 86400), ("SMITHS FOOD #123", -84.20, now - 3 * 86400),
       ("DUTCH BROS COFFEE", -6.75, now - 86400), ("PAYROLL", 2000.0, now - 5 * 86400)]

@@ -283,7 +283,8 @@ google.list_events = lambda d0, d1, query=None, limit=100: [
      "end": {"dateTime": (soon + datetime.timedelta(minutes=70)).isoformat()}, "location": "HQ"},
     {"id": "g2", "summary": "gone", "status": "cancelled", "start": {"date": d}, "end": {"date": d}}]
 google.add_event = lambda args: GADD.append(args) or {"id": "new", "htmlLink": "https://calendar.google.com/x"}
-s, j = call(f"/api/calendar?from={d}&to={d}")
+# today and tomorrow: "soon" is now + 30 minutes, which is tomorrow when the test runs late in the evening
+s, j = call(f"/api/calendar?from={d}&to={(today + datetime.timedelta(days=1)).isoformat()}")
 srcs = {e["title"]: (e["source"], e["color"]) for e in j["events"]}
 check("Google events merge in, colored by source; cancelled ones are dropped", j["google"] is True
       and srcs.get("Board meeting", ("",))[0] == "Google" and srcs["Board meeting"][1] != srcs["Dentist"][1]
