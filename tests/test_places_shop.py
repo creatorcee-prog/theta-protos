@@ -89,6 +89,8 @@ check("the order is what's in the cart, with how many", "Chicken thighs (3 lb) x
 s, j = call("POST", "/api/shop", {"meal": "Chicken tikka masala", "cart": False})
 check("a whole meal comes out of the cart in one tap", all(not x["cart"] for x in j["items"] if x["meal"] == "Chicken tikka masala"))
 s, j = call("POST", "/api/shop", {"id": V["Chicken thighs"]["id"], "n": "lots"})
+check("frozen vegetables are in Frozen, not Produce", shop.aisle({"kind": "ingredient", "title": "Frozen broccoli, 4 lb bag"}) == "Frozen"
+      and shop.aisle({"kind": "ingredient", "title": "Broccoli crowns"}) == "Produce")
 check("a quantity that isn't a number is refused", s == 400, s)
 s, j = call("DELETE", "/api/shop?meal=Chicken%20tikka%20masala")
 check("a whole meal comes off at once", not any(x["meal"] for x in j["items"]), j)

@@ -126,12 +126,12 @@ def price_num(v):
     return float(m.group(0).replace(",", "")) if m else None
 
 
-# the aisle an ingredient is in, from its name (first match wins); picks are "Picked for you"
-AISLES = [("Produce", r"\b(apple|avocado|banana|berr|lime|lemon|onion|garlic|ginger|tomato(?!es? (sauce|paste))|potato|lettuce|spinach|kale|cilantro|parsley|basil|pepper(s)?\b(?! flakes)|carrot|celery|cucumber|zucchini|mushroom|broccoli|cabbage|corn on|herb|scallion|fruit|vegetable|squash|jalape)"),
+# the aisle an ingredient is in, from its name (first match wins, so "frozen broccoli" is Frozen); picks are "Picked for you"
+AISLES = [("Frozen", r"\b(frozen|ice cream)"),
+          ("Produce", r"\b(apple|avocado|banana|berr|lime|lemon|onion|garlic|ginger|tomato(?!es? (sauce|paste))|potato|lettuce|spinach|kale|cilantro|parsley|basil|pepper(s)?\b(?! flakes)|carrot|celery|cucumber|zucchini|mushroom|broccoli|cabbage|corn on|herb|scallion|fruit|vegetable|squash|jalape)"),
           ("Meat & seafood", r"\b(chicken|beef|pork|steak|turkey|lamb|bacon|sausage|ham|salmon|shrimp|fish|tuna|cod|ground)"),
           ("Dairy & eggs", r"\b(milk|cheese|yogurt|butter|cream|egg|sour cream|parmesan|mozzarella|cheddar|ghee)"),
           ("Bakery", r"\b(bread|tortilla|bun|bagel|pita|naan|roll|croissant)"),
-          ("Frozen", r"\b(frozen|ice cream)"),
           ("Drinks", r"\b(juice|soda|coffee|tea|water|wine|beer)"),
           ("Pantry", r".")]
 
