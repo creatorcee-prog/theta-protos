@@ -18,9 +18,14 @@ and `web/features/review.js` moves merged pages into it (`Theta.condense`).
 | Network | condense | a section on Settings › Memory |
 | Agent sheet | archive (for review) | still in use: making an agent needs it; to be rethought |
 
-Still open (the owner chose condense without a target): Workspaces list, App detail, Privacy and security.
-Not done yet: replacing every dot style with Home's dots, pulsing; deleting the old Settings markup;
-updating `tests/shots.js` beyond the chat box (it still walks the old Settings › Apps page).
+| Workspaces list | condense | the one list of workspaces: a workspace's title opens it (the switcher sheet is gone); Watching moved to Workers |
+| App detail | condense | opens under its row on the Apps page |
+| Privacy and security | condense | Location joins Places, Sign-in joins Profile; approvals stay as the Approval gates page |
+
+The app settings that lived on Settings › Apps (Contacts, Bank accounts, Web browsing, Calendar, Phone calls, Theta's
+browser) are at the end of the Apps page. Every page uses the Settings list's look (style.css "one look").
+Every dot is Home's glowing dot and pulses (orb.js HOME_DOTS; the dot pickers are gone).
+Not done yet: deleting the old Settings list markup; server texts that still say "Settings > Apps".
 
 Chat (same day): the box sits at the very bottom (the app fills the screen while the keyboard is down), with no
 chips row and no "Suggested" label above it; the suggestion is only the box's placeholder.

@@ -311,37 +311,28 @@ async function waitUp(url) {
     check(after.cites === 0 && after.reply.startsWith("Hey.") && after.n === before, "the old reply is replaced by a new one: " + after.reply.slice(0, 40));
     await shot("10b-edited");
 
-    // Connections: a tab in Settings, opened from the "..." menu
+    // Apps: the "..." menu's Connect opens the Apps page. Settings > Apps is gone (the owner's Dec 2 page review):
+    // each app's own settings moved to the end of Apps, and an app's connect panel opens under its row
     await page.click("#chat-more");
     await page.click('#menu [data-act="connect"]');
-    await page.waitForSelector("#tab-connections:not([hidden]) .app-row", {timeout: 4000});
+    await page.waitForSelector("#apps:not([hidden]) .ax-row", {timeout: 4000});
     await sleep(450);
     await shot("08-connections");
-    check(/\d+ connected/.test(await page.textContent("#connect-count")), "Connections shows the connected count");
-    check(await page.textContent("#settings-title") === "Apps" && await page.isVisible("#settings-back"), "the Apps page opens, with a back button");
-    const conn = await page.evaluate(() => ({
-      logos: document.querySelectorAll("#connect-list .app-ic.logo svg path").length,
-      soon: [...document.querySelectorAll("#connect-list .app-row.soon button")].map(b => b.textContent),
-      secs: [...document.querySelectorAll("#connect-list .sec")].map(h => h.textContent),
+    const conn = await page.evaluate(() => ({rows: document.querySelectorAll("#apps .ax-row").length,
+      pill: [...document.querySelectorAll("#apps .ax-pill, #apps .count-pill")].map(e => e.textContent).join(" "),
+      soon: [...document.querySelectorAll("#apps .ax-stat")].filter(e => e.textContent === "Soon").length,
+      appSettings: [...document.querySelectorAll("#apps .app-settings h3")].map(h => h.textContent),
       wide: document.documentElement.scrollWidth > innerWidth}));
-    check(conn.logos >= 5, "apps show brand logos: " + conn.logos);
-    // every app is built now (server/connectors.py): none says Soon, and an app's button opens its connect sheet
-    check(conn.soon.length === 0 && !conn.secs.includes("Coming soon"), "no app is left as Soon: " + conn.secs.join(" | "));
-    check(!conn.wide, "no sideways scroll on the Connections tab");
-    await page.evaluate(() => { const r = [...document.querySelectorAll("#connect-list .app-row")].find(x => /Notion/.test(x.textContent)); r.scrollIntoView({block: "center"}); r.querySelector("button").click(); });
-    await page.waitForSelector("#appconn:not([hidden]) .ac-field input[type=password]", {timeout: 4000}).catch(() => {});
-    check(await page.evaluate(() => !!document.querySelector("#appconn:not([hidden]) .ac-field input[type=password]") && /Connect/.test(document.querySelector("#appconn .ac-go").textContent)),
-          "an app's button opens its sheet: how to make the key, a hidden field, Connect");
+    check(conn.rows >= 5 && /\d+ connected/.test(conn.pill), "the Apps page lists apps with the connected count: " + JSON.stringify(conn));
+    check(conn.soon === 0, "no app is left as Soon");
+    check(conn.appSettings.includes("Contacts"), "each app's own settings sit at the end of Apps: " + conn.appSettings.join(", "));
+    check(!conn.wide, "no sideways scroll on Apps");
+    await page.evaluate(() => { const r = [...document.querySelectorAll("#apps .ax-row")].find(x => /Notion/.test(x.textContent)); r.scrollIntoView({block: "center"}); r.click(); });
+    await page.waitForSelector("#apps .ax-detail .ac-field input[type=password]", {timeout: 4000}).catch(() => {});
+    check(await page.evaluate(() => !!document.querySelector("#apps .ax-detail .ac-field input[type=password]") && /Connect/.test(document.querySelector("#apps .ax-detail .ac-go").textContent)),
+          "an app's connect panel opens under its row: how to make the key, a hidden field, Connect");
     await shot("08b-connect-app");
-    await page.evaluate(() => window.Theta.close()); await sleep(300);
-    await page.click("#settings-back");
-    await page.waitForSelector("#tab-root:not([hidden])");
-    check(await page.isHidden("#tab-connections") && await page.textContent("#settings-title") === "Settings", "back goes to the Settings list");
-    await page.click('#tab-root [data-go="security"]');
-    check(!(await page.isHidden("#tab-security")) && await page.isHidden("#tab-root"), "a row opens its page");
-    await shot("08c-settings-security");
-    await page.click("#settings [data-close]");
-    await page.waitForSelector("#settings", {state: "hidden"});
+    await page.evaluate(() => window.Theta.close()); await sleep(400);
 
     // Settings, from the gear in the drawer (the Home avatar button is gone)
     await backFromChat(page);
@@ -358,19 +349,28 @@ async function waitUp(url) {
       runner: !!document.querySelector('#settings-top [aria-label="Background Runner"]')}));
     check(stTop.rows.some(t => /Background Runner/.test(t)) && stTop.icons >= 5 && stTop.vals.some(v => /\$0\.25\/day/.test(v)) && stTop.runner,
       "Settings opens on iOS rows with icons and live values, Background Runner as a switch: " + JSON.stringify(stTop));
-    // the old tabbed sheet is one tap deeper: Profile opens it, Back returns to its list
+    // one Settings list (the old one is gone): a row opens its page, which has back and no extra X; back returns here
+    check(await page.evaluate(() => !!document.querySelector('#settings-top [data-from="agentwork"] #set-worker-budget')),
+      "the workers' settings sit on the Settings list itself");
     await page.click('#settings-top .st-row >> text=Profile');
-    await page.waitForSelector("#settings:not([hidden])");
+    await page.waitForSelector("#tab-profile:not([hidden])");
+    check(await page.isVisible("#settings-back") && await page.isHidden("#settings-x"), "a Settings page has back and no extra X");
     await page.click("#settings-back");
-    await page.waitForSelector("#tab-root:not([hidden])");
-    check(!(await page.isHidden("#tab-root")) && (await page.textContent("#set-me-name")).length > 0, "Settings opens on the list, with the profile card");
-    const rows = await page.$$eval("#tab-root .nav-row span", e => e.map(x => x.textContent));
-    check(["Personalization", "Memory", "Chips", "Workers and routines", "Profile", "Places", "Notifications", "Privacy and security", "Apps", "General", "Usage", "Data and storage", "Log out"].join() === rows.join(),
-      "the list, in order: Theta and agents, then you, then the app: " + rows.join(", "));
+    await page.waitForSelector("#settings-top:not([hidden])");
+    check(await page.isHidden("#settings"), "back returns to the Settings list");
+    const closeAll = async () => { for (let i = 0; i < 5; i++) { if (!(await page.evaluate(() => !!(history.state && history.state.sheet)))) break;
+      await page.evaluate(() => Theta.close()); await sleep(350); } };
+    await closeAll();
+    // open one Settings page from a clean slate, and wait until it shows (a close's popstate can land late)
+    const openPage = async pg => { await closeAll(); for (let i = 0; i < 3; i++) {
+      await page.evaluate(p => Theta.open("settings", p), pg);
+      if (await page.waitForSelector(`#settings:not([hidden]) #tab-${pg}:not([hidden])`, {timeout: 2500}).then(() => true, () => false)) return;
+      await closeAll(); } };
     for (const [pg, sel, name] of [["profile", "#acc-name", "09e-profile"], ["personalize", "#tab-personalize .pz-row", "09f-personalization"], ["places", "#tab-places .pl-f", "09f2-places"],
       ["memory", "#tab-memory .mem-line", "09g-memory"], ["chips", "#tab-chips .chp-item", "09h-chips"], ["usage", "#tab-usage .use-card", "09i-usage"], ["agentwork", "#tab-agentwork .aw-row", "09m-agentwork"],
       ["data", "#tab-data .dat-state", "09j-data"]]) {
-      await page.click(`#tab-root [data-go="${pg}"]`);
+      // usage lands in Data and storage, agentwork on the Settings list
+      if (pg === "agentwork") { await closeAll(); await page.evaluate(() => Theta.open("settings", "agentwork")); } else await openPage(pg);
       await page.waitForSelector(sel, {timeout: 4000});
       await sleep(300);
       await shot(name);
@@ -407,19 +407,19 @@ async function waitUp(url) {
         await page.click("#tab-chips .chh-btns .btn-dark"); await sleep(300);
         check(!await page.$("#tab-chips .chh-item") && before >= 1, "chips: Add takes the suggestion off the list");
       }
-      await page.click("#settings-back");
-      await page.waitForSelector("#tab-root:not([hidden])");
+      await closeAll();
     }
-    await page.click('#tab-root [data-go="chips"]');
+    await openPage("chips");
     await page.click("#tab-chips .chp-item .chp-txt");
     await page.waitForSelector("#tab-chips .chp-edit textarea");
     check((await page.inputValue("#tab-chips .chp-edit textarea")).length > 0, "a chip opens to its steps");
-    await page.click("#settings-back");
-    await page.click('#tab-root [data-go="personalize"]'); await page.click("#tab-personalize .pz-row");
+    await closeAll();
+    await openPage("personalize"); await page.click("#tab-personalize .pz-row");
     { // Theta's look, in its own sheet: live globes to swipe through for style, dots and opening (not menus of names)
       await page.waitForSelector("#agent-edit .lk-row .lk-tile canvas", {timeout: 4000}).catch(() => {});
       const n = await page.$$eval("#agent-edit .lk-row", rs => rs.map(r => r.querySelectorAll(".lk-tile canvas").length));
-      check(n.join(",") === "6,5,10,11,3", "look: color, style in three rows (Default 6, Marble 5, Forms 10), dots (11, with Nodes, Motes, Binary and Circuitry) and opening (3, with Sweep) each show live previews: " + n.join(","));
+      // one dot now (Home's, Dec 2): its row is built but hidden
+      check(n.join(",") === "6,5,10,1,3", "look: color, style in three rows (Default 6, Marble 5, Forms 10), one dot and opening (3, with Sweep) each show live previews: " + n.join(","));
       check(await page.$$eval("#agent-edit .lk-fam", e => e.map(x => x.textContent).join(",")) === "Default,Marble,Forms", "the styles are grouped as Default, Marble and Forms");
       { // each Form opens with its own animation (web/orb9.js) and ends; it draws light while it plays
         const r = await page.evaluate(() => Promise.all(ThetaOrb9.styles.map(s => new Promise(res => {
@@ -456,8 +456,8 @@ async function waitUp(url) {
     }
     await page.evaluate(() => Theta.open("settings", "general")); await sleep(300);
     check((await page.textContent("#set-loc-note")).includes("10 km"), "location note says rounded to about 10 km");
-    check(await page.evaluate(() => !!document.querySelector("#tab-security #set-loc") && [...document.querySelectorAll("#tab-connections h3")].some(h => h.textContent === "Contacts")
-      && !document.querySelector("#tab-general #set-loc")), "sharing location is under Privacy and security, not General");
+    check(await page.evaluate(() => !!document.querySelector("#tab-places #set-loc") && [...document.querySelectorAll("#apps .app-settings h3")].some(h => h.textContent === "Contacts")
+      && !document.querySelector("#tab-general #set-loc")), "sharing location is under Places (Privacy and security was split up), not General");
     check(await page.isChecked("#set-usage"), "Show token use is on by default");
     await page.evaluate(() => Theta.open("settings", "memory")); await sleep(400);  // what Theta learned sits with what it remembers
     await page.waitForSelector("#tab-memory #set-lessons .lesson", {timeout: 3000}).catch(() => {});
@@ -486,7 +486,8 @@ async function waitUp(url) {
     await page.click("#set-lessons .lesson button");
     await sleep(400);
     check(!(await page.$$eval("#set-lessons .lesson b", e => e.map(x => x.textContent))).some(t => /too long/.test(t)), "a lesson can be removed");
-    await page.evaluate(() => Theta.open("settings", "root")); await sleep(300);
+    await closeAll();
+    await openPage("notifications");
     { // every sheet: focus inside, background inert, Escape closes it and focus goes back to what opened it
       await sleep(150);
       const st = await page.evaluate(() => ({inside: document.getElementById("settings").contains(document.activeElement),
@@ -494,7 +495,6 @@ async function waitUp(url) {
         inert: document.getElementById("home").inert || document.getElementById("chat").inert}));
       check(st.inside && st.inert, "an open sheet holds focus and the screen behind it is inert" + (st.inside && st.inert ? "" : ": " + JSON.stringify(st)));
     }
-    await page.click('#tab-root [data-go="notifications"]');
     await sleep(200);
     await shot("09d-settings-alerts");
     check(await page.isVisible("#set-push") || await page.isVisible("#set-proactive"), "the Alerts tab has the notification settings");
@@ -820,7 +820,8 @@ async function waitUp(url) {
         recent: [...document.querySelectorAll("#drawer .drawer-sec-t")].map(e => e.textContent),
         chat: !!document.querySelector("#drawer .drawer-chat"),
         active: (document.querySelector("#drawer .drawer-row.on") || {}).dataset}));
-      check(dr.open && dr.rows.join() === "home,workspaces,artifacts,today,workers,apps" && dr.recent.includes("Recent Workspaces") && dr.chat && dr.active.page === "home",
+      // the owner's Dec 2 page review: Artifacts joined Workspaces, and Spending & travel ("money") got a row
+      check(dr.open && dr.rows.join() === "home,workspaces,money,today,workers,apps" && dr.recent.includes("Recent Workspaces") && dr.chat && dr.active.page === "home",
         "the drawer opens with all six pages, Recent Workspaces, the Chat pill, Home active: " + JSON.stringify(dr));
       await pt.click('#drawer .drawer-row[data-page="workspaces"]'); await sleep(1000);
       check(await pt.evaluate(() => !document.getElementById("projects").hidden && document.querySelector('#projects [role="tab"][aria-selected="true"]').textContent === "Workspaces"),
@@ -986,7 +987,8 @@ async function waitUp(url) {
         check(hb.big === "$1,284" && ["Where it went (30 days)", "Looks like subscriptions", "Trips", "Visits this month"].every(c => hb.cards.includes(c)),
           "Spending & travel: this month by category, where it went, subscriptions, trips and visits: " + JSON.stringify(hb));
         { const f = path.join(OUT, "28-habits.png"); await pa.screenshot({path: f}); console.log("shot " + f); }
-        await pa.evaluate(() => Theta.close());
+        // Shop now opens inside Spending & travel, so more than one sheet entry can be open here: close them all
+        for (let i = 0; i < 5 && await pa.evaluate(() => !!(history.state && history.state.sheet)); i++) { await pa.evaluate(() => Theta.close()); await sleep(350); }
       }
       { // agents act out what they're doing (web/features/props.js): the chat's typing globe, and a running worker on Home
         const r = await pa.evaluate(() => new Promise(res => {
@@ -1087,8 +1089,9 @@ async function waitUp(url) {
           chev: (c.querySelector(".pj-chev") || {}).textContent, sum: !!c.querySelector(".pj-sum")})),
         running: [...document.querySelectorAll("#projects .pj-runrow")].map(r => r.textContent),
         hist: [...document.querySelectorAll("#projects .pj-histrow")].map(r => r.textContent)}));
-      check(entry.title === "Workspaces" && entry.plus && entry.tabs.join("|") === "Workspaces|Watching",
-        "Workspaces header + circular + button and the Workspaces | Watching segmented control: " + JSON.stringify({title: entry.title, plus: entry.plus, tabs: entry.tabs}));
+      // Watching moved to the Workers page (Dec 2 page review): one section, so the segmented control hides
+      check(entry.title === "Workspaces" && entry.plus && entry.tabs.join("|") === "Workspaces",
+        "Workspaces header + circular + button, one section (Watching lives on Workers): " + JSON.stringify({title: entry.title, plus: entry.plus, tabs: entry.tabs}));
       check(entry.secs.join("|") === "Active Workers|Workspaces|Research|History",
         "running workers pin under Active Workers, the list under Workspaces, then Research and History: " + JSON.stringify(entry.secs));
       check(entry.cards.includes("Job hunt") && entry.meta.some(t => /2 files · 1 artifact · /.test(t) && /ago/.test(t)),
@@ -1110,12 +1113,12 @@ async function waitUp(url) {
         const r = last.getBoundingClientRect();
         return {cardBottom: Math.round(r.bottom), viewBottom: innerHeight}; });
       check(bleed.cardBottom <= bleed.viewBottom, "no card bleeds past the bottom of the screen: " + JSON.stringify(bleed));
-      // Artifacts is its own top-level page now (the tab is gone): the demo artifacts,
-      // title + version + workspace — and the HTML filter pill fully visible, not clipped
-      await page.evaluate(() => window.Theta.close()); await sleep(400);
-      await page.click("#home .drawer-btn"); await sleep(500);
-      await page.click('#drawer .drawer-row[data-page="artifacts"]');
-      await page.waitForSelector("#artifacts:not([hidden])", {timeout: 4000});
+      // Artifacts is a section at the end of Workspaces now (the owner's Dec 2 page review; its drawer row is gone):
+      // the demo artifacts, title + version + workspace — and the HTML filter pill fully visible, not clipped
+      check(await page.evaluate(() => !document.querySelector('#drawer .drawer-row[data-page="artifacts"]') && !!document.querySelector('#drawer .drawer-row[data-page="money"]')),
+        "the drawer has Spending & travel and no Artifacts row");
+      await page.waitForSelector('#projects [data-from="artifacts"] .af-card', {timeout: 4000});
+      await page.evaluate(() => document.querySelector('#projects [data-from="artifacts"]').scrollIntoView({block: "start"}));
       await sleep(500);
       const arts = await page.evaluate(() => [...document.querySelectorAll("#artifacts .af-card")].map(c => c.textContent));
       check(arts.some(t => /Cover Letter/.test(t) && /v1/.test(t) && /Job hunt/.test(t)),
@@ -1449,24 +1452,12 @@ async function waitUp(url) {
         await shot("29h-art-markdown");
         check(await closeArtFixture(), "markdown artifact: closing the sheet leaves the workspace open");
       }
-      // Switcher: the title opens it — + New pill, no redundant WORKSPACES sublabel,
-      // 2-line rows with a ✓ on the open workspace
+      // the title opens the Workspaces page, the one list of workspaces (the switcher sheet was a second copy of it;
+      // the owner's Dec 2 page review). Tapping the workspace there opens it again.
       await page.click("#workspace .ws-title");
-      await page.waitForSelector(".ws-detent", {timeout: 3000});
-      await sleep(300);
-      const sw = await page.evaluate(() => { const d = document.querySelector(".ws-detent");
-        return {head: (d.querySelector(".ws-detent-head b") || {}).textContent,
-          newPill: [...d.querySelectorAll(".ws-detent-head button")].map(b => b.textContent),
-          sublabel: [...d.querySelectorAll(".ws-detent-body h3")].map(h => h.textContent),
-          rows: [...d.querySelectorAll(".ws-sw-rowwrap")].map(r => r.textContent),
-          check: !!d.querySelector(".ws-sw-check")}; });
-      check(sw.head === "Workspaces" && sw.newPill.includes("+ New") && !sw.sublabel.includes("Workspaces"),
-        "the switcher header has + New and no redundant WORKSPACES sublabel (the Threads section keeps its own h3): " + JSON.stringify({head: sw.head, newPill: sw.newPill, sublabel: sw.sublabel}));
-      check(sw.rows.some(t => /Job hunt/.test(t) && /2 files/.test(t) && /1 artifact/.test(t)) && sw.check,
-        "switcher rows are 2-line with a ✓ on the open workspace: " + JSON.stringify(sw.rows));
-      await page.click("#workspace .ws-detent .ws-sw-main");
-      await sleep(400);
-      check(await page.$(".ws-detent") === null, "tapping a switcher row closes the switcher");
+      await page.waitForSelector("#projects:not([hidden]) .pj-ws", {timeout: 4000});
+      check(await page.$(".ws-detent") === null && await page.isVisible("#projects .pj-ws"), "a workspace's title opens the Workspaces page");
+      await page.click("#projects .pj-ws");
       // the row tap re-opens the workspace (load + render + T.open): let it settle
       // before closing, or the X click races the open transition and gets dropped
       await page.waitForSelector("#workspace:not([hidden])", {timeout: 4000});
