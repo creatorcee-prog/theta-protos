@@ -28,3 +28,44 @@ Deleted (Dec 2): the old Settings list and Settings › Apps list (Log out moved
 
 Chat (same day): the box sits at the very bottom (the app fills the screen while the keyboard is down), with no
 chips row and no "Suggested" label above it; the suggestion is only the box's placeholder.
+
+## Page map
+
+Every page and how you reach it. `tests/test_pages.py` fails if a page in the code is missing here, or if nothing
+opens it, so a new page has to be placed on purpose (add its row here and give it a way in).
+
+| Page | Id | How you get there |
+|---|---|---|
+| Workspaces | `projects` | drawer › Workspaces; a workspace's title |
+| Workspace | `workspace` | a workspace card; the drawer's recent list |
+| Artifacts | `artifacts` | a section on Workspaces |
+| Artifact | `ws-artifact` | an artifact card |
+| Today (calendar) | `calendar` | drawer › Today; Home's Today card |
+| Workers | `workers` | drawer › Workers; Home › Work |
+| Routines | `routines` | a section on Workers |
+| Call history | `callhist` | a section on Workers; a call card |
+| Apps | `apps` | drawer › Apps; Settings › Apps |
+| App detail | `appconn` | opens under its row on Apps (a sheet only when there's no row) |
+| Spending & travel | `habits` | drawer › Spending & travel |
+| Shop | `shop` | a section on Spending & travel |
+| Network | `network` | a section on Settings › Memory |
+| Settings | `settings-top` | the drawer's gear |
+| Theta's screen | `live` | a browser card in the chat |
+| Agent sheet | `agent-edit` | drawer › New agent; Personalization; the chat's ••• menu |
+
+Settings pages (each opens from a row on the Settings list, or is shown inside another):
+
+| Page | Id | How you get there |
+|---|---|---|
+| Profile | `profile` | Settings › Profile |
+| Personalization | `personalize` | Settings › Personalization |
+| Places | `places` | Settings › Places |
+| Memory | `memory` | Settings › Memory |
+| Chips | `chips` | Settings › Chips |
+| Notifications | `notifications` | Settings › Notifications |
+| Data and storage | `data` | Settings › Data & Usage |
+| Usage | `usage` | inside Data and storage |
+| Workers settings | `agentwork` | a section on the Settings list |
+| Approval gates | `security` | Settings › Approval Gates |
+| App settings | `connections` | sections at the end of Apps |
+| General | `general` | Settings › Look; Settings › Primary Model |
