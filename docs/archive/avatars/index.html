@@ -1,0 +1,183 @@
+<title>Theta Avatar Archive</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{--bg:#000;--panel:rgba(255,255,255,.05);--line:rgba(255,255,255,.08);--fg:#eef1f6;--muted:#8b919c;--accent:#4fd3ff;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-serif;font-size:14px;line-height:1.45}
+.wrap{max-width:1180px;margin:0 auto;padding-block:24px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font-size:26px;margin:0 0 6px}
+.lede{color:var(--muted);max-width:72ch;margin:0 0 14px}
+nav.toc{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+nav.toc a{font-size:12px;color:var(--fg);text-decoration:none;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.04)}
+h2{font-size:18px;margin:34px 0 4px;scroll-margin-top:12px}
+.sub{color:var(--muted);margin:0 0 12px;max-width:72ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.tile{background:#000;border:1px solid var(--line);border-radius:16px;padding:8px;text-align:left;color:var(--fg);font:inherit;cursor:pointer;min-width:0}
+.tile:hover{border-color:rgba(79,211,255,.45)}
+.tile canvas{width:100%;aspect-ratio:1/1;display:block}
+.tile b{display:block;font-size:13px;margin-top:4px}
+.tile span{display:block;font-size:11px;color:var(--muted)}
+.big{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+@media (max-width:820px){.big{grid-template-columns:minmax(0,1fr)}}
+.stage{background:#000;border:1px solid var(--line);border-radius:22px;padding:10px;min-width:0}
+.stage canvas{width:100%;aspect-ratio:1/1;display:block;max-height:62vh}
+.panel{display:grid;gap:12px}
+.grp{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:12px 14px;min-width:0}
+.sec{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{font:inherit;font-size:12px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--fg);cursor:pointer}
+.chips button[aria-pressed=true]{background:#fff;color:#000;border-color:#fff}
+.links{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.links a{display:grid;gap:2px;padding:12px 14px;border-radius:16px;border:1px solid var(--line);background:var(--panel);color:var(--fg);text-decoration:none}
+.links a b{font-size:14px}.links a span{font-size:12px;color:var(--muted)}
+.dl{display:flex;flex-wrap:wrap;gap:8px}
+.dl button{font:inherit;font-size:13px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--fg);cursor:pointer}
+.note{color:var(--muted);font-size:12px;margin-top:8px}
+code{font-size:12px;color:#cfd6e2}
+</style>
+
+<div class="wrap">
+  <h1>Theta avatar archive</h1>
+  <p class="lede">Every avatar and animation retired when the crew grid became Theta's look, kept here working. Tap any tile to replay its opening. The engines are the app's own code as it last ran them, and they're saved in the repo under <code>docs/archive/avatars/</code>.</p>
+  <nav class="toc" aria-label="Sections">
+    <a href="#play">Play with one</a><a href="#default">Default globes</a><a href="#marble">Marble</a><a href="#forms">Forms</a>
+    <a href="#openings">Openings</a><a href="#dots">Dot shapes</a><a href="#props">Acting props</a><a href="#labs">The labs</a><a href="#save">Save the code</a>
+  </nav>
+
+  <h2 id="play">Play with one</h2>
+  <p class="sub">Any style, any dot shape, any color, in any state.</p>
+  <div class="big">
+    <div class="stage"><canvas id="hero" aria-label="The chosen avatar, animated"></canvas></div>
+    <div class="panel">
+      <div class="grp"><p class="sec">Style</p><div class="chips" id="pStyle"></div></div>
+      <div class="grp"><p class="sec">Dots (Default styles)</p><div class="chips" id="pDot"></div></div>
+      <div class="grp"><p class="sec">State</p><div class="chips" id="pState"></div></div>
+      <div class="grp"><p class="sec">Color</p><div class="chips" id="pColor"></div></div>
+      <div class="grp"><p class="sec">Opening</p><div class="chips" id="pOpen"></div></div>
+    </div>
+  </div>
+
+  <h2 id="default">Default globes</h2>
+  <p class="sub">The first family: globes made of dots, each moving its own way.</p>
+  <div class="grid" id="gDefault"></div>
+
+  <h2 id="marble">Marble</h2>
+  <p class="sub">Generation 8: light inside glass. Each one ignites when it opens.</p>
+  <div class="grid" id="gMarble"></div>
+
+  <h2 id="forms">Forms</h2>
+  <p class="sub">Generation 9: ten shapes, each with its own opening animation.</p>
+  <div class="grid" id="gForms"></div>
+
+  <h2 id="openings">Openings</h2>
+  <p class="sub">How Theta appeared when the app started. Tap to play again.</p>
+  <div class="grid" id="gOpen"></div>
+
+  <h2 id="dots">Dot shapes</h2>
+  <p class="sub">What the Default globes could be made of.</p>
+  <div class="grid" id="gDots"></div>
+
+  <h2 id="props">Acting props</h2>
+  <p class="sub">What agents and workers acted out while they worked: one prop per kind of step, in each family's look.</p>
+  <div class="grid" id="gProps"></div>
+
+  <h2 id="labs">The labs</h2>
+  <p class="sub">The design pages these came from, and the rest of this round's experiments.</p>
+  <div class="links">
+    <a href="https://claude.ai/artifact/VyYrustE76xJXq3pRRsGiH" target="_blank" rel="noopener"><b>Gen 9 lab</b><span>Lattice, Crystal, Swarm, Wave and Orbits, in depth</span></a>
+    <a href="https://claude.ai/artifact/41dzAHhtNUWrZNaa5FjKGF" target="_blank" rel="noopener"><b>Agent shapes</b><span>The shapes agents could take</span></a>
+    <a href="https://claude.ai/artifact/VjbEjaXjG459LdBaBwAXwP" target="_blank" rel="noopener"><b>Activity props</b><span>The proposal for the acting props</span></a>
+    <a href="https://claude.ai/artifact/YcG9zt1TbePdaNxK2eNQKw" target="_blank" rel="noopener"><b>Orbit tree: engine room</b><span>The 3D tree of Theta, agents and workers</span></a>
+    <a href="https://claude.ai/artifact/TUCMHqnEGsSfSde8x6cSTV" target="_blank" rel="noopener"><b>Orbit tree: crew</b><span>The 2D crew, best of six graded rounds</span></a>
+    <a href="https://claude.ai/artifact/7BPaWPgfCJHG5MXy8F1xo7" target="_blank" rel="noopener"><b>Gen 10: the crew grid</b><span>What Theta looks like now</span></a>
+    <a href="https://claude.ai/artifact/JP79cXcnt7FYBwfKTAM6T5" target="_blank" rel="noopener"><b>Page review</b><span>The 32 screens and your picks</span></a>
+  </div>
+
+  <h2 id="save">Save the code</h2>
+  <p class="sub">Each engine as a file, to keep outside the app.</p>
+  <div class="dl" id="dl"></div>
+  <p class="note" id="dlNote"></p>
+</div>
+
+<script src="hdr.js"></script>
+<script src="orb.js"></script>
+<script src="orb8.js"></script>
+<script src="orb9.js"></script>
+<script src="props.js"></script>
+<script>
+(() => {
+"use strict";
+const $ = id => document.getElementById(id);
+const mk = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+const O = window.ThetaOrb;
+if (!O) { document.querySelector(".lede").textContent = "The engines didn't load."; return; }
+const DEFAULT = [["Urchin", "urchin", "spines that pour out as it talks"], ["Precision", "precision", "twice the dots, finer"], ["Lumen", "lumen", "an inner light and a bright rim"],
+  ["Flow", "flow", "dots that drift in currents"], ["Signal", "signal", "rays from the rim"], ["Rings", "rings", "rings around the globe"]];
+const MARBLE = [["Ribbons", "ribbons"], ["Horizon", "horizon"], ["Plasma", "plasma"], ["Liquid", "liquid"], ["Nebula", "nebula"]];
+const FORMS = [["Grid", "grid"], ["Rain", "rain"], ["Facet", "facet"], ["Shards", "shards"], ["Flock", "flock"], ["Fireflies", "fireflies"], ["Field", "field"], ["Strings", "strings"], ["Atom", "atom"], ["Orrery", "orrery"]];
+const DOTS = [["Circles", "circle"], ["Stars", "star"], ["Diamonds", "diamond"], ["Hexagons", "hexagon"], ["Triangles", "triangle"], ["Squares", "square"], ["Pentagons", "pentagon"],
+  ["Nodes", "node"], ["Motes", "mote"], ["Binary", "binary"], ["Circuitry", "circuit"]];
+const COLORS = ["#4fd3ff", "#b07cff", "#ff6fae", "#f2a64c", "#3fe08a", "#ff5a4f", "#ffffff"];
+const STATES = [["Idle", "idle"], ["Thinking", "thinking"], ["Speaking", "speaking"], ["Waiting", "waiting"]];
+
+function tile(box, name, sub, opt, onTap) {
+  const t = mk("button", "tile"); t.type = "button"; const c = mk("canvas"); c.setAttribute("aria-hidden", "true");
+  t.append(c, mk("b", null, name), mk("span", null, sub || "")); box.append(t);
+  const o = O.mount(c, Object.assign({dots: 260, scale: 0.95, glow: 0.9, maxDpr: 2}, opt));
+  t.onclick = () => onTap ? onTap(o) : o.opening(opt.style && O.styles && false ? "converge" : "converge", null, 1);
+  return o;
+}
+for (const [n, s, d] of DEFAULT) tile($("gDefault"), n, d, {style: s});
+for (const [n, s] of MARBLE) tile($("gMarble"), n, "light in glass", {style: s});
+for (const [n, s] of FORMS) tile($("gForms"), n, "its own opening", {style: s});
+const OPEN = [["Converge", "converge", "urchin", "dots fly in from the dark"], ["Signal", "signal", "urchin", "a signal, then the globe"],
+  ["Sweep", "sweep", "ribbons", "light sweeps the screen, then ignites"], ["Ignite", "converge", "plasma", "a Marble lights from within"], ["Form", "converge", "orrery", "a Form plays its own"]];
+for (const [n, k, s, d] of OPEN) { const o = tile($("gOpen"), n, d, {style: s}, o2 => o2.opening(k, null, 1)); setTimeout(() => o.opening(k, null, 1), 300); }
+for (const [n, d] of DOTS) tile($("gDots"), n, "a Default globe", {style: "urchin", shape: d});
+
+// the acting props: one per kind of step, cycling through the families' looks
+const P = window.ThetaProps;
+if (P && P.mount) {
+  const fams = [["urchin", "Default"], ["ribbons", "Marble"], ["flock", "Forms"]];
+  (P.KINDS || []).forEach((k, i) => {
+    const [style, fam] = fams[i % fams.length];
+    const t = mk("div", "tile"); const c = mk("canvas"); t.append(c, mk("b", null, k[0].toUpperCase() + k.slice(1)), mk("span", null, fam + " look")); $("gProps").append(t);
+    P.mount(c, {style, color: COLORS[i % COLORS.length], kind: k});
+  });
+} else $("gProps").append(mk("p", "sub", "The props engine didn't load."));
+
+// the big one
+const hero = O.mount($("hero"), {dots: 520, scale: 1, glow: 1, maxDpr: 2, hdr: true});
+const cur = {style: "urchin", shape: "circle", color: COLORS[0], state: "idle"};
+function apply(replay) { Object.assign(hero.opt, {style: cur.style, shape: cur.shape, color: cur.color}); hero._lk = null; hero.setState(cur.state); if (replay) hero.opening("converge", null, 1); }
+function chips(box, list, key, after) {
+  for (const [n, v] of list) { const b = mk("button", null, n); b.type = "button"; b.dataset.v = v;
+    b.onclick = () => { cur[key] = v; [...box.children].forEach(x => x.setAttribute("aria-pressed", x.dataset.v === v)); after && after(v); };
+    b.setAttribute("aria-pressed", cur[key] === v); box.append(b); }
+}
+chips($("pStyle"), DEFAULT.map(([n, s]) => [n, s]).concat(MARBLE, FORMS), "style", () => apply(true));
+chips($("pDot"), DOTS, "shape", () => apply(false));
+chips($("pState"), STATES, "state", () => apply(false));
+chips($("pColor"), COLORS.map((c, i) => [["Cyan", "Violet", "Pink", "Amber", "Green", "Red", "White"][i], c]), "color", () => apply(false));
+for (const [n, k] of [["Converge", "converge"], ["Signal", "signal"], ["Sweep", "sweep"]]) { const b = mk("button", null, n); b.type = "button"; b.onclick = () => hero.opening(k, null, 1); $("pOpen").append(b); }
+apply(true);
+// speaking needs a voice: pulse it while that state is on
+setInterval(() => { if (cur.state === "speaking") hero.pulse(0.3 + Math.random() * 0.4); }, 220);
+
+// save the code (the viewer's own download, when the page is allowed to offer one)
+const FILES = [["orb.js", "the globes, dots and openings"], ["orb8.js", "Marble"], ["orb9.js", "Forms"], ["props.js", "the acting props"], ["hdr.js", "the HDR glow"]];
+(async () => {
+  let dl = null;
+  try { dl = window.claude && claude.use ? await claude.use("downloads") : null; } catch (e) { dl = null; }
+  for (const [f, what] of FILES) {
+    const b = mk("button", null, f); b.type = "button"; b.title = what; $("dl").append(b);
+    b.onclick = async () => {
+      if (!dl) { $("dlNote").textContent = "Saving files isn't available here. The same files are in the repo under docs/archive/avatars/."; return; }
+      try { const r = await fetch(f); const data = await r.text(); await dl.save({filename: f, data}); $("dlNote").textContent = "Saved " + f + "."; }
+      catch (e) { $("dlNote").textContent = "Didn't save " + f + "."; }
+    };
+  }
+  if (!dl) $("dlNote").textContent = "The same files are in the repo under docs/archive/avatars/.";
+})();
+})();
+</script>
