@@ -229,6 +229,17 @@
     composer.classList.toggle("has-text", ta.value.trim().length > 0);
   }
   ta.addEventListener("input", sizeTa);
+  // Living Dots: the dot field reacts while typing here (a gentle brightening ripple
+  // toward the center, via dots.js fieldPulse) and glows steadily while voice input is
+  // held (the #voice overlay is visible while listening). The field itself is painted
+  // by the shared gridField() above; this only feeds it the two signals.
+  ta.addEventListener("input", () => { const D = window.ThetaDots; if (D && D.fieldPulse) D.fieldPulse(); });
+  const voiceEl = $("voice");
+  if (voiceEl && window.MutationObserver) {
+    const syncVoice = () => { const D = window.ThetaDots; if (D && D.fieldVoice) D.fieldVoice(!voiceEl.hidden); };
+    new MutationObserver(syncVoice).observe(voiceEl, {attributes: true, attributeFilter: ["hidden"]});
+    syncVoice();
+  }
   ta.addEventListener("keydown", e => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendHome(); }
   });

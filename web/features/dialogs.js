@@ -36,6 +36,9 @@
   }
   function opened(e) {
     if (open.some(o => o.el === e)) return;
+    // a sheet re-opened inside a drag fling's window: cancel the pending close
+    if (e._flingT) { clearTimeout(e._flingT); e._flingT = null; e.style.transition = ""; e.style.transform = "";
+      const s = document.getElementById("scrim"); if (s) { s.style.transition = ""; s.style.opacity = ""; } }
     open.push({el: e, from: document.activeElement});
     setInert();
     requestAnimationFrame(() => {
@@ -72,7 +75,11 @@
   const watch = new MutationObserver(list => {
     for (const m of list) {
       if (m.type === "attributes" && m.target.matches && m.target.matches(SEL)) (m.target.hidden ? closed : opened)(m.target);
-      for (const n of m.addedNodes || []) if (n.nodeType === 1 && n.matches(SEL)) { if (!n.hidden) opened(n); }
+      for (const n of m.addedNodes || []) if (n.nodeType === 1) {
+        if (n.matches(SEL)) { if (!n.hidden) opened(n); }
+        if (n.matches(".sheet.bottom")) dragToClose(n); // bottom sheets built later get drag-to-dismiss too
+        if (n.querySelectorAll) for (const d of n.querySelectorAll(".sheet.bottom")) dragToClose(d);
+      }
     }
     keepFocus();
   });
@@ -114,24 +121,65 @@
     }
   });
 
-  // bottom sheets: drag the grab handle (or the top of the sheet) down to close
+  // bottom sheets: drag the grab handle (or the top of the sheet) down to close, with
+  // rubber-banding past the top detent (dragging up meets resistance instead of moving the
+  // sheet), a spring snap-back on release, and the scrim dimming with the drag. A fast downward
+  // fling closes it even short of the 80px line; a slow drag needs past it. The close itself
+  // still goes through close() below, so the sheet's own cleanup runs — and a pending fling is
+  // cancelled if the sheet re-opens inside the fling window (opened() clears _flingT).
+  // The 250ms hide timer in app.js closeSheetEl is already cancelled on re-open (openSheet
+  // clears e._closeT), so a sheet re-opened inside that window is not hidden again.
+  const RM = matchMedia("(prefers-reduced-motion: reduce)");
+  const SHEET_SPRING = "cubic-bezier(0.22, 1, 0.36, 1)";
   function dragToClose(sheet) {
     if (sheet._drag) return; sheet._drag = true;
-    let y0 = null, dy = 0;
+    let y0 = null, dy = 0, lastDy = 0, lastT = 0, dragging = false;
+    const scrimOf = () => document.getElementById("scrim");
     sheet.addEventListener("pointerdown", e => {
+      if (sheet._flingT) { clearTimeout(sheet._flingT); sheet._flingT = null; sheet.style.transition = ""; sheet.style.transform = ""; }
+      if (sheet._paintT) { clearTimeout(sheet._paintT); sheet._paintT = null; }
+      if (e.button != null && e.button !== 0) return;
       const r = sheet.getBoundingClientRect();
       if (e.clientY - r.top > 56 && !e.target.closest(".grab")) return;  // only from the top strip, so lists still scroll
-      y0 = e.clientY; dy = 0; sheet.style.transition = "none";
+      y0 = e.clientY; dy = 0; lastDy = 0; lastT = performance.now(); dragging = false;
       try { sheet.setPointerCapture(e.pointerId); } catch (err) {}
     });
     sheet.addEventListener("pointermove", e => {
       if (y0 == null) return;
-      dy = Math.max(0, e.clientY - y0); sheet.style.transform = `translateY(${dy}px)`;
+      const raw = e.clientY - y0;
+      if (!dragging) { if (Math.abs(raw) < 4) return; dragging = true; sheet.style.transition = "none"; }
+      lastDy = dy; lastT = performance.now();
+      dy = raw < 0 ? raw * 0.3 : raw; // rubber-band past the top detent
+      if (!RM.matches) {
+        sheet.style.transform = `translateY(${dy.toFixed(1)}px)`;
+        const s = scrimOf();
+        if (s && !s.hidden) s.style.opacity = String(Math.max(0, 1 - Math.max(0, dy) / sheet.getBoundingClientRect().height));
+      }
     });
     const end = () => {
       if (y0 == null) return;
-      y0 = null; sheet.style.transition = ""; sheet.style.transform = "";
-      if (dy > 80) close(sheet);
+      const vel = (dy - lastDy) / Math.max(1, performance.now() - lastT); // px per ms, last segment
+      y0 = null;
+      const s = scrimOf();
+      const clearPaint = () => { sheet.style.transition = ""; sheet.style.transform = ""; if (s) { s.style.transition = ""; s.style.opacity = ""; } };
+      if (dy > 80 || vel > 0.5) {
+        if (RM.matches) { clearPaint(); close(sheet); return; }
+        sheet.style.transition = `transform .26s ${SHEET_SPRING}`;
+        sheet.style.transform = "translateY(110%)";
+        if (s && !s.hidden) { s.style.transition = "opacity .26s ease"; s.style.opacity = "0"; }
+        sheet._flingT = setTimeout(() => {
+          sheet._flingT = null;
+          if (sheet.hidden || sheet.style.transform !== "translateY(110%)") return; // re-opened meanwhile
+          clearPaint(); close(sheet);
+        }, 260);
+      } else {
+        if (!RM.matches) {
+          sheet.style.transition = `transform .32s ${SHEET_SPRING}`;
+          sheet.style.transform = "";
+          if (s && !s.hidden) { s.style.transition = "opacity .32s ease"; s.style.opacity = ""; }
+          sheet._paintT = setTimeout(() => { sheet._paintT = null; clearPaint(); }, 340);
+        } else clearPaint();
+      }
     };
     sheet.addEventListener("pointerup", end); sheet.addEventListener("pointercancel", end);
   }

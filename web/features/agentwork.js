@@ -243,7 +243,7 @@ button.wk-card { cursor: pointer; }
   };
   const STATE = {running: "working", done: "done", stopped: "stopped", failed: "didn't finish"};
 
-  let seq = 0, pillEl = null, headDone = false;
+  let seq = 0, pillEl = null, headDone = false, prevRunning = new Set();
   const sh = T.sheet("workers", "Workers", () => { buildHeadOnce(); render(); });
   // Built lazily on first open, not at load: this file loads before drawer.js, so
   // T.drawerButton() only exists by the time a user can open the sheet.
@@ -302,6 +302,10 @@ button.wk-card { cursor: pointer; }
   function activeCard(j) {
     const c = el("button", "wk-card"); c.type = "button";
     const orb = el("div", "wk-orbit"); orb.setAttribute("aria-hidden", "true");
+    // Celestial micro-orbit: the base spin is the inline wkOrbit (2.4 s); a live tool call
+    // (the doing line is showing) speeds it up via .is-busy (A-living.css retimes it to
+    // 1.1 s). A worker that finishes settles via its DONE row instead (.wk-just-done).
+    if (j.doing) orb.classList.add("is-busy");
     const sat = el("b"); sat.append(el("i"));
     orb.append(el("i"), sat);
     const t = el("div", "wk-grow");
@@ -321,8 +325,11 @@ button.wk-card { cursor: pointer; }
   }
   function doneRow(j) {
     const r = el("button", "wk-histrow"); r.type = "button";
-    r.append(el("span", "wk-check", "✓"),
-      el("span", null, [j.title, j.address, STATE[j.state] || j.state, fmtRel(j.ended || j.started)].filter(Boolean).join(" · ")));
+    // slim history row: title + a clean relative time from when it finished (started as
+    // fallback). No address — "w1.theta@home · d..." truncated the row — and no "done"
+    // label: the ✓ already says it. Stopped / failed rows keep their state word.
+    const bits = [j.title, j.state && j.state !== "done" ? (STATE[j.state] || j.state) : null, fmtRel(j.ended || j.started)].filter(Boolean);
+    r.append(el("span", "wk-check", "✓"), el("span", null, bits.join(" · ")));
     r.addEventListener("click", () => { if (T.workersOpenJob) T.workersOpenJob(j.id); });
     return r;
   }
@@ -375,8 +382,15 @@ button.wk-card { cursor: pointer; }
     box.append(el("div", "wk-sec", "Done"));
     if (done.length) {
       const hist = el("div", "wk-hist");
-      for (const j of done.slice(0, 20)) hist.append(doneRow(j));
+      for (const j of done.slice(0, 20)) {
+        const r = doneRow(j);
+        // a worker that was running on the last render and is done now settles gently
+        // into the history (fade + drop, check breathes once — A-living.css .wk-just-done)
+        if (prevRunning.has(j.id)) r.classList.add("wk-just-done");
+        hist.append(r);
+      }
       box.append(hist);
     } else box.append(el("p", "wk-note", "No finished workers yet."));
+    prevRunning = new Set(running.map(j => j.id));
   }
 })();

@@ -1,20 +1,16 @@
 /* projects: the Workspaces screen (server/projects.py, server/watches.py, server/workspaces.py).
  * iOS-native layout: a "Workspaces" header with a = drawer button and a circular dark-glass + (new Workspace), a
- * Workspaces | Watching | Artifacts segmented control, glass cards on a #000 canvas, clean bottom safe-area
- * spacing (no pill composer: the sheet is a list, and the chat composer is one drawer tap away).
- * - Workspaces: one card per workspace — title, a clean 1–2 line summary derived from its
- *   own instructions (first non-blank line, verbatim, truncated; no summary line at all
- *   when there is none — nothing is invented), and compact metadata
- *   ("2 files · 1 artifact · 1 thread · 5m ago"). Running workers pin to the top of the
- *   tab with live micro-orbit avatars; finished workers collapse to slim history rows.
+ * Workspaces | Watching segmented control (Artifacts lives on its own top-level page, not as a tab here),
+ * glass cards on a #000 canvas, clean bottom safe-area spacing (no pill composer: the sheet is a list, and
+ * the chat composer is one drawer tap away).
+ * - Workspaces: one card per workspace — a glowing color dot, title, chevron, and compact metadata
+ *   ("2 files · 1 artifact · 5m ago"). The workspace's instructions are never shown on the card (they are
+ *   still the workspace's instructions; they just don't render here). Running workers pin to the top under
+ *   ACTIVE WORKERS with live micro-orbit avatars; finished workers collapse to slim history rows.
  *   Legacy research projects (server/projects.py) merge in below as slim "Research" rows
  *   — tap one to ask Theta about it, as before — their goal is clamped to two lines,
  *   never dumped raw onto a card.
  * - Watching: what Theta keeps an eye on (news, topics, prices), the last price it read, and Stop.
- * - Artifacts: every artifact across workspaces (title, kind, version, workspace,
- *   last-active), from the single GET /api/artifacts list (global artifacts included,
- *   workspace_name null for those). Tap a row to open its workspace — or, for a global
- *   artifact, the artifact sheet directly (T.workspace.openArtifact).
  * Tap a workspace card to open it; tap an artifact row to open its workspace.
  * DOM nodes only, never innerHTML. Uses window.Theta. */
 (() => {
@@ -122,10 +118,21 @@
   }
 
   // ---- state ---------------------------------------------------------------
-  let tab = "workspaces"; // Workspaces | Watching | Artifacts; kept across opens
+  let tab = "workspaces"; // Workspaces | Watching; kept across opens. A stale "artifacts"
+  // value (from before the Artifacts tab was removed) falls back to Workspaces in
+  // render(), so the UI can never strand on a dead tab.
   let data = {list: [], watches: [], legacy: [], workers: []};
-  let artCache = [], artState = "idle"; // idle | loading | done | error
   let seq = 0, panelEl = null;
+
+  // The workspace card's glowing dot: one of the three dot-language colors
+  // (cyan / violet / mint), picked deterministically from the workspace id so a
+  // workspace keeps the same dot every time. No color is stored anywhere.
+  const WS_COLORS = ["#4fd3ff", "#b18cff", "#3fe6a8"];
+  function wsColor(id) {
+    let h = 0; const s = String(id == null ? "" : id);
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return WS_COLORS[h % WS_COLORS.length];
+  }
 
   const num = v => (typeof v === "number" ? v : (Array.isArray(v) ? v.length : 0));
   function fmtRel(ts) {
@@ -136,9 +143,10 @@
     if (s < 86400 * 7) return Math.floor(s / 86400) + "d ago";
     return new Date(ms).toLocaleDateString([], {month: "short", day: "numeric"});
   }
-  // The 1–2 line summary: the workspace's own first instructions line (or summary,
-  // if the API ever carries one), verbatim, truncated at a word boundary. No summary
-  // line at all when there is nothing to derive it from — never invented.
+  // The 1–2 line summary for a legacy research row: the project's own goal, verbatim,
+  // truncated at a word boundary. No summary line at all when there is nothing to derive
+  // it from — never invented. (Workspace cards no longer show a summary: their
+  // instructions stay off the card.)
   function cleanSummary(text) {
     const first = String(text || "").split("\n").map(s => s.trim()).find(Boolean) || "";
     if (!first) return "";
@@ -152,9 +160,7 @@
     const counts = w.counts || {};
     const nFiles = counts.files != null ? num(counts.files) : num(w.files);
     const nArts = counts.artifacts != null ? num(counts.artifacts) : num(w.artifacts);
-    const nThreads = counts.threads != null ? num(counts.threads) : num(w.threads);
-    return [nFiles + " file" + (nFiles === 1 ? "" : "s"), nArts + " artifact" + (nArts === 1 ? "" : "s"),
-      nThreads + " thread" + (nThreads === 1 ? "" : "s")].join(" · ")
+    return [nFiles + " file" + (nFiles === 1 ? "" : "s"), nArts + " artifact" + (nArts === 1 ? "" : "s")].join(" · ")
       + (w.updated_at ? " · " + fmtRel(w.updated_at) : "");
   }
   const openWorkspace = id => {
@@ -164,7 +170,6 @@
 
   // ---- data ------------------------------------------------------------------
   async function loadAll() {
-    artCache = []; artState = "idle";
     if (T.state.demo) {
       const now = Date.now() / 1000;
       data = {
@@ -181,9 +186,6 @@
         workers: [{id: "w1", title: "Sony WH-1000XM6", state: "done", address: "w1.theta@home", started: now - 3600, ended: now - 3000},
           {id: "w2", title: "Bose QC Ultra", state: "running", address: "w2.theta@home", started: now - 600}],
       };
-      // the demo workspace's one artifact (mirrors workspace.js DEMO.artifacts)
-      artCache = [{id: 1, workspace_id: "demo", title: "Cover Letter", version: 1, kind: "markdown", created_at: now - 300, _wsName: "Job hunt"}];
-      artState = "done";
       return;
     }
     const [list, watches, legacy, workers] = await Promise.all([
@@ -194,20 +196,15 @@
     ]);
     data = {list, watches, legacy, workers};
   }
-  // One call: GET /api/artifacts lists every artifact (all workspaces + global),
-  // newest first, each row carrying workspace_name (null for a global artifact).
-  async function loadArtifacts() {
-    const j = await T.api("/api/artifacts?limit=50");
-    return (j.artifacts || []).slice(0, 50);
-  }
 
   // ---- render ------------------------------------------------------------------
   async function render() {
     buildHeadOnce();
+    if (tab !== "workspaces" && tab !== "watching") tab = "workspaces"; // stale tab (e.g. "artifacts") can never strand the UI
     const my = ++seq;
     const box = el("div", "pj");
     const seg = el("div", "pj-seg"); seg.setAttribute("role", "tablist"); seg.setAttribute("aria-label", "Projects sections");
-    const TABS = [["workspaces", "Workspaces"], ["watching", "Watching"], ["artifacts", "Artifacts"]];
+    const TABS = [["workspaces", "Workspaces"], ["watching", "Watching"]];
     for (const [id, label] of TABS) {
       const b = el("button", null, label); b.type = "button"; b.setAttribute("role", "tab");
       b.setAttribute("aria-selected", String(tab === id));
@@ -231,22 +228,24 @@
   function renderPanel() {
     if (!panelEl || !panelEl.isConnected) return;
     const p = panelEl; p.replaceChildren();
-    if (tab === "workspaces") workspacesPanel(p);
-    else if (tab === "watching") watchingPanel(p);
-    else artifactsPanel(p);
+    if (tab === "watching") watchingPanel(p);
+    else workspacesPanel(p); // any unknown tab falls back to Workspaces
   }
 
   function workspacesPanel(p) {
     const running = data.workers.filter(j => j.state === "running");
     const done = data.workers.filter(j => j.state !== "running");
     if (running.length) {
-      p.append(el("div", "pj-sec", "Running now"));
+      p.append(el("div", "pj-sec", "Active Workers"));
       const strip = el("div", "pj-run");
       for (const j of running) strip.append(runningRow(j));
       p.append(strip);
     }
     if (!data.list.length) p.append(el("p", "pj-sub", "No workspaces yet. A workspace keeps one project's files, instructions and memory together."));
-    for (const w of data.list) p.append(wsCard(w));
+    else {
+      p.append(el("div", "pj-sec", "Workspaces"));
+      for (const w of data.list) p.append(wsCard(w));
+    }
     if (data.legacy.length) {
       p.append(el("div", "pj-sec", "Research"));
       for (const pr of data.legacy) p.append(legacyRow(pr));
@@ -263,10 +262,14 @@
     const c = el("div", "pj-card pj-ws"); c.setAttribute("role", "button"); c.tabIndex = 0;
     const row = el("div", "pj-row"), t = el("div", "pj-grow");
     t.append(el("b", null, w.name));
-    const sum = cleanSummary(w.summary || w.instructions);
-    if (sum) t.append(el("div", "pj-sum", sum));
+    // no summary line: the workspace's instructions are not rendered on the card
     t.append(el("div", "pj-meta", wsMeta(w)));
-    row.append(t, el("span", "pj-chev", "›"));
+    // the glowing color dot (size/shape in C-rows.css .pj-wsdot; the color is
+    // per-workspace data, so it rides inline — same pattern as app.js's avatar tint)
+    const dot = el("i", "pj-wsdot lv-breathe"); dot.setAttribute("aria-hidden", "true");
+    const color = wsColor(w.id != null ? w.id : w.name);
+    dot.style.background = color; dot.style.boxShadow = "0 0 8px " + color;
+    row.append(dot, t, el("span", "pj-chev", "›"));
     c.append(row);
     c.addEventListener("click", () => openWorkspace(w.id));
     c.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openWorkspace(w.id); } });
@@ -318,41 +321,4 @@
     }
   }
 
-  function artifactsPanel(p) {
-    if (artState === "done") {
-      if (!artCache.length) p.append(el("p", "pj-sub", "No artifacts yet. Artifacts saved in a workspace show up here."));
-      for (const a of artCache) p.append(artRow(a));
-      return;
-    }
-    if (artState === "error") { p.append(el("p", "pj-sub", "Couldn't load artifacts.")); return; }
-    p.append(el("p", "pj-sub", "Loading artifacts…"));
-    if (artState === "loading") return;
-    artState = "loading";
-    const my = seq;
-    loadArtifacts().then(rows => {
-      artCache = rows; artState = "done";
-      if (my === seq && tab === "artifacts") renderPanel();
-    }).catch(() => {
-      artState = "error";
-      if (my === seq && tab === "artifacts") renderPanel();
-    });
-  }
-  function artRow(a) {
-    const c = el("div", "pj-card pj-ws"); c.setAttribute("role", "button"); c.tabIndex = 0;
-    const row = el("div", "pj-row"), t = el("div", "pj-grow");
-    t.append(el("b", null, a.title));
-    t.append(el("div", "pj-meta", [a.kind, a.workspace_name || a._wsName || "Global", a.created_at ? fmtRel(a.created_at) : ""].filter(Boolean).join(" · ")));
-    row.append(t, el("span", "pj-ver", "v" + a.version), el("span", "pj-chev", "›"));
-    c.append(row);
-    // A workspace artifact opens its workspace; a global artifact (workspace_id "")
-    // has no workspace to open, so the artifact sheet opens directly.
-    const open = () => {
-      if (a.workspace_id) { openWorkspace(a.workspace_id); return; }
-      if (T.workspace && T.workspace.openArtifact) T.workspace.openArtifact(a);
-      else T.toast("Couldn't open that artifact.");
-    };
-    c.addEventListener("click", open);
-    c.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
-    return c;
-  }
 })();

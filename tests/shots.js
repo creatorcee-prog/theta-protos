@@ -1,6 +1,6 @@
 // Screenshots and smoke checks for the phone app (web/), in demo mode, at iPhone 14 size.
 //   node tests/shots.js                     # shots go to $SHOTS_DIR, default <tmp>/protos-shots
-// Serves web/ with `python3 -m http.server`, opens /?demo=1, walks splash -> home -> chat (working, mid-stream, done,
+// Serves web/ with `python3 -m http.server`, opens /?demo=1, walks home -> chat (working, mid-stream, done,
 // a proactive text) -> message actions (the action bar, copy, dislike reasons, source pills, editing) -> Connect apps
 // -> Settings, then the login screen (a 401 from a mocked API), a markdown safety check and the "..." button on a
 // desktop-sized page. Exits 1 on any console error, page error or failed check.
@@ -52,13 +52,26 @@ async function waitUp(url) {
       check(wide.length === 0, name + ": no horizontal overflow" + (wide.length ? ": " + wide.join(", ") : ""));
     };
 
+    // no < back button any more: the chat header's = opens the drawer, and Home in the
+    // drawer goes back (drawer.js falls back to history.back() when state.v === "chat")
+    const backFromChat = async p => {
+      if (await p.evaluate(() => document.getElementById("chat").hidden)) return;
+      const open = await p.evaluate(() => document.documentElement.classList.contains("drawer-open")
+        || document.documentElement.classList.contains("sb-open"));
+      if (!open) { await p.click("#chat .drawer-btn"); await sleep(400); }
+      await p.click('#drawer .drawer-row[data-page="home"]');
+      await p.waitForSelector("#home:not([hidden])"); await sleep(300);
+    };
+
     await page.goto(base + "/?demo=1");
-    await sleep(1300);
-    await shot("01-splash");
+    // no splash any more: the app opens straight into Home — no #splash element, no boot delay
+    const t0 = Date.now();
     await page.waitForSelector("#home:not([hidden])", {timeout: 8000});
-    await page.waitForSelector("#splash", {state: "hidden", timeout: 3000});
+    const homeMs = Date.now() - t0;
+    check(await page.evaluate(() => !document.getElementById("splash")),
+      "no splash on load: no #splash element, Home is the first screen (" + homeMs + " ms to Home)");
     await sleep(500);
-    await shot("02-home");
+    await shot("01-home");
     check(await page.evaluate(() => { const d = document.querySelector("#home-dots"); return !!d && d.getBoundingClientRect().width > 100 && getComputedStyle(document.querySelector("#home-orb")).display === "none"; }), "home shows the dot-matrix grid, not the globe");
     // the opening screen: the globe, Chat | Work mode pills, the Ask Theta... composer — and no tab bar anywhere
     check(await page.evaluate(() => document.querySelectorAll(".tabbar, .tb-float").length === 0), "no bottom tab bar elements render anywhere");
@@ -114,7 +127,7 @@ async function waitUp(url) {
     await page.evaluate(() => window.Theta.close()); await sleep(400);
     await page.click("#home-mode-chat"); await sleep(700);
     check(await page.evaluate(() => !document.getElementById("chat").hidden), "tapping Chat with an empty composer opens the persistent Primary Chat");
-    await page.click("#chat-back"); await page.waitForSelector("#home:not([hidden])"); await sleep(300);
+    await backFromChat(page);
 
     // chat: history, then a message that gets a long, streamed reply
     await page.click("#home-bot");
@@ -185,6 +198,25 @@ async function waitUp(url) {
     await page.evaluate(id => document.querySelector(`[data-key="m${id}"] .usage`).scrollIntoView({block: "center"}), last.id);
     await sleep(200);
     await shot("05b-token-line");
+    { // the header sits on a scrim above the thread, so the Theta title never collides with a bubble:
+      // with the thread at the top, and scrolled until the first bubble sits just below the title
+      // (messages do pass behind the scrim when scrolled further — that is the design — so the
+      // scrolled position pins the first bubble just under the title instead of under the header)
+      const overlap = await page.evaluate(() => {
+        const sc = document.querySelector("#chat .scroller");
+        const title = () => document.querySelector("#chat-name").getBoundingClientRect();
+        const hit = () => [...document.querySelectorAll("#thread .msg")].some(m => { const b = m.getBoundingClientRect(), t = title();
+          return b.left < t.right && b.right > t.left && b.top < t.bottom && b.bottom > t.top; });
+        sc.scrollTop = 0;
+        const atTop = hit();
+        const first = document.querySelector("#thread .msg");
+        sc.scrollTop += first.getBoundingClientRect().top - (title().bottom + 10); // first bubble to 10px below the title
+        const scrolled = hit();
+        sc.scrollTop = sc.scrollHeight; // back to the newest message
+        return {atTop, scrolled};
+      });
+      check(!overlap.atTop && !overlap.scrolled, "the Theta title never overlaps a message bubble, at the top or scrolled just under it: " + JSON.stringify(overlap));
+    }
 
     // a short reply lands whole (never streams)
     await page.fill("#c-text", "hey");
@@ -312,13 +344,26 @@ async function waitUp(url) {
     await page.click("#settings [data-close]");
     await page.waitForSelector("#settings", {state: "hidden"});
 
-    // Settings, from the avatar button on home
-    await page.click("#chat-back");
-    await page.waitForSelector("#home:not([hidden])");
-    await page.click("#home-me");
-    await page.waitForSelector("#settings:not([hidden])");
-    await sleep(500);
+    // Settings, from the gear in the drawer (the Home avatar button is gone)
+    await backFromChat(page);
+    // the new Settings top sheet: iOS rows with a monochrome icon, a live value and ›,
+    // Background Runner as a real switch on its row
+    await page.click("#home .drawer-btn"); await sleep(500);
+    await page.click('#drawer [aria-label="Settings"]');
+    await page.waitForSelector("#settings-top:not([hidden])");
+    await sleep(600);
     await shot("09-settings");
+    const stTop = await page.evaluate(() => ({rows: [...document.querySelectorAll("#settings-top .st-row")].map(r => r.textContent.replace(/\s+/g, " ").trim()),
+      icons: document.querySelectorAll("#settings-top .ios-ico").length,
+      vals: [...document.querySelectorAll("#settings-top .ios-val")].map(v => v.textContent),
+      runner: !!document.querySelector('#settings-top [aria-label="Background Runner"]')}));
+    check(stTop.rows.some(t => /Background Runner/.test(t)) && stTop.icons >= 5 && stTop.vals.some(v => /\$0\.25\/day/.test(v)) && stTop.runner,
+      "Settings opens on iOS rows with icons and live values, Background Runner as a switch: " + JSON.stringify(stTop));
+    // the old tabbed sheet is one tap deeper: Profile opens it, Back returns to its list
+    await page.click('#settings-top .st-row >> text=Profile');
+    await page.waitForSelector("#settings:not([hidden])");
+    await page.click("#settings-back");
+    await page.waitForSelector("#tab-root:not([hidden])");
     check(!(await page.isHidden("#tab-root")) && (await page.textContent("#set-me-name")).length > 0, "Settings opens on the list, with the profile card");
     const rows = await page.$$eval("#tab-root .nav-row span", e => e.map(x => x.textContent));
     check(["Personalization", "Memory", "Chips", "Workers and routines", "Profile", "Places", "Notifications", "Privacy and security", "Apps", "General", "Usage", "Data and storage", "Log out"].join() === rows.join(),
@@ -571,11 +616,18 @@ async function waitUp(url) {
       }));
       check(ms > 1200 && ms < 3000, "the glass globe's opening plays and finishes: " + ms + " ms");
     }
-    { // the keyboard: Escape closes a sheet and focus returns to the button that opened it
-      await p3.focus("#home-me"); await p3.keyboard.press("Enter"); await sleep(500);
+    { // the keyboard: Escape closes a sheet and focus returns to the control that had it
+      // (Settings opens from the drawer's gear; the drawer closes on navigate, the gear goes
+      // inert, and drawer.js hands focus back to the = button that opened the drawer — so
+      // focus lands on the Home = button, not on the gear, and never on the body)
+      await p3.click("#home .drawer-btn"); await sleep(500);
+      await p3.focus('#drawer [aria-label="Settings"]'); await p3.keyboard.press("Enter"); await sleep(500);
       await p3.keyboard.press("Escape"); await sleep(500);
-      const r = await p3.evaluate(() => ({hidden: document.getElementById("settings").hidden, back: document.activeElement && document.activeElement.id}));
-      check(r.hidden && r.back === "home-me", "Escape closes a sheet and puts focus back on what opened it" + (r.hidden && r.back === "home-me" ? "" : ": " + JSON.stringify(r)));
+      const r = await p3.evaluate(() => ({hidden: document.getElementById("settings-top").hidden,
+        back: document.activeElement && document.activeElement.getAttribute("aria-label"),
+        inHome: !!(document.activeElement && document.activeElement.closest("#home"))}));
+      check(r.hidden && r.back === "Menu" && r.inHome, "Escape closes a sheet and puts focus back on what opened it" + (r.hidden && r.back === "Menu" && r.inHome ? "" : ": " + JSON.stringify(r)));
+      await p3.evaluate(() => window.Theta.drawer.close()); await sleep(300);
     }
     await p3.click("#home-bot");
     await p3.waitForSelector("#thread .msg.a[data-id]");
@@ -684,9 +736,11 @@ async function waitUp(url) {
       await pd.click("#home-bot"); await pd.waitForSelector("#thread .dr", {timeout: 8000}).catch(() => {}); await sleep(900);
       const look = await pd.evaluate(() => { const u = document.querySelector("#thread .msg.u"), a = document.querySelector("#thread .msg.a"), h = getComputedStyle(document.querySelector(".chat-head"));
         return {bg: getComputedStyle(document.getElementById("chat")).backgroundColor, u: u && getComputedStyle(u).backgroundColor, a: a && getComputedStyle(a).backgroundColor,
-          head: h.backgroundImage, pill: document.getElementById("chat-name").getAttribute("aria-label"), more: !!document.querySelector("#chat-more canvas")}; });
+          head: h.backgroundImage, blur: h.backdropFilter, pill: document.getElementById("chat-name").getAttribute("aria-label"), more: !!document.querySelector("#chat-more canvas")}; });
       check(look.bg === "rgb(0, 0, 0)" && look.u === "rgb(10, 132, 255)" && look.a === "rgb(38, 38, 41)", "the chat is iMessage: black, blue for you, gray for Theta: " + JSON.stringify(look));
-      check(/linear-gradient\(rgba\(0, 0, 0, 0\.9\)/.test(look.head) && look.more, "the header is a small see-through fade (no bar), and the ... button is Theta's dots");
+      // the header fade is the scrim now (black-to-transparent + blur), not the old 0.9-stop gradient
+      check(/linear-gradient/.test(look.head) && /rgba\(0, 0, 0, 0\)/.test(look.head) && /blur\(12px\)/.test(look.blur || "") && look.more,
+        "the header is a scrim — a black-to-transparent fade + blur, no bar — and the ... button is Theta's dots: " + JSON.stringify({head: look.head, blur: look.blur}));
       check(/2 waiting for you/.test(look.pill || ""), "what's waiting (a draft and a question) orbits the pill: " + look.pill);
       await dshot("20-dots-chat");
       await pd.click("#chat-name"); await pd.waitForSelector(".dh-panel", {timeout: 3000}).catch(() => {}); await sleep(700);
@@ -743,6 +797,9 @@ async function waitUp(url) {
       check(/Sent the email to Dana Kim/.test(rm.receipt || "") && rm.op === "1", "and a receipt reads at once, 60 ms after the tap: " + JSON.stringify({receipt: rm.receipt, op: rm.op}));
       check(rm.p3 && /display-p3/.test(rm.dot || "") && /display-p3/.test(rm.col || ""), "on a P3 screen the dots' colors are Display P3: " + JSON.stringify({dot: rm.dot, col: rm.col}));
       { const f = path.join(OUT, "25-dots-still.png"); await pr.keyboard.press("Escape"); await sleep(200); await pr.screenshot({path: f}); console.log("shot " + f); }
+      // the voice-note bubble comes from demo history, which renders in pieces —
+      // wait for its canvas before reading, or the check races the render.
+      await pr.waitForSelector(".vn canvas", {timeout: 5000}).catch(() => {});
       await pr.evaluate(() => { const v = document.querySelector(".vn"); if (v) v.scrollIntoView({block: "center"}); }); await sleep(300);
       const vn = await pr.evaluate(() => { const v = document.querySelector(".vn"), c = v && v.querySelector("canvas");
         return {there: !!v, w: c ? c.width : 0, t: v && v.querySelector(".vn-time").textContent}; });
@@ -816,7 +873,7 @@ async function waitUp(url) {
         console.log("DEBUG", JSON.stringify(await pa.evaluate(() => ({home: !!document.querySelector("#home:not([hidden])"), drawer: document.documentElement.classList.contains("drawer-open"),
           agents: !!document.querySelector(".drawer-agents"),
           view: [...document.querySelectorAll(".view")].map(v => v.id + ":" + v.hidden), url: location.href, theta: !!window.Theta,
-          splash: document.getElementById("splash") && !document.getElementById("splash").hidden}))), ea);
+          splash: !!document.getElementById("splash")}))), ea);
         throw e; });
       await pa.click("#drawer .drawer-agents .ag-new"); await pa.waitForSelector("#agent-edit:not([hidden]) .ag-starts button", {timeout: 4000});
       await pa.click("#agent-edit .ag-starts button:first-child"); await sleep(200);
@@ -857,7 +914,7 @@ async function waitUp(url) {
         check(pos.vh - pos.box < 40, "the message box stays at the bottom of the screen: " + JSON.stringify(pos));
         await pa.fill("#c-text", "");
       }
-      await pa.click("#chat-back"); await pa.waitForSelector("#home:not([hidden])"); await sleep(400);
+      await backFromChat(pa);
       // the workers moved off Home to the top-level Workers screen: three sections, and
       // ACTIVE lists the running worker at its own address
       await pa.click("#home .drawer-btn"); await sleep(400);
@@ -868,6 +925,10 @@ async function waitUp(url) {
       check(wkr.pill === "1 running" && wkr.secs.join("|") === "Waiting for your OK|Active|Done"
         && wkr.active.some(t => /^w\d+\.[a-z0-9-]+@home · /.test(t)) && wkr.active.some(t => /Reading reviews/.test(t)),
         "Workers has its three sections and lists the running worker at its address with its live step: " + JSON.stringify(wkr));
+      // DONE rows are slim now: title + a relative time from when it finished, no address
+      const doneRows = await pa.evaluate(() => [...document.querySelectorAll("#workers .wk-histrow")].map(e => e.textContent));
+      check(doneRows.some(t => /Sony WH-1000XM6 · \d+[mh] ago/.test(t)) && !doneRows.some(t => /theta@home/.test(t)),
+        "DONE rows show title + a relative time, no address: " + JSON.stringify(doneRows));
       // workers-overflow regression (PR #11 follow-up)
       // the Workers screen used to overflow sideways at 390px (its .wk grid's implicit auto column sized
       // to the DONE rows' nowrap history line), and no shot() ran while it was open, so the suite's
@@ -887,7 +948,7 @@ async function waitUp(url) {
       const back = await pa.evaluate(() => ({name: document.querySelector("#chat-name span").textContent,
         leaked: [...document.querySelectorAll("#thread .msg.u")].some(e => e.textContent.includes("Any new roles"))}));
       check(back.name !== "Job hunter" && !back.leaked, "Home's globe opens Theta's own chat, without the agent's messages: " + JSON.stringify(back));
-      await pa.click("#chat-back"); await pa.waitForSelector("#home:not([hidden])");
+      await backFromChat(pa);
       await pa.click("#home .drawer-btn"); await sleep(400);
       await pa.click('#drawer .drawer-agents .ag-chip >> text=Job hunter'); await sleep(700);
       const again = await pa.evaluate(() => [...document.querySelectorAll("#thread .msg.u")].some(e => e.textContent.includes("Any new roles")));
@@ -896,14 +957,21 @@ async function waitUp(url) {
       { // Apps live in the drawer now (the Home apps row is gone with the feed): grouped
         // INTEGRATIONS / SYSTEM CONNECTIVITY, and Shop still opens from there
         await pa.evaluate(() => Theta.close && Theta.close()); await sleep(300);
-        await pa.evaluate(() => { const b = document.getElementById("chat-back"); if (b && !document.getElementById("chat").hidden) b.click(); }); await sleep(500);
+        await backFromChat(pa);
         await pa.waitForSelector("#home:not([hidden])");
         await pa.click("#home .drawer-btn"); await sleep(400);
         await pa.click('#drawer .drawer-row[data-page="apps"]'); await sleep(700);
         const apps = await pa.evaluate(() => ({secs: [...document.querySelectorAll("#apps .ax-sec")].map(e => e.textContent),
-          rows: [...document.querySelectorAll("#apps .ax-row b")].map(e => e.textContent)}));
-        check(apps.secs.join("|") === "Integrations|System connectivity" && apps.rows.length >= 4,
-          "Apps groups INTEGRATIONS and SYSTEM CONNECTIVITY with the connected apps: " + JSON.stringify(apps));
+          rows: [...document.querySelectorAll("#apps .ax-row b")].map(e => e.textContent),
+          icons: document.querySelectorAll("#apps .ax-row .app-ico svg").length,
+          letters: [...document.querySelectorAll("#apps .ax-row .ax-ic")].filter(e => !e.classList.contains("app-ico")).length,
+          subs: [...document.querySelectorAll("#apps .ax-row .ax-txt span")].map(e => ({t: e.textContent, trunc: e.scrollWidth > e.clientWidth + 1}))}));
+        check(apps.secs.join("|") === "Connected|Integrations|System connectivity" && apps.rows.length >= 4,
+          "Apps pins Connected at the top, then INTEGRATIONS and SYSTEM CONNECTIVITY: " + JSON.stringify(apps));
+        check(apps.icons === apps.rows.length && apps.letters === 0,
+          "every app row shows a monochrome SVG icon, no letter box: " + JSON.stringify({icons: apps.icons, rows: apps.rows.length, letters: apps.letters}));
+        check(apps.subs.every(s => !s.trunc),
+          "no app subtitle is cut off mid-word: " + JSON.stringify(apps.subs.filter(s => s.trunc)));
         await pa.evaluate(() => window.Theta.open("shop")); await pa.waitForSelector("#shop:not([hidden]) .sp-card", {timeout: 4000}).catch(() => {});
         const sh = await pa.evaluate(() => ({cards: [...document.querySelectorAll("#shop .sp-card > b")].map(b => b.textContent), stores: document.querySelectorAll("#shop .sp-stores button").length,
           had: document.querySelectorAll("#shop .sp-it.have").length, links: [...document.querySelectorAll("#shop .sp-it a")].every(a => a.href.startsWith("https://"))}));
@@ -935,7 +1003,7 @@ async function waitUp(url) {
         }));
         check(r.acting && r.lit > 2 && r.off && r.kinds === 10 && r.file === "file" && r.wait === "wait",
           "the typing globe acts out the step it's on (searching here), and stops for plain thinking: " + JSON.stringify(r));
-        await pa.evaluate(() => { const b = document.getElementById("chat-back"); if (b && !document.getElementById("chat").hidden) b.click(); }); await sleep(600);
+        await backFromChat(pa);
         // the Home workers block (and its acting-out props canvas) is gone with the feed: the live
         // step now shows on the Workers screen, asserted above — nothing to check for on Home
         const hm = await pa.evaluate(() => new Promise(res => {
@@ -1010,21 +1078,32 @@ async function waitUp(url) {
       const entry = await page.evaluate(() => ({title: (document.querySelector("#projects .pj-title") || {}).textContent,
         plus: !!document.querySelector("#projects .pj-plus"),
         tabs: [...document.querySelectorAll("#projects .pj-seg button")].map(b => b.textContent),
+        secs: [...document.querySelectorAll("#projects .pj-sec")].map(e => e.textContent),
         cards: [...document.querySelectorAll("#projects .pj-card b")].map(b => b.textContent),
         meta: [...document.querySelectorAll("#projects .pj-meta")].map(b => b.textContent),
-        sums: [...document.querySelectorAll("#projects .pj-sum")].map(b => b.textContent),
+        // workspace cards (the ones with the glowing dot) must carry no summary line;
+        // legacy Research rows still show their goal, clamped — that is their contract
+        wsCards: [...document.querySelectorAll("#projects .pj-ws")].filter(c => c.querySelector(".pj-wsdot")).map(c => ({
+          title: (c.querySelector("b") || {}).textContent, dot: !!c.querySelector(".pj-wsdot"),
+          chev: (c.querySelector(".pj-chev") || {}).textContent, sum: !!c.querySelector(".pj-sum")})),
         running: [...document.querySelectorAll("#projects .pj-runrow")].map(r => r.textContent),
         hist: [...document.querySelectorAll("#projects .pj-histrow")].map(r => r.textContent)}));
-      check(entry.title === "Workspaces" && entry.plus && entry.tabs.join("|") === "Workspaces|Watching|Artifacts",
-        "Workspaces header + circular + button and the Workspaces | Watching | Artifacts segmented control: " + JSON.stringify({title: entry.title, plus: entry.plus, tabs: entry.tabs}));
-      check(entry.cards.includes("Job hunt") && entry.meta.some(t => /2 files · 1 artifact · 1 thread/.test(t) && /ago/.test(t)),
+      check(entry.title === "Workspaces" && entry.plus && entry.tabs.join("|") === "Workspaces|Watching",
+        "Workspaces header + circular + button and the Workspaces | Watching segmented control: " + JSON.stringify({title: entry.title, plus: entry.plus, tabs: entry.tabs}));
+      check(entry.secs.join("|") === "Active Workers|Workspaces|Research|History",
+        "running workers pin under Active Workers, the list under Workspaces, then Research and History: " + JSON.stringify(entry.secs));
+      check(entry.cards.includes("Job hunt") && entry.meta.some(t => /2 files · 1 artifact · /.test(t) && /ago/.test(t)),
         "the Workspaces tab lists the demo workspace with counts + last-active: " + JSON.stringify(entry.meta));
-      check(entry.sums.length >= 1 && entry.sums.every(s => s.length <= 160),
-        "workspace cards show a clean 1–2 line summary, never a raw prompt dump: " + JSON.stringify(entry.sums));
+      check(entry.wsCards.length >= 1 && entry.wsCards.every(c => c.dot && c.chev === "›" && !c.sum),
+        "workspace cards show only the glowing dot, title, chevron and metadata — no instructions line on the card: " + JSON.stringify(entry.wsCards));
       check(entry.running.length === 1 && /Bose QC Ultra/.test(entry.running[0]) && /running/.test(entry.running[0]),
         "running workers pin to the top with a live strip: " + JSON.stringify(entry.running));
       check(entry.hist.some(t => /Sony WH-1000XM6/.test(t)),
         "done workers collapse to slim history rows: " + JSON.stringify(entry.hist));
+      // living dots: the workspace card's dot breathes (shared dot-breathe keyframe)
+      const lvAnim = await page.evaluate(() => { const d = document.querySelector("#projects .pj-wsdot");
+        return d ? getComputedStyle(d).animationName : null; });
+      check(lvAnim === "dot-breathe", "the workspace dot breathes (living-dot animation active): " + lvAnim);
       // bottom scroll padding: the last card must clear the bottom of the screen (no floating tab bar to clear anymore)
       const bleed = await page.evaluate(() => { const body = document.querySelector("#projects .sheet-body");
         body.scrollTop = body.scrollHeight;
@@ -1032,14 +1111,43 @@ async function waitUp(url) {
         const r = last.getBoundingClientRect();
         return {cardBottom: Math.round(r.bottom), viewBottom: innerHeight}; });
       check(bleed.cardBottom <= bleed.viewBottom, "no card bleeds past the bottom of the screen: " + JSON.stringify(bleed));
-      // Artifacts tab: the demo cover-letter artifact, title + version + workspace
-      await page.click("#projects .pj-seg button >> text=Artifacts");
-      await sleep(400);
-      const arts = await page.evaluate(() => [...document.querySelectorAll("#projects .pj-card")].map(c => c.textContent));
+      // Artifacts is its own top-level page now (the tab is gone): the demo artifacts,
+      // title + version + workspace — and the HTML filter pill fully visible, not clipped
+      await page.evaluate(() => window.Theta.close()); await sleep(400);
+      await page.click("#home .drawer-btn"); await sleep(500);
+      await page.click('#drawer .drawer-row[data-page="artifacts"]');
+      await page.waitForSelector("#artifacts:not([hidden])", {timeout: 4000});
+      await sleep(500);
+      const arts = await page.evaluate(() => [...document.querySelectorAll("#artifacts .af-card")].map(c => c.textContent));
       check(arts.some(t => /Cover Letter/.test(t) && /v1/.test(t) && /Job hunt/.test(t)),
-        "the Artifacts tab lists artifacts with title, version and workspace: " + JSON.stringify(arts));
-      await page.click("#projects .pj-seg button >> text=Workspaces");
-      await sleep(300);
+        "the Artifacts page lists artifacts with title, version and workspace: " + JSON.stringify(arts));
+      const pill = await page.evaluate(() => {
+        const pills = document.querySelector("#artifacts .af-pills");
+        const max = pills.scrollWidth - pills.clientWidth;
+        const fadeMatches = pills.classList.contains("fade-x-r") === (max > 2 && pills.scrollLeft < max - 2);
+        const b = [...pills.querySelectorAll("button")].find(x => x.textContent === "HTML");
+        if (!b) return {fadeMatches, found: false};
+        b.scrollIntoView({inline: "center", block: "nearest"});
+        const r = b.getBoundingClientRect();
+        return {fadeMatches, found: true, left: Math.round(r.left), right: Math.round(r.right), w: innerWidth,
+          trunc: b.scrollWidth > b.clientWidth + 1};
+      });
+      check(pill.found && pill.fadeMatches && pill.left >= 0 && pill.right <= pill.w && !pill.trunc,
+        "the HTML filter pill is fully visible once scrolled to, not clipped mid-word (fade matches the scroll state): " + JSON.stringify(pill));
+      await page.evaluate(() => window.Theta.close()); await sleep(400);
+      { // living dots respect Reduce Motion: the same workspace dot has no animation there
+        const mctx = await browser.newContext({viewport: {width: 390, height: 844}, reducedMotion: "reduce"});
+        const pm = await mctx.newPage(); const em = []; pm.on("pageerror", e => em.push(String(e)));
+        await pm.goto(base + "/?demo=1"); await pm.waitForSelector("#home:not([hidden])", {timeout: 8000}); await sleep(500);
+        await pm.click("#home .drawer-btn"); await sleep(500);
+        await pm.click('#drawer .drawer-row[data-page="workspaces"]');
+        await pm.waitForSelector("#projects:not([hidden])", {timeout: 4000}); await sleep(400);
+        const anim = await pm.evaluate(() => { const d = document.querySelector("#projects .pj-wsdot");
+          return d ? getComputedStyle(d).animationName : null; });
+        check(anim === "none", "Reduce Motion: the living dots are still (no dot-breathe): " + anim);
+        check(em.length === 0, "reduced-motion workspaces: no page errors" + (em.length ? ": " + em.join(" | ") : ""));
+        await mctx.close();
+      }
       // the Projects entry is broken in demo, so drive the four states through the public API instead
       await page.evaluate(() => window.Theta.workspace.open("demo"));
       await page.waitForSelector("#workspace:not([hidden])", {timeout: 4000});

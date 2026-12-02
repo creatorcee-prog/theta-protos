@@ -33,15 +33,17 @@
   const style = document.createElement("style");
   style.textContent = `
 /* ---- the drawer / sidebar ---- */
+/* spring physics: cubic-bezier(0.22, 1, 0.36, 1) snaps the drawer open/shut; the drag code below
+   drives the same transform 1:1 with the finger and hands over to this transition on release */
 .drawer-scrim { position: fixed; inset: 0; z-index: 29; background: rgba(0, 0, 0, .45); opacity: 0; pointer-events: none;
-  transition: opacity .3s var(--ease); }
+  transition: opacity .32s cubic-bezier(0.22, 1, 0.36, 1); }
 html.drawer-open .drawer-scrim { opacity: 1; pointer-events: auto; }
 #drawer { position: fixed; left: 0; top: 0; bottom: 0; z-index: 30; width: min(80vw, 340px); background: #000;
   border-right: 1px solid rgba(255, 255, 255, .08); display: flex; flex-direction: column;
   padding: calc(var(--sat) + 14px) 14px calc(var(--sab) + 14px) calc(var(--sal) + 14px);
   transform: translateX(-102%); visibility: hidden;
-  transition: transform .32s var(--ease), visibility 0s .32s; }
-html.drawer-open #drawer { transform: none; visibility: visible; transition: transform .32s var(--ease); }
+  transition: transform .45s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s .45s; }
+html.drawer-open #drawer { transform: none; visibility: visible; transition: transform .45s cubic-bezier(0.22, 1, 0.36, 1); }
 .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 2px 14px; }
 .drawer-title { margin: 0; font-size: var(--fs-xl); font-weight: 700; color: var(--text); letter-spacing: .01em; }
 .drawer-icon-btn { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex: none;
@@ -60,10 +62,10 @@ html.drawer-open #drawer { transform: none; visibility: visible; transition: tra
 .drawer-row.on { background: rgba(255, 255, 255, .08); color: var(--text); }
 .drawer-row .dot { width: 6px; height: 6px; margin-left: auto; border-radius: 50%; background: var(--accent);
   box-shadow: 0 0 8px 1px var(--accent); opacity: 0; transition: opacity .2s var(--ease); }
-.drawer-row.on .dot { opacity: 1; }
+.drawer-row.on .dot { opacity: 1; animation: dot-breathe 2.4s ease-in-out infinite; /* shared motion keyframe */ }
 .drawer-agents { display: grid; gap: 2px; padding: 0 2px; }
-.drawer-agents .ag-chip { width: 100%; min-height: 46px; justify-content: flex-start; }
-.drawer-agents .ag-chip .ag-dot { width: 22px; height: 22px; background: radial-gradient(circle at 35% 35%, var(--ag, var(--accent)), transparent 130%), var(--ag, var(--accent)); box-shadow: 0 0 10px color-mix(in srgb, var(--ag, var(--accent)) 55%, transparent); }
+.drawer-agents .ag-chip { width: 100%; min-height: 40px; justify-content: flex-start; }
+.drawer-agents .ag-chip .ag-dot { width: 20px; height: 20px; background: radial-gradient(circle at 35% 35%, var(--ag, var(--accent)), transparent 130%), var(--ag, var(--accent)); box-shadow: 0 0 10px color-mix(in srgb, var(--ag, var(--accent)) 55%, transparent); }
 .drawer-agents .ag-chip span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drawer-div { height: 1px; background: rgba(255, 255, 255, .08); margin: 14px 2px; flex: none; }
 .drawer-sec { flex: 1; min-height: 0; overflow-y: auto; padding: 0 2px; }
@@ -75,10 +77,13 @@ html.drawer-open #drawer { transform: none; visibility: visible; transition: tra
 .drawer-ws b { font-size: var(--fs-sm); font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drawer-ws small { font-size: var(--fs-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drawer-foot { display: flex; align-items: center; gap: 10px; padding: 12px 2px 0; flex: none; }
-.drawer-chat { flex: 1; min-height: 48px; border-radius: var(--r-pill); display: flex; align-items: center; justify-content: center;
-  gap: 8px; background: var(--accent); color: #062430; font-size: var(--fs-body); font-weight: 700;
-  box-shadow: 0 0 18px rgba(79, 211, 255, .45); transition: transform .15s var(--ease), box-shadow .2s var(--ease); }
-.drawer-chat:active { transform: scale(.97); box-shadow: 0 0 8px rgba(79, 211, 255, .35); }
+/* the bottom Chat pill, slimmed to the same glass proportions as the rest of the #000000 UI:
+   a quiet accent-tinted glass pill, not a solid glowing button */
+.drawer-chat { flex: 1; min-height: 44px; border-radius: var(--r-pill); display: flex; align-items: center; justify-content: center;
+  gap: 8px; background: rgba(79, 211, 255, .12); color: var(--accent); border: 1px solid rgba(79, 211, 255, .32);
+  font-size: var(--fs-body); font-weight: 700;
+  transition: transform .15s var(--ease), background .2s var(--ease); }
+.drawer-chat:active { transform: scale(.97); background: rgba(79, 211, 255, .2); }
 .drawer-chat svg { width: 20px; height: 20px; }
 /* ---- the = button (two-line hamburger; there is no existing = symbol) ---- */
 .drawer-btn-group { display: flex; gap: 10px; align-items: center; }
@@ -90,9 +95,9 @@ html.drawer-open #drawer { transform: none; visibility: visible; transition: tra
 /* ---- desktop >=1024px: persistent collapsible sidebar, content shifts right ---- */
 @media (min-width: 1024px) {
   .drawer-scrim { display: none !important; }
-  #app { transition: left .32s var(--ease), width .32s var(--ease); }
-  #drawer { width: 300px; transform: translateX(-102%); visibility: hidden; transition: transform .32s var(--ease), visibility 0s .32s; }
-  html.sb-open #drawer { transform: none; visibility: visible; transition: transform .32s var(--ease); }
+  #app { transition: left .45s cubic-bezier(0.22, 1, 0.36, 1), width .45s cubic-bezier(0.22, 1, 0.36, 1); }
+  #drawer { width: 300px; transform: translateX(-102%); visibility: hidden; transition: transform .45s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s .45s; }
+  html.sb-open #drawer { transform: none; visibility: visible; transition: transform .45s cubic-bezier(0.22, 1, 0.36, 1); }
   /* the phone column is centred with left:50% + translateX(-50%) (style.css @600px), so a plain
      left:300px would land at 300px minus half the app width (x=-226 at 1100px, orb under the
      drawer): shift the centre point instead, so the column stays centred in the space right of
@@ -248,16 +253,18 @@ html.drawer-open #drawer { transform: none; visibility: visible; transition: tra
   }
   T.drawerButton = drawerButton;
   T.drawer = {open: openDrawer, close: closeDrawer, toggle: toggleDrawer};
-  // Home's topbar and the chat header: group the = button with the existing left button, so the headers'
-  // space-between layout does not move. Sheet headers get theirs from their owners via T.drawerButton().
+  // Home's topbar and the chat header: the = button goes first in each, on its own in a group
+  // (the old left buttons it grouped with — #home-me, #chat-back — are gone; the top bars are
+  // symmetrical now, = left and + right on Home, = / Theta / ... in chat). Sheet headers get
+  // theirs from their owners via T.drawerButton().
   (function injectButtons() {
-    const homeBar = document.querySelector("#home .topbar"), me = $("home-me");
-    if (homeBar && me && !me.parentElement.classList.contains("drawer-btn-group")) {
-      const g = el("div", "drawer-btn-group"); g.append(drawerButton(), me); homeBar.prepend(g);
+    const homeBar = document.querySelector("#home .topbar");
+    if (homeBar && !homeBar.querySelector(".drawer-btn-group")) {
+      const g = el("div", "drawer-btn-group"); g.append(drawerButton()); homeBar.prepend(g);
     }
-    const chatHead = document.querySelector("#chat .chat-head"), back = $("chat-back");
-    if (chatHead && back && !back.parentElement.classList.contains("drawer-btn-group")) {
-      const g = el("div", "drawer-btn-group"); g.append(drawerButton(), back); chatHead.prepend(g);
+    const chatHead = document.querySelector("#chat .chat-head");
+    if (chatHead && !chatHead.querySelector(".drawer-btn-group")) {
+      const g = el("div", "drawer-btn-group"); g.append(drawerButton()); chatHead.prepend(g);
     }
   })();
 
@@ -290,7 +297,8 @@ html.drawer-open #drawer { transform: none; visibility: visible; transition: tra
       const b = el("button", "drawer-ws"); b.type = "button";
       const counts = w.counts || {};
       const n = k => typeof counts[k] === "number" ? counts[k] : (Array.isArray(w[k]) ? w[k].length : 0);
-      const meta = [n("files") + " files", n("artifacts") + " artifacts"].join(" · ") + (w.updated_at ? " · " + fmtRel(w.updated_at) : "");
+      const plural = (c, one, many) => c + " " + (c === 1 ? one : many);
+      const meta = [plural(n("files"), "file", "files"), plural(n("artifacts"), "artifact", "artifacts")].join(" · ") + (w.updated_at ? " · " + fmtRel(w.updated_at) : "");
       b.append(el("b", null, w.name || "Untitled"), el("small", null, meta));
       b.addEventListener("click", () => openWorkspace(w.id));
       wsList.append(b);
@@ -350,7 +358,9 @@ html.drawer-open #drawer { transform: none; visibility: visible; transition: tra
     if (b && b.getAttribute("aria-selected") !== "true") b.click();
   }
   function openTarget(page) {
-    if (page === "home") { if ($("chat") && !$("chat").hidden && $("chat-back")) $("chat-back").click(); }
+    if (page === "home") { // no < back button any more: history back when the chat is on top of it
+      if ($("chat") && !$("chat").hidden && history.state && history.state.v === "chat") history.back();
+    }
     else if (page === "chat") T.agents.open("theta"); // always the Primary Chat (a no-op when already there)
     else if (page === "workspaces") { T.open("projects"); selectProjectsTab("Workspaces"); }
     else if (page === "artifacts") T.open("artifacts");
@@ -379,10 +389,34 @@ html.drawer-open #drawer { transform: none; visibility: visible; transition: tra
   }
   T.go = navigate;
 
-  // ---- edge swipe ---------------------------------------------------------------
-  // dialogs.js already uses a left-edge swipe for "back" inside full-screen sheets; this one only fires
-  // on top-level screens, never when any overlay is open. (dialogs.js also owns the edge swipe while a
-  // sheet is open, so the two never compete for the same gesture.)
+  // ---- spring-physics drag ---------------------------------------------------------
+  // The drawer tracks the finger 1:1: an edge swipe-in on top-level screens, a swipe-left to
+  // close. cubic-bezier(0.22, 1, 0.36, 1) snaps it open/shut on release (velocity-based: a fast
+  // fling opens/closes it even short of halfway, a slow drag needs past halfway); dragging past
+  // the end meets resistance, and the scrim's dim follows the drag progress. Mid-screen swipes
+  // never open it (the edge strip only), and reduced motion skips the tracking for a plain flick.
+  // dialogs.js already uses a left-edge swipe for "back" inside full-screen sheets; this one only
+  // fires on top-level screens, never when any overlay is open. (dialogs.js also owns the edge
+  // swipe while a sheet is open, so the two never compete for the same gesture.)
+  const dragW = () => drawer.getBoundingClientRect().width || Math.min(innerWidth * 0.8, 340);
+  // x: px of drawer visible (0..W, with resistance past the ends); the scrim dims with progress
+  function paintDrag(x, W) {
+    const p = Math.max(0, Math.min(1, x / W));
+    drawer.style.transition = "none"; drawer.style.visibility = "visible";
+    drawer.style.transform = `translateX(${(-W + x).toFixed(1)}px)`;
+    scrim.style.transition = "none"; scrim.style.opacity = (p * 0.45).toFixed(3); scrim.style.pointerEvents = "auto";
+  }
+  // hand the dragged position over to the class transition: restore the CSS transition first,
+  // then clear the inline transform on the next frame so it springs from where the finger left it
+  function settleDrag(open) {
+    drawer.style.transition = ""; scrim.style.transition = "";
+    setOpen(open);
+    requestAnimationFrame(() => {
+      drawer.style.transform = ""; drawer.style.visibility = "";
+      scrim.style.opacity = ""; scrim.style.pointerEvents = "";
+    });
+  }
+  const resist = (x, W) => x <= W ? x : W + (x - W) * 0.25;
   const overlayOpen = () => [...document.querySelectorAll("#settings, .sheet, #fxpick, #viewer, #voice, #menu, #attach, #gifs, .scrim")]
     .some(s => !s.hidden && s.offsetParent !== null && getComputedStyle(s).display !== "none");
   const scrollsSideways = el => { for (let n = el; n && n !== document.body; n = n.parentElement) {
@@ -396,32 +430,74 @@ html.drawer-open #drawer { transform: none; visibility: visible; transition: tra
     if (overlayOpen() || isOpen()) return; // dialogs.js owns the edge while a sheet is open
     if (tg.closest && tg.closest("input, textarea, select, [contenteditable], .media-view, canvas.no-swipe")) return;
     if (scrollsSideways(tg)) return;
-    sw = {x: t.clientX, y: t.clientY, t: performance.now()};
+    sw = {x: t.clientX, y: t.clientY, t: performance.now(), on: false, W: dragW(), lx: 0, lt: 0};
+  }, {passive: true});
+  document.addEventListener("touchmove", e => {
+    if (!sw) return;
+    const t = e.touches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y;
+    if (!sw.on) {
+      if (dx > 10 && dx > Math.abs(dy) * 1.3) sw.on = true;
+      else if (Math.abs(dy) > 12 || dx < -8) { sw = null; return; } // a scroll (or a left swipe): not ours
+      else return;
+    }
+    if (!RM.matches) paintDrag(resist(Math.max(0, dx), sw.W), sw.W);
+    sw.lx = dx; sw.lt = performance.now();
   }, {passive: true});
   document.addEventListener("touchend", e => {
     if (!sw) return;
-    const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = Math.abs(t.clientY - sw.y), quick = performance.now() - sw.t < 700;
-    sw = null;
-    if (quick && dx > 70 && dx > dy * 1.6) openDrawer();
+    const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = Math.abs(t.clientY - sw.y), dt = performance.now() - sw.t;
+    const vel = sw.lt ? (dx - sw.lx) / Math.max(1, performance.now() - sw.lt) : 0; // px per ms, last segment
+    const was = sw.on, W = sw.W; sw = null;
+    if (!was) { // reduced motion (no tracking), or the flick never moved enough to engage
+      if (dt < 700 && dx > 70 && dx > dy * 1.6) openDrawer();
+      return;
+    }
+    if (vel > 0.35 || dx > W * 0.5) settleDrag(true); // a fast fling opens it short of halfway
+    else settleDrag(false); // otherwise it springs shut from where the finger left it
   }, {passive: true});
+  // a cancelled touch (call, alert, system gesture) settles where the finger left it, never stuck mid-drag
+  document.addEventListener("touchcancel", () => { if (sw && sw.on) { sw = null; settleDrag(false); } else sw = null; }, {passive: true});
   // swipe left on the drawer or its scrim closes it (a tap on the scrim already does)
   let cw = null;
   const closeSwipeStart = e => {
     cw = null;
-    if (e.touches.length !== 1 || DESK.matches) return;
+    if (e.touches.length !== 1 || DESK.matches || !isOpen()) return;
     const t = e.touches[0];
-    cw = {x: t.clientX, y: t.clientY, t: performance.now()};
+    cw = {x: t.clientX, y: t.clientY, t: performance.now(), on: false, W: dragW(), lx: 0, lt: 0};
+  };
+  const closeSwipeMove = e => {
+    if (!cw) return;
+    const t = e.touches[0], dx = t.clientX - cw.x, dy = t.clientY - cw.y;
+    if (!cw.on) {
+      if (dx < -10 && Math.abs(dx) > Math.abs(dy) * 1.3) cw.on = true;
+      else if (Math.abs(dy) > 12 || dx > 8) { cw = null; return; } // a scroll (or a right swipe): not ours
+      else return;
+    }
+    // visible width shrinks with the leftward drag; past fully shut it resists instead of following
+    const x = dx <= -cw.W ? (dx + cw.W) * 0.25 : cw.W + dx;
+    if (!RM.matches) paintDrag(Math.max(-cw.W * 0.2, x), cw.W);
+    cw.lx = dx; cw.lt = performance.now();
   };
   const closeSwipeEnd = e => {
     if (!cw) return;
-    const t = e.changedTouches[0], dx = t.clientX - cw.x, dy = Math.abs(t.clientY - cw.y), quick = performance.now() - cw.t < 700;
-    cw = null;
-    if (quick && dx < -70 && Math.abs(dx) > dy * 1.6) closeDrawer();
+    const t = e.changedTouches[0], dx = t.clientX - cw.x, dy = Math.abs(t.clientY - cw.y), dt = performance.now() - cw.t;
+    const vel = cw.lt ? (dx - cw.lx) / Math.max(1, performance.now() - cw.lt) : 0;
+    const was = cw.on, W = cw.W; cw = null;
+    if (!was) {
+      if (dt < 700 && dx < -70 && Math.abs(dx) > dy * 1.6) closeDrawer();
+      return;
+    }
+    if (vel < -0.35 || dx < -W * 0.5) settleDrag(false);
+    else settleDrag(true); // a short drag springs back open
   };
   drawer.addEventListener("touchstart", closeSwipeStart, {passive: true});
+  drawer.addEventListener("touchmove", closeSwipeMove, {passive: true});
   drawer.addEventListener("touchend", closeSwipeEnd, {passive: true});
+  drawer.addEventListener("touchcancel", () => { if (cw && cw.on) { cw = null; settleDrag(true); } else cw = null; }, {passive: true});
   scrim.addEventListener("touchstart", closeSwipeStart, {passive: true});
+  scrim.addEventListener("touchmove", closeSwipeMove, {passive: true});
   scrim.addEventListener("touchend", closeSwipeEnd, {passive: true});
+  scrim.addEventListener("touchcancel", () => { if (cw && cw.on) { cw = null; settleDrag(true); } else cw = null; }, {passive: true});
 
   // ---- keep the highlight current ------------------------------------------------
   T.on("view", () => setTimeout(mark, 30));
