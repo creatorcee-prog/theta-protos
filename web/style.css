@@ -1065,3 +1065,26 @@ html.p3 { --im-blue: color(display-p3 0.0392 0.5176 1); }
   background: none !important; height: auto !important; max-height: none !important; z-index: auto !important; display: block; }
 .condensed-sheet > .sheet-head, .condensed-sheet > .sheet-foot { display: none !important; }
 .condensed-sheet > .sheet-body { overflow: visible !important; padding: 0 !important; height: auto !important; max-height: none !important; }
+
+/* ---------------------------------------------------------------- one look (owner, Dec 2): every page follows the
+   drawer's Settings list (appconnect.js .st-*): a #000 page, a bold title beside one small round glass button,
+   small grey uppercase section labels, and dark-glass groups of 56px rows with hairline dividers. These rules sit
+   last so they win over each feature's own <style>, without !important except where a feature sets a value inline. */
+.sheet.full, .sheet.full > .sheet-body, .settings-body { background: #000; }
+.sheet-head { padding-top: 10px; padding-bottom: 10px; gap: 12px; }
+.sheet-head h2 { font-weight: 700; }
+.sheet-head .round { width: 34px; height: 34px; border-radius: 50%; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .12);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.sheet-head .round svg { width: 18px; height: 18px; }
+/* a Settings page has a back button; the extra X beside it is gone, as in iOS */
+#settings .sheet-head.paged #settings-x { display: none; }
+.sheet .sec, .condensed > h3.sec, .condensed-body h3.sec {
+  font-size: var(--fs-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 20px 4px 8px; }
+.sheet .sec svg { width: 14px; height: 14px; }
+.tab-panel > .sec:first-child, .condensed:first-child > h3.sec { margin-top: 8px; }
+.settings-body .group, .condensed .group, .sheet .group, .sp-card, .nw-card, .set-me {
+  background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .08); border-radius: 18px;
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.settings-body .group, .condensed .group, .sheet .group { padding: 0 14px; }
+.row-set { min-height: 56px; padding: 10px 0; border-top-color: rgba(255, 255, 255, .06); }
+.nav-row + .nav-row::before { border-top-color: rgba(255, 255, 255, .06); }

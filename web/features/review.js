@@ -82,6 +82,11 @@
       }
     }
   }
+  // a page the menu opens gets the menu button in its header, like Settings, Workers and Apps (not an X)
+  for (const id of ["habits"]) {
+    const x = $(id) && $(id).querySelector(".sheet-head > .round");
+    if (x && T.drawerButton) { const b = T.drawerButton(); if (b) x.replaceWith(b); }
+  }
   moveSec("security", "Location", "places");
   moveSec("security", "Sign-in", "profile");
   const fillWork = joinTab("agentwork", null, "settings-top", "Workers");
