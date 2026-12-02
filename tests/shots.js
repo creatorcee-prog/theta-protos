@@ -59,7 +59,7 @@ async function waitUp(url) {
     await page.waitForSelector("#splash", {state: "hidden", timeout: 3000});
     await sleep(500);
     await shot("02-home");
-    check(await page.isVisible("#home-orb"), "home shows Theta's globe");
+    check(await page.evaluate(() => { const d = document.querySelector("#home-dots"); return !!d && d.getBoundingClientRect().width > 100 && getComputedStyle(document.querySelector("#home-orb")).display === "none"; }), "home shows the dot-matrix grid, not the globe");
     // the opening screen: the globe, Chat | Work mode pills, the Ask Theta... composer — and no tab bar anywhere
     check(await page.evaluate(() => document.querySelectorAll(".tabbar, .tb-float").length === 0), "no bottom tab bar elements render anywhere");
     const homeShell = await page.evaluate(() => { const cs = s => { const e = document.querySelector(s); return e ? getComputedStyle(e).display : "missing"; };
@@ -71,9 +71,40 @@ async function waitUp(url) {
         newWs: !!document.querySelector("#home-newws"),
         agentsRow: cs("#home .ag-row"), workers: cs("#home .wk")}; });
     check(homeShell.orb && homeShell.chat && homeShell.work && homeShell.composer && homeShell.ph === "Ask Theta..."
-      && homeShell.drawerBtn && homeShell.newWs, "Home: globe, Chat | Work pills, Ask Theta... composer, = and + buttons: " + JSON.stringify(homeShell));
+      && homeShell.drawerBtn && homeShell.newWs, "Home: dot field, Chat | Work pills, Ask Theta... composer, = and + buttons: " + JSON.stringify(homeShell));
     check(homeShell.agentsRow === "none" && homeShell.workers === "none",
       "Home stays clean: the agents row and workers block are off the opening screen (drawer / Workers screen now)");
+    // dot-unification checks (PR #11 follow-up)
+    {
+      // Home: no "Let Theta text you" opt-in banner on the clean opening screen. The banner slot itself
+      // still exists for the two functional states (offline notice, unread proactive text) — the demo
+      // seeds an unread proactive text shortly after load, so assert the opt-in is gone, not that the
+      // slot is hidden. The opt-in now lives in Settings > Notifications.
+      check(await page.evaluate(() => { const bn = document.getElementById("home-banner"); return bn.hidden || !/Let Theta text you/.test(bn.textContent); }), "dot-unification: Home shows no 'Let Theta text you' opt-in banner");
+      // Today: open the calendar from the drawer; Day view shows the 24-hour Dot-Dial
+      await page.click("#home .drawer-btn"); await sleep(500);
+      await page.click('#drawer .drawer-row[data-page="today"]'); await sleep(600);
+      await page.waitForSelector("#calendar:not([hidden])", {timeout: 5000});
+      check(await page.evaluate(() => { const c = document.querySelector("#calendar .cal-dial canvas"); return !!c && c.getBoundingClientRect().width > 200; }), "dot-unification: Day view shows the 24-hour Dot-Dial");
+      check(await page.evaluate(() => /NEXT UP|ALL CLEAR|FIRST UP/.test(document.querySelector("#calendar .cal-dial-c").textContent)), "dot-unification: dial centers on the next event");
+      // Month view: the grid, white-circle selected day, cyan today ring, dot density, events header
+      await page.click('#calendar .cal-seg [data-mode="month"]'); await sleep(500);
+      const month = await page.evaluate(() => ({cells: document.querySelectorAll("#calendar .cal-mday").length,
+        sel: !!document.querySelector("#calendar .cal-mday.sel .cal-mnum"),
+        today: !!document.querySelector("#calendar .cal-mday.today .cal-mnum"),
+        dots: document.querySelectorAll("#calendar .cal-mgrid .cal-dots i").length}));
+      check(month.cells >= 35 && month.sel && month.today && month.dots > 0, "dot-unification: Month grid with selected day, today ring and dot density: " + JSON.stringify(month));
+      check(await page.evaluate(() => /EVENTS/.test(document.querySelector("#calendar .cal-evhead").textContent)), "dot-unification: month shows the events header");
+      // back to Day via the Day Dial link, then close the sheet and the drawer
+      await page.click("#calendar .cal-dial-link"); await sleep(500);
+      check(await page.evaluate(() => { const d = document.querySelector("#calendar .cal-dial"); return d && d.offsetParent !== null; }), "dot-unification: Day Dial returns to the dial");
+      await page.keyboard.press("Escape"); await sleep(500);
+      await page.evaluate(() => { if (!document.getElementById("calendar").hidden) window.Theta.close(); });
+      await sleep(400);
+      await page.evaluate(() => { if (document.documentElement.classList.contains("drawer-open")) window.Theta.drawer.close(); });
+      await sleep(300);
+      check(await page.evaluate(() => document.getElementById("calendar").hidden && !document.getElementById("home").hidden), "dot-unification: back on Home after the calendar checks");
+    }
     // the Chat | Work router: empty Work tap opens the Workspaces list, empty Chat tap opens Primary Chat
     await page.click("#home-mode-work"); await sleep(700);
     check(await page.evaluate(() => document.querySelector("#home-mode-work").getAttribute("aria-pressed") === "true"
@@ -660,7 +691,12 @@ async function waitUp(url) {
       await dshot("20-dots-chat");
       await pd.click("#chat-name"); await pd.waitForSelector(".dh-panel", {timeout: 3000}).catch(() => {}); await sleep(700);
       await dshot("21-dots-waiting");
-      await pd.click(".dh-panel .dh-b.go"); await sleep(400);
+      await pd.click(".dh-panel .dh-b.go");
+      // wait for the receipt fade (.35s updIn) to settle instead of a fixed 400ms snapshot: the
+      // snapshot raced the animation with ~50ms of slack and read it mid-fade (op 0.969) on this
+      // branch — the receipt does reach opacity 1, just after the snapshot. Same final state,
+      // asserted the same way; only the wait is robust now.
+      await pd.waitForFunction(() => { const r = document.querySelector(".dh-panel .dr"); return r && getComputedStyle(r).opacity === "1"; }, null, {timeout: 3000}).catch(() => {});
       const fold = await pd.evaluate(() => { const r = document.querySelector(".dh-panel .dr"), t = [...document.querySelectorAll("#thread .dr")].find(x => /Sent the email to Dana Kim/.test(x.textContent));
         return {panel: r && r.textContent, op: r ? getComputedStyle(r).opacity : null, thread: !!t}; });
       check(/Sent the email to Dana Kim/.test(fold.panel || "") && fold.op === "1" && fold.thread, "approving folds the row into a receipt, readable within 0.4 s, and the card in the chat too: " + JSON.stringify(fold));
@@ -832,6 +868,17 @@ async function waitUp(url) {
       check(wkr.pill === "1 running" && wkr.secs.join("|") === "Waiting for your OK|Active|Done"
         && wkr.active.some(t => /^w\d+\.[a-z0-9-]+@home · /.test(t)) && wkr.active.some(t => /Reading reviews/.test(t)),
         "Workers has its three sections and lists the running worker at its address with its live step: " + JSON.stringify(wkr));
+      // workers-overflow regression (PR #11 follow-up)
+      // the Workers screen used to overflow sideways at 390px (its .wk grid's implicit auto column sized
+      // to the DONE rows' nowrap history line), and no shot() ran while it was open, so the suite's
+      // overflow check never saw it: take its screenshot here (which runs that check) and assert the
+      // section, card, Stop pill and history row right edges all fit the sheet.
+      await shot("15b-workers");
+      { const w = await pa.evaluate(() => { const r = s => { const e = document.querySelector(s); return e ? Math.round(e.getBoundingClientRect().right) : null; };
+          return {sec: r("#workers .wk-sec"), card: r("#workers .wk-card"), stop: r("#workers .wk-stop"), hist: r("#workers .wk-hist"),
+            bodyScroll: document.querySelector("#workers .sheet-body").scrollWidth}; });
+        check(w.sec <= 390 && w.card <= 390 && w.stop <= 390 && w.hist <= 390 && w.bodyScroll <= 390,
+          "Workers fits at 390px: no section, card, Stop pill or history row runs past the right edge: " + JSON.stringify(w)); }
       await pa.evaluate(() => window.Theta.close()); await sleep(400);
       await pa.click("#home .drawer-btn"); await sleep(500);
       { const f = path.join(OUT, "16-drawer-agents.png"); await pa.screenshot({path: f}); console.log("shot " + f); }
@@ -894,14 +941,17 @@ async function waitUp(url) {
         const hm = await pa.evaluate(() => new Promise(res => {
           const ag = Theta.agents.list().find(x => x.id !== "theta");
           Theta.emit("workers", {jobs: [{agent: "theta", state: "running", doing: {kind: "send", text: "Sending the email"}}].concat(ag ? [{agent: ag.id, state: "running", doing: {kind: "search", text: "Searching"}}] : [])});
-          setTimeout(() => { const cv = document.querySelector("#home .home-prop"), d = cv && cv.width ? cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data : [];
+          // the Home centerpiece is now the flat dot-matrix grid, not the globe: the acting-globe
+          // overlay (.home-prop) is hidden on Home by design (home.js), so read the grid canvas
+          // (#home-dots) for the "it paints" signal instead; activity itself lives on Workers.
+          setTimeout(() => { const cv = document.querySelector("#home-dots"), d = cv && cv.width ? cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data : [];
             let lit = 0; for (let i = 3; i < d.length; i += 4) lit += d[i];
             const out = {globe: document.querySelector("#home .home-orb-wrap").classList.contains("acting"), lit: Math.round(lit / Math.max(1, d.length / 4)),
                          chip: ag ? !!document.querySelector(`#home .ag-chip[data-agent="${ag.id}"].acting .chip-prop`) : null};
             Theta.emit("workers", {jobs: []});
             out.idle = !document.querySelector("#home .home-orb-wrap").classList.contains("acting"); res(out); }, 500);
         }));
-        check(hm.globe && hm.lit > 1 && hm.chip !== false && hm.idle, "Home: Theta's globe and each agent's chip act out what they're doing, then rest: " + JSON.stringify(hm));
+        check(hm.globe && hm.lit > 1 && hm.chip !== false && hm.idle, "Home: the dot grid paints and each agent's chip acts out what they're doing, then rest: " + JSON.stringify(hm));
       }
       await actx.close();
     }
@@ -1165,7 +1215,10 @@ async function waitUp(url) {
       check(/Dear Acme hiring team/.test(art.body), "the artifact sheet shows the saved version");
       await shot("29d-ws-artifact");
       await page.evaluate(() => window.Theta.close());
-      await sleep(300);
+      // wait for the close (250ms closeSheetEl timer) to settle instead of a fixed 300ms snapshot:
+      // the snapshot raced the timer with ~50ms of slack and read the sheet mid-close on this branch.
+      // Same final state asserted (artifact hidden, workspace open); only the wait is robust now.
+      await page.waitForFunction(() => document.getElementById("ws-artifact").hidden && !document.getElementById("workspace").hidden, null, {timeout: 3000}).catch(() => {});
       check(await page.isHidden("#ws-artifact") && !await page.isHidden("#workspace"), "closing the artifact sheet leaves the workspace open");
       { // Artifact rendering per kind (tests/artifact_fixtures.json, one fixture each for
         // html/table/code/markdown): the sheet renders each kind with its own view.
@@ -1182,7 +1235,9 @@ async function waitUp(url) {
         };
         const closeArtFixture = async () => {
           await page.evaluate(() => window.Theta.close());
-          await sleep(300);
+          // same settled-state wait as the first artifact close above (250ms closeSheetEl timer
+          // vs a fixed 300ms snapshot raced and lost consistently on this branch)
+          await page.waitForFunction(() => document.getElementById("ws-artifact").hidden && !document.getElementById("workspace").hidden, null, {timeout: 3000}).catch(() => {});
           return await page.isHidden("#ws-artifact") && !await page.isHidden("#workspace");
         };
         // HTML: a sandboxed iframe with srcdoc + a Preview/Code toggle that switches cleanly

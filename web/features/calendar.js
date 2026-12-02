@@ -1,6 +1,10 @@
-/* calendar: the in-app calendar (server/gcal.py). A week strip and a day agenda, colored by source (Google, calendar
- * links, events kept in Theta), a "+" to add an event, calendar links (ICS) to add or remove, and a Settings section
- * for leave-by heads-ups and the Google account. Uses window.Theta from app.js; DOM nodes only, never innerHTML.
+/* calendar: the in-app calendar (server/gcal.py). Day view: a week strip over the 24-hour Dot-Dial
+ * (a ring of dots with colored glowing arcs for events) and the day's cards. Month view: the month
+ * grid with dot-density under each date, a white-circle selected day and a glowing cyan ring on
+ * today. Both views and Home's dot grid share ONE dot language (web/features/dots.js: DOT_COLORS,
+ * glowDot, gridField) — cyan / violet / mint, no orange. Also a "+" to add an event, calendar links
+ * (ICS) to add or remove, and a Settings section for leave-by heads-ups and the Google account.
+ * Uses window.Theta from app.js; DOM nodes only, never innerHTML.
  */
 (() => {
   "use strict";
@@ -22,24 +26,47 @@
 #calendar .cal-round:active { background: var(--fill-2); }
 #calendar .cal-round svg { width: 20px; height: 20px; }
 #calendar .cal-today { background: var(--fill); border-radius: var(--r-pill); padding: 8px 14px; font-size: var(--fs-m); }
+#calendar .cal-seg { display: flex; background: var(--sunk); border-radius: 999px; padding: 3px; margin: 2px auto 10px; width: max-content; }
+#calendar .cal-seg button { border: 0; background: none; color: var(--muted); padding: 7px 20px; border-radius: 999px; font: inherit; font-size: var(--fs-m); font-weight: 600; }
+#calendar .cal-seg button[aria-pressed="true"] { background: #fff; color: #111; }
 #calendar .cal-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; touch-action: pan-y; user-select: none; }
 #calendar .cal-day { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0 7px; border-radius: var(--r-l); background: var(--sunk); min-width: 0; }
 #calendar .cal-day small { color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .04em; }
 #calendar .cal-day b { font-size: var(--fs-body); font-weight: 500; }
 #calendar .cal-day.today b { color: var(--accent); }
-#calendar .cal-day[aria-pressed="true"] { background: #f2f2f2; color: #111; }
+#calendar .cal-day[aria-pressed="true"] { background: #fff; color: #111; }
 #calendar .cal-day[aria-pressed="true"] small { color: #555; }
-#calendar .cal-day[aria-pressed="true"].today b { color: #0b6f91; }
-#calendar .cal-dots { display: flex; gap: 3px; height: 6px; }
-#calendar .cal-dots i { width: 6px; height: 6px; border-radius: 50%; }
+#calendar .cal-day[aria-pressed="true"] b { color: #0b6f91; }
+#calendar .cal-dots { display: flex; gap: 4px; height: 7px; }
+#calendar .cal-dots i { width: 7px; height: 7px; border-radius: 50%; }
+/* the month grid (design board: Monthly calendar) */
+#calendar .cal-mhead { display: grid; grid-template-columns: repeat(7, 1fr); margin: 8px 0 2px; }
+#calendar .cal-mhead span { text-align: center; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; letter-spacing: .08em; }
+#calendar .cal-mgrid { display: grid; grid-template-columns: repeat(7, 1fr); }
+#calendar .cal-mday { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 10px 0 12px; border-bottom: 1px solid var(--raised); background: none; min-width: 0; }
+#calendar .cal-mday .cal-mnum { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; font-size: 20px; font-weight: 500; color: var(--text); }
+#calendar .cal-mday.dim .cal-mnum { color: var(--muted); opacity: .55; }
+#calendar .cal-mday.sel .cal-mnum { background: #fff; color: #111; }
+#calendar .cal-mday.today .cal-mnum { border: 2px solid #4fd3ff; box-shadow: 0 0 12px rgba(79,211,255,.8), 0 0 3px rgba(79,211,255,.9); }
+/* the 24-hour Dot-Dial (design board: Day view) */
+#calendar .cal-dial { position: relative; width: min(100%, 340px); margin: 4px auto; aspect-ratio: 1; }
+#calendar .cal-dial canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#calendar .cal-dial-c { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 7px; pointer-events: none; padding: 0 46px; }
+#calendar .cal-dial-c small { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; letter-spacing: .08em; }
+#calendar .cal-dial-c b { font-size: 24px; font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; }
+#calendar .cal-dial-pill { border: 1px solid rgba(79,211,255,.55); color: #4fd3ff; border-radius: 999px; padding: 6px 14px; font-size: var(--fs-sm); background: rgba(79,211,255,.07); white-space: nowrap; }
+#calendar .cal-evhead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 16px 2px 10px; }
+#calendar .cal-evhead b { font-size: var(--fs-m); letter-spacing: .03em; }
+#calendar .cal-evhead b em { font-style: normal; color: var(--accent); }
+#calendar .cal-dial-link { border: 1px solid var(--fill-2); border-radius: 999px; padding: 7px 14px; background: var(--sunk); color: var(--text); font: inherit; font-size: var(--fs-m); }
 #calendar .cal-agenda { margin-top: 14px; touch-action: pan-y; min-height: 120px; }
 #calendar .cal-agenda h4 { margin: 0 2px 8px; font-size: var(--fs-m); font-weight: 500; color: var(--muted); }
-#calendar .cal-ev { display: flex; gap: 12px; padding: 12px 14px; border-radius: var(--r-l); background: var(--sunk); margin-bottom: 8px; align-items: stretch; }
-#calendar .cal-bar { width: 4px; border-radius: var(--r-xs); flex: none; }
-#calendar .cal-ev .cal-when { flex: none; width: 74px; font-size: var(--fs-sm); color: var(--muted); line-height: 1.35; }
+#calendar .cal-ev { display: flex; gap: 12px; padding: 14px; border-radius: var(--r-l); background: var(--sunk); margin-bottom: 8px; align-items: center; }
+#calendar .cal-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+#calendar .cal-ev .cal-when { font-size: var(--fs-sm); color: var(--muted); margin-bottom: 2px; }
 #calendar .cal-ev .cal-what { flex: 1; min-width: 0; }
-#calendar .cal-ev .cal-what b { display: block; font-weight: 500; overflow-wrap: anywhere; }
-#calendar .cal-ev .cal-what span { display: block; color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+#calendar .cal-ev .cal-what b { display: block; font-weight: 600; font-size: var(--fs-body); overflow-wrap: anywhere; }
+#calendar .cal-tag { flex: none; border: 1px solid var(--fill-2); border-radius: 999px; padding: 6px 12px; font-size: var(--fs-sm); color: var(--muted); max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #calendar .cal-x { color: var(--muted); width: 32px; height: 32px; display: grid; place-items: center; flex: none; border-radius: 50%; }
 #calendar .cal-x svg { width: 18px; height: 18px; }
 #calendar .cal-form { background: var(--sunk); border-radius: var(--r-l); padding: 14px; margin: 6px 0 14px; display: grid; gap: 10px; }
@@ -72,9 +99,9 @@
       g.append(r, p); sym.append(g); sprite.parentNode.append(sym);
     }
 
-    // ---- demo data
-    const DEMO_SRC = {google: ["Google", "#4fd3ff"], team: ["Team (link)", "#ffb35c"], theta: ["Theta", "#b18cff"]};
-    let demoEvents = null, demoSubs = [{id: "d1", name: "Team (link)", url: "https://calendar.example.com/team.ics", color: "#ffb35c"}];
+    // ---- demo data (colors are the shared dot palette: Google cyan, links mint, Theta violet)
+    const DEMO_SRC = {google: ["Google", "#4fd3ff"], team: ["Team (link)", "#3fe6a8"], theta: ["Theta", "#b18cff"]};
+    let demoEvents = null, demoSubs = [{id: "d1", name: "Team (link)", url: "https://calendar.example.com/team.ics", color: "#3fe6a8"}];
     function demoList() {
       if (demoEvents) return demoEvents;
       const t0 = new Date(), mk = (dayOff, h, m, mins, title, src, loc) => {
@@ -93,11 +120,18 @@
 
     // ---- state
     let week = monday(new Date()), day = new Date(), events = [], info = {}, loadSeq = 0;
+    // Day | Month. Month's cursor is the first of the month being shown; Day's is the week.
+    let mode = "day", monthCursor = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    try { if (T.store("theta:cal-mode") === "month") mode = "month"; } catch (e) {}
+    function setMode(m) { mode = m === "month" ? "month" : "day"; try { T.store("theta:cal-mode", mode); } catch (e) {} render(); load(); }
+    function monthRange() { const start = addDays(monthCursor, -((monthCursor.getDay() + 6) % 7)); return [start, addDays(start, 41)]; }
+    function viewRange() { return mode === "month" ? monthRange() : [week, addDays(week, 6)]; }
     const sh = T.sheet("calendar", "Calendar", () => { buildHeadOnce(); week = monday(day); render(); load(); loadSubs(); });
     sh.root.classList.add("cal-sheet");
     // No-tab-bar shell: the sheet-head's X close becomes the unified = drawer button
-    // (the shell's T.drawerButton() when it exists, else a local =). Nothing else
-    // changes: the week strip, day agenda and calendar links stay exactly as they are.
+    // (the shell's T.drawerButton() when it exists, else a local =). Nothing else about the
+    // sheet chrome changes; the body is the Day view (week strip + Dot-Dial + cards) or the
+    // Month view (month grid + events header), switched by the Day | Month toggle.
     // Built lazily on first open, not at load: this file loads before drawer.js, so
     // T.drawerButton() only exists by the time a user can open the sheet.
     let headDone = false;
@@ -124,18 +158,35 @@
     prev.append(svg("i-back")); next.append(svg("i-chev")); plus.append(svg("i-plus"));
     prev.setAttribute("aria-label", "Previous week"); next.setAttribute("aria-label", "Next week"); plus.setAttribute("aria-label", "Add an event");
     nav.append(prev, label, next, todayBtn, plus);
+    const seg = el("div", "cal-seg"), segDay = el("button", null, "Day"), segMonth = el("button", null, "Month");
+    segDay.type = segMonth.type = "button"; segDay.dataset.mode = "day"; segMonth.dataset.mode = "month";
+    segDay.setAttribute("aria-label", "Day view"); segMonth.setAttribute("aria-label", "Month view");
+    segDay.addEventListener("click", () => setMode("day")); segMonth.addEventListener("click", () => setMode("month"));
+    seg.append(segDay, segMonth);
     const strip = el("div", "cal-strip"); strip.setAttribute("role", "group"); strip.setAttribute("aria-label", "Days of the week");
+    // the 24-hour Dot-Dial (Day view): a canvas ring, with the next-up text laid over its center
+    const dialWrap = el("div", "cal-dial"), dialCv = el("canvas"); dialCv.setAttribute("aria-hidden", "true");
+    const dialC = el("div", "cal-dial-c"), dialSmall = el("small"), dialTitle = el("b"), dialPill = el("span", "cal-dial-pill");
+    dialC.append(dialSmall, dialTitle, dialPill); dialWrap.append(dialCv, dialC);
+    // the month grid (Month view): MON–SUN header + 6 weeks of day cells
+    const monthWrap = el("div"), mhead = el("div", "cal-mhead"), mgrid = el("div", "cal-mgrid");
+    for (const d of ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]) mhead.append(el("span", null, d));
+    monthWrap.append(mhead, mgrid);
     const form = el("form", "cal-form"); form.hidden = true;
     const agenda = el("div", "cal-agenda"); agenda.setAttribute("aria-live", "polite");
     const note = el("p", "cal-note");
     const subsHead = el("h3", "sec", "Calendar links"), subsBox = el("div", "group"), subsNote = el("p", "fine",
       "Add a calendar's ICS or webcal link (school, sports, a shared calendar). Read-only; refreshed every 15 minutes.");
-    body.append(nav, strip, form, agenda, note, subsHead, subsNote, subsBox);
+    body.append(nav, seg, strip, dialWrap, monthWrap, form, agenda, note, subsHead, subsNote, subsBox);
 
-    const shiftWeek = n => { week = addDays(week, 7 * n); day = addDays(day, 7 * n); render(); load(); };
-    prev.addEventListener("click", () => shiftWeek(-1));
-    next.addEventListener("click", () => shiftWeek(1));
-    todayBtn.addEventListener("click", () => { day = new Date(); week = monday(day); render(); load(); });
+    const shift = n => {
+      if (mode === "month") { monthCursor = new Date(monthCursor.getFullYear(), monthCursor.getMonth() + n, 1); }
+      else { week = addDays(week, 7 * n); day = addDays(day, 7 * n); }
+      render(); load();
+    };
+    prev.addEventListener("click", () => shift(-1));
+    next.addEventListener("click", () => shift(1));
+    todayBtn.addEventListener("click", () => { day = new Date(); week = monday(day); monthCursor = new Date(day.getFullYear(), day.getMonth(), 1); render(); load(); });
     plus.addEventListener("click", () => { form.hidden = !form.hidden; if (!form.hidden) { fDate.value = ymd(day); fTitle.focus(); } });
 
     // swipe: the strip moves by a week, the agenda by a day
@@ -147,7 +198,8 @@
         if (Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(dy)) fn(dx < 0 ? 1 : -1);
       }, {passive: true});
     }
-    swipe(strip, shiftWeek);
+    swipe(strip, shift);
+    swipe(mgrid, shift);
     swipe(agenda, n => { day = addDays(day, n); const w = monday(day); if (w.getTime() !== week.getTime()) { week = w; load(); } render(); });
 
     // ---- which events fall on a day
@@ -157,25 +209,124 @@
       const s = new Date(e.start), en = new Date(e.end || e.start), d0 = new Date(d.getFullYear(), d.getMonth(), d.getDate()), d1 = addDays(d0, 1);
       return (s < d1 && en > d0) || (s >= d0 && s < d1);
     }
-    function render() {
-      const today = ymd(new Date()), end = addDays(week, 6);
-      label.textContent = week.getMonth() === end.getMonth()
-        ? week.toLocaleDateString([], {month: "long", year: "numeric"})
-        : `${week.toLocaleDateString([], {month: "short"})} – ${end.toLocaleDateString([], {month: "short", year: "numeric"})}`;
-      sh.pill.textContent = demo() ? "Demo" : "";
-      strip.replaceChildren();
-      for (let i = 0; i < 7; i++) {
-        const d = addDays(week, i), b = el("button", "cal-day" + (ymd(d) === today ? " today" : "")); b.type = "button";
-        b.setAttribute("aria-pressed", String(ymd(d) === ymd(day)));
-        b.setAttribute("aria-label", d.toLocaleDateString([], {weekday: "long", month: "long", day: "numeric"}));
-        const dots = el("span", "cal-dots");
-        for (const c of [...new Set(events.filter(e => onDay(e, d)).map(e => e.color))].slice(0, 3)) { const i2 = el("i"); i2.style.background = c; dots.append(i2); }
-        b.append(el("small", null, d.toLocaleDateString([], {weekday: "short"}).slice(0, 3)), el("b", null, String(d.getDate())), dots);
-        b.addEventListener("click", () => { day = d; render(); });
-        strip.append(b);
+    // ---- the 24-hour Dot-Dial ------------------------------------------------------------
+    // One ring of 48 dots (midnight at the top, clockwise, 3-hour marks bigger); the dots an event
+    // covers glow in that event's color, and a white dot marks now. The center text is DOM, laid
+    // over the canvas, so it stays crisp. Dots.js may load after this file, so the widget is
+    // attached lazily and the draw falls back to plain arcs without it.
+    let dialWidget = null;
+    function drawDial(g, t, W, H) {
+      const D = window.ThetaDots, cx = W / 2, cy = H / 2, R = Math.min(W, H) / 2 - 36;
+      const N = 48, todays = events.filter(e => onDay(e, day) && !e.all_day);
+      const ang = mins => (mins / 1440) * Math.PI * 2 - Math.PI / 2; // midnight at the top, clockwise
+      g.font = "500 12px -apple-system, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+      const labels = ["12a", "3a", "6a", "9a", "12p", "3p", "6p", "9p"];
+      for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2 - Math.PI / 2;
+        g.fillStyle = "rgba(255,255,255,.45)"; g.fillText(labels[k], cx + Math.cos(a) * (R + 22), cy + Math.sin(a) * (R + 22)); }
+      for (let i = 0; i < N; i++) {
+        const mins = i * (1440 / N), a = ang(mins), x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R, major = i % 6 === 0;
+        let color = null;
+        for (const e of todays) {
+          const s = new Date(e.start), en = new Date(e.end || e.start), sm = s.getHours() * 60 + s.getMinutes();
+          let em = en.getHours() * 60 + en.getMinutes();
+          if (en > s && (en.getDate() !== s.getDate() || en.getMonth() !== s.getMonth() || en.getFullYear() !== s.getFullYear())) em = 1440;
+          if (mins >= sm && mins < em) { color = e.color || "#888"; break; }
+        }
+        if (color) { if (D && D.glowDot) D.glowDot(g, x, y, major ? 5.5 : 5, color, .95);
+          else { g.fillStyle = color; g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.fill(); } }
+        else { g.fillStyle = major ? "rgba(255,255,255,.55)" : "rgba(255,255,255,.28)";
+          g.beginPath(); g.arc(x, y, major ? 4 : 2.6, 0, Math.PI * 2); g.fill(); }
       }
-      agenda.replaceChildren(el("h4", null, ymd(day) === today ? "Today" : day.toLocaleDateString([], {weekday: "long", month: "long", day: "numeric"})));
+      // now: a white dot on the ring when looking at today
+      if (ymd(day) === ymd(new Date())) { const n = new Date(), a = ang(n.getHours() * 60 + n.getMinutes());
+        const x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R;
+        if (D && D.glowDot) D.glowDot(g, x, y, 6, "#ffffff", 1);
+        g.fillStyle = "#fff"; g.beginPath(); g.arc(x, y, 3.6, 0, Math.PI * 2); g.fill(); }
+    }
+    function ensureDial() { const D = window.ThetaDots; if (!dialWidget && D && D.widget) dialWidget = D.widget(dialCv, drawDial); if (dialWidget) dialWidget.kick(); else if (!ensureDial._retry) { ensureDial._retry = true; setTimeout(() => { ensureDial._retry = false; if (mode === "day") ensureDial(); }, 400); } }
+    const half = v => String(Math.round(v * 2) / 2);
+    function paintDialCenter() {
+      const list = events.filter(e => onDay(e, day) && !e.all_day).sort((a, b) => new Date(a.start) - new Date(b.start));
+      if (!list.length) { dialSmall.textContent = "NOTHING ON"; dialTitle.textContent = "A free day"; dialPill.textContent = "No events"; return; }
+      if (ymd(day) !== ymd(new Date())) {
+        const first = list[0], busy = list.reduce((s, e) => s + (new Date(e.end || e.start) - new Date(e.start)), 0) / 3600000;
+        dialSmall.textContent = "FIRST UP · " + hm(new Date(first.start)).toUpperCase();
+        dialTitle.textContent = first.title || "(no title)";
+        dialPill.textContent = `${list.length} event${list.length > 1 ? "s" : ""} · ${half(busy)}h busy`;
+        return;
+      }
+      const now = new Date(), upcoming = list.filter(e => new Date(e.end || e.start) > now);
+      const end = new Date(now); end.setHours(23, 0, 0, 0);
+      let busy = 0; for (const e of upcoming) { const s = Math.max(new Date(e.start), now), en = Math.min(new Date(e.end || e.start), end); if (en > s) busy += en - s; }
+      const freeMs = Math.max(0, end - now - busy), freeH = freeMs / 3600000;
+      const freeTxt = freeH >= 1 ? `${half(freeH)}h free today` : `${Math.round(freeMs / 60000)}m free today`;
+      const next = upcoming[0];
+      if (!next) { dialSmall.textContent = "ALL CLEAR"; dialTitle.textContent = "Nothing left today"; dialPill.textContent = freeTxt; return; }
+      const start = new Date(next.start), mins = Math.round((start - now) / 60000);
+      dialSmall.textContent = "NEXT UP · " + hm(start).toUpperCase();
+      dialTitle.textContent = next.title || "(no title)";
+      dialPill.textContent = (mins <= 0 ? "On now" : mins < 60 ? `In ${mins}m` : `In ${Math.floor(mins / 60)}h ${mins % 60}m`) + " · " + freeTxt;
+    }
+    // the shared dot-density row under a date: one glowing dot per source, at most three
+    function dayDots(d) {
+      const dots = el("span", "cal-dots");
+      for (const c of [...new Set(events.filter(e => onDay(e, d)).map(e => e.color))].slice(0, 3)) {
+        const i2 = el("i"); i2.style.background = c; i2.style.boxShadow = `0 0 6px ${c}`; dots.append(i2);
+      }
+      return dots;
+    }
+
+    function render() {
+      const today = ymd(new Date());
+      segDay.setAttribute("aria-pressed", String(mode === "day"));
+      segMonth.setAttribute("aria-pressed", String(mode === "month"));
+      strip.hidden = mode !== "day"; dialWrap.hidden = mode !== "day"; monthWrap.hidden = mode !== "month";
+      if (mode === "month") {
+        label.textContent = monthCursor.toLocaleDateString([], {month: "long", year: "numeric"});
+        const [start] = monthRange();
+        // only the weeks the month actually spans (5 for December 2026, 6 when it spills over),
+        // so the events header and cards sit right under the grid like the board's
+        const dim = monthCursor.getMonth(), daysInMonth = new Date(monthCursor.getFullYear(), dim + 1, 0).getDate();
+        const weeks = Math.ceil((((monthCursor.getDay() + 6) % 7) + daysInMonth) / 7);
+        mgrid.replaceChildren();
+        for (let i = 0; i < weeks * 7; i++) {
+          const d = addDays(start, i), inMonth = d.getMonth() === monthCursor.getMonth();
+          const b = el("button", "cal-mday" + (inMonth ? "" : " dim") + (ymd(d) === ymd(day) ? " sel" : "") + (ymd(d) === today ? " today" : ""));
+          b.type = "button";
+          b.setAttribute("aria-pressed", String(ymd(d) === ymd(day)));
+          b.setAttribute("aria-label", d.toLocaleDateString([], {weekday: "long", month: "long", day: "numeric"}));
+          b.append(el("span", "cal-mnum", String(d.getDate())), dayDots(d));
+          b.addEventListener("click", () => { day = d; render(); });
+          mgrid.append(b);
+        }
+      } else {
+        const end = addDays(week, 6);
+        label.textContent = week.getMonth() === end.getMonth()
+          ? week.toLocaleDateString([], {month: "long", year: "numeric"})
+          : `${week.toLocaleDateString([], {month: "short"})} – ${end.toLocaleDateString([], {month: "short", year: "numeric"})}`;
+        strip.replaceChildren();
+        for (let i = 0; i < 7; i++) {
+          const d = addDays(week, i), b = el("button", "cal-day" + (ymd(d) === today ? " today" : "")); b.type = "button";
+          b.setAttribute("aria-pressed", String(ymd(d) === ymd(day)));
+          b.setAttribute("aria-label", d.toLocaleDateString([], {weekday: "long", month: "long", day: "numeric"}));
+          b.append(el("small", null, d.toLocaleDateString([], {weekday: "short"}).slice(0, 3)), el("b", null, String(d.getDate())));
+          b.addEventListener("click", () => { day = d; render(); });
+          strip.append(b);
+        }
+        paintDialCenter(); ensureDial();
+      }
+      sh.pill.textContent = demo() ? "Demo" : "";
+      agenda.replaceChildren();
       const list = events.filter(e => onDay(e, day)).sort((a, b) => (b.all_day - a.all_day) || (new Date(a.start) - new Date(b.start)));
+      if (mode === "month") {
+        const head = el("div", "cal-evhead"), t = el("b");
+        t.append(document.createTextNode(day.toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"}).toUpperCase() + " · "),
+          el("em", null, `${list.length} EVENT${list.length === 1 ? "" : "S"}`));
+        const dialBtn = el("button", "cal-dial-link", "Day Dial ↗"); dialBtn.type = "button";
+        dialBtn.setAttribute("aria-label", "Open the day dial for " + day.toLocaleDateString([], {month: "long", day: "numeric"}));
+        dialBtn.addEventListener("click", () => { week = monday(day); setMode("day"); });
+        head.append(t, dialBtn); agenda.append(head);
+      }
       if (!list.length) agenda.append(info.loading ? el("p", "empty", "Loading…") : T.empty("i-cal", "Nothing on this day", "A free day. Tap + to add something, or ask Theta to plan it."));
       for (const e of list) agenda.append(row(e));
       const notes = [];
@@ -185,13 +336,20 @@
       note.textContent = notes.join(" ");
     }
     function row(e) {
-      const r = el("div", "cal-ev"), bar = el("span", "cal-bar"); bar.style.background = e.color || "#888";
+      const r = el("div", "cal-ev"), dot = el("span", "cal-dot");
+      dot.style.background = e.color || "#888"; dot.style.boxShadow = `0 0 8px ${e.color || "#888"}`;
       const when = el("div", "cal-when");
       if (e.all_day) when.textContent = "All day";
-      else { const s = new Date(e.start), en = new Date(e.end || e.start); when.append(el("div", null, hm(s))); if (en > s) when.append(el("div", null, hm(en))); }
-      const what = el("div", "cal-what"); what.append(el("b", null, e.title || "(no title)"));
-      const sub = [e.location, e.source].filter(Boolean).join(" · "); if (sub) what.append(el("span", null, sub));
-      r.append(bar, when, what);
+      else {
+        const s = new Date(e.start), en = new Date(e.end || e.start);
+        if (en > s) { const a = hm(s), b = hm(en);
+          when.textContent = (a.slice(-2) === b.slice(-2) ? a.replace(/\s?[AP]M/i, "") : a) + " – " + b + " ·"; }
+        else when.textContent = hm(s);
+      }
+      const what = el("div", "cal-what"); what.append(when, el("b", null, e.title || "(no title)"));
+      r.append(dot, what);
+      const tag = [e.location, e.source].filter(Boolean).join(" · ");
+      if (tag) r.append(el("span", "cal-tag", tag));
       if (String(e.id || "").startsWith("t:")) { // kept in Theta, so it can be removed here
         const x = el("button", "cal-x"); x.type = "button"; x.setAttribute("aria-label", "Remove " + (e.title || "event")); x.append(svg("i-close"));
         x.addEventListener("click", async () => {
@@ -202,7 +360,7 @@
       return r;
     }
     async function load() {
-      const seq = ++loadSeq, from = ymd(week), to = ymd(addDays(week, 6));
+      const seq = ++loadSeq, [fromD, toD] = viewRange(), from = ymd(fromD), to = ymd(toD);
       if (demo()) { events = demoList(); info = {google: true}; render(); return; }
       info = Object.assign({}, info, {loading: true}); render();
       try {
@@ -268,7 +426,7 @@
       ev.preventDefault();
       const url = sUrl.value.trim(), name = sName.value.trim();
       if (!url) return;
-      if (demo()) { demoSubs.push({id: "d" + Date.now(), name: name || "Calendar", url, color: "#7be08a"}); T.toast("Added (demo)."); }
+      if (demo()) { demoSubs.push({id: "d" + Date.now(), name: name || "Calendar", url, color: "#3fe6a8"}); T.toast("Added (demo)."); }
       else {
         try {
           const r = await T.http("/api/calendar/subscriptions", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({url, name})});

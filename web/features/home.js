@@ -30,10 +30,21 @@
    keep running (agents.js still renders the row for the drawer fallback; loadWorkers still
    emits "workers" for props.js) — only the Home rendering is gone. */
 #home .ag-row, #home .wk { display: none !important; }
-/* the orb floats centered in the space above the composer, with generous negative space */
+/* the dot-matrix grid (design board: Opening Screen) floats centered in the space above the
+   composer, with generous negative space — a flat 11 x 7 field, not the globe */
 #home .home-mid { top: 0; bottom: calc(var(--home-bottom-h, 190px)); padding: 0; display: flex; flex-direction: column;
   align-items: center; justify-content: center; overflow: visible; }
-#home .home-orb-wrap { width: min(64vw, 250px); height: min(64vw, 250px); margin: 0; }
+#home .home-orb-wrap { width: min(78vw, 300px); height: 196px; margin: 0; }
+#home-orb { display: none !important; }  /* the Fibonacci globe is retired from Home only: app.js still
+  mounts it, and the head / login / splash / settings orbs keep working untouched. Hiding it also
+  trips dothome's fly-back guard (it checks the rect's width), so no dots fly into a hidden globe. */
+#home .home-name { display: none; }  /* the board's clean Home has no label under the field */
+#home .dk-orbit { display: none !important; }  /* the agents' orbiting globes stay in the drawer; the clean
+  Home shows only the grid (dothome.js itself is untouched — this only hides its Home overlay) */
+#home .home-prop { display: none !important; }  /* props.js draws Theta's acting globe on this overlay
+  canvas inside the same wrap (and the wrap reads "acting" at load in demo); the clean Home shows
+  only the grid — activity still lives on the Workers screen. props.js itself is untouched. */
+#home-dots { width: 100%; height: 100%; display: block; }
 #home .home-sub { display: none; }  /* the last-message preview is gone with the feed; renderHome still writes it */
 /* mode pills, centered directly above the composer */
 #home .home-bottom { gap: 10px; }
@@ -65,6 +76,23 @@
 .home-composer.has-text .hc-up { display: block; }
 `;
   document.head.append(css);
+
+  // ---- the dot-matrix grid (design board: Opening Screen) ----------------------------------
+  // A flat 11 x 7 field of glowing cyan dots, drawn by the shared gridField() in dots.js — the
+  // same dot language as the calendar's density dots and the 24 h dial. It lives in the old
+  // .home-orb-wrap (still inside #home-bot, so tapping the field still opens the chat). dots.js
+  // loads after home.js, so the widget attaches once ThetaDots exists.
+  (function grid() {
+    const wrap = document.querySelector("#home .home-orb-wrap"); if (!wrap) return;
+    let cv = document.getElementById("home-dots");
+    if (!cv) { cv = document.createElement("canvas"); cv.id = "home-dots"; cv.setAttribute("aria-hidden", "true"); wrap.append(cv); }
+    let tries = 0;
+    (function attach() {
+      const D = window.ThetaDots;
+      if (D && D.widget && D.gridField) { D.widget(cv, (g, t, W, H) => D.gridField(g, W, H, t)); return; }
+      if (++tries < 20) setTimeout(attach, 300);
+    })();
+  })();
 
   // ---- drawer -------------------------------------------------------------------------
   // The = buttons are owned by drawer.js (agent 1): it injects T.drawerButton() into the Home
@@ -248,7 +276,7 @@
       b.addEventListener("click", () => save({off: on ? cur.off.concat(k) : cur.off.filter(x => x !== k)})); row.append(b); }
     xs.append(row);
     pane.replaceChildren(seg("Layout", LAYS, cur.layout, v => save({layout: v})), seg("Size of the extras", [["s", "Compact"], ["m", "Regular"], ["l", "Large"]], cur.size, v => save({size: v})), xs,
-      el("p", "fine", "Home now opens on the Chat | Work screen; the layout and extras below don't change it right now. Theta's globe stays the main button."));
+      el("p", "fine", "Home now opens on the Chat | Work screen; the layout and extras below don't change it right now. Theta's dot field stays the main button."));
   }
   paintSettings();
   // the server's choice wins once signed in (set on another device)

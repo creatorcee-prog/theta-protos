@@ -1675,7 +1675,9 @@
     const badge = $("home-badge"); badge.hidden = !S.unread; badge.textContent = S.unread > 9 ? "9+" : String(S.unread);
     const last = [...S.msgs.values()].sort((a, b) => b.id - a.id)[0];
     $("home-sub").textContent = last ? (last.role === "user" ? "You: " : "") + last.text.replace(/[*`#]/g, "").replace(/\s+/g, " ").slice(0, 80) : "Your own assistant";
-    // the banner slot: something Theta texted you that you haven't seen, else an offer to turn on notifications
+    // the banner slot: offline, or something Theta texted you that you haven't seen. Nothing else:
+    // the opening screen is clean — the "Let Theta text you" opt-in used to be a third state here,
+    // and now lives in Settings > Notifications, where the same switch + Test already were.
     const bn = $("home-banner"); bn.replaceChildren();
     if (S.offline) {
       const t = el("div", "b-txt"); t.append(el("span", null, "Can't reach Theta right now. Your messages are safe; I'll keep trying."));
@@ -1685,13 +1687,6 @@
       t.append(el("small", null, "Theta texted you · " + fmtTime(m.t)), el("span", null, m.text.replace(/[*`#]/g, "")));
       const b = el("button", "btn-white", "Open"); b.addEventListener("click", () => openChat(m.id));
       bn.append(svg("i-bell"), t, b); bn.hidden = false;
-    } else if (!pushOn() && store("protos:banner-off") !== "1") {
-      const t = el("div", "b-txt"); t.append(el("span", null, "Let Theta text you when it matters."));
-      const b = el("button", "btn-white", "Turn on");
-      b.addEventListener("click", async () => { if (await enablePush()) { renderHome(); syncSettingsUi(); } });
-      const x = el("button", "round"); x.style.cssText = "width:34px;height:34px;border:0;background:none"; x.setAttribute("aria-label", "Not now"); x.append(svg("i-close"));
-      x.addEventListener("click", () => { store("protos:banner-off", "1"); renderHome(); });
-      bn.append(svg("i-bell"), t, b, x); bn.hidden = false;
     } else bn.hidden = true;
   }
   function openChat(id) {
