@@ -6,11 +6,13 @@
 - /dump <everything on your mind>: sorted into reminders (set with remind_me, when you gave a time), to-dos (into
   Todoist when it's connected, otherwise listed in the chat), things to remember (Theta's memory) and ideas.
 - Sleep: once a night, between SLEEP_HOUR and 3 hours later (your time zone) and only after 2 quiet hours, Theta
+  tidies its memory (server/memtidy.py: new facts from the day, duplicates merged, plainly stale lines archived), then
   "dreams": it reads what it remembers about you, the last 3 days of chat and the coming week's calendar, comes up
   with ideas, scores them, and keeps the best one or two (setting "dreams"), saying so in the chat. Ideas it already
   had aren't repeated. This copies the shape of sleep research (consolidate, then generate and keep what helps),
   not the method: nothing retrains the model.
 
+It posts one message about the night. POST /api/sleep/now runs a night on demand; GET /api/sleep/now shows the last.
 Leave nudges (a heads-up before a timed calendar event) are in server/gcal.py already.
 The quick-tier model writes (server/memory.py summarizer()); with none configured, /break, /dump and dreams say so.
 """
@@ -223,8 +225,9 @@ def _dream_context(now):
     return "\n\n".join(parts)
 
 
-def dream(now=None):
-    """Ideas from what Theta knows; keeps the best (score >= DREAM_MIN, at most DREAM_KEEP) and says so in the chat."""
+def dream(now=None, say=True):
+    """Ideas from what Theta knows; keeps the best (score >= DREAM_MIN, at most DREAM_KEEP) and, with say, posts them.
+    Returns the ideas kept (with say=False: [(idea, where it came from)])."""
     now = now or time.time()
     ctx = _dream_context(now)
     if not ctx:
@@ -250,6 +253,8 @@ def dream(now=None):
     if not kept:
         return []
     db.set_setting("dreams", ((db.get_setting("dreams") or []) + [{"idea": i, "from": f, "score": s, "at": now} for s, i, f in kept])[-60:])
+    if not say:
+        return [(i, f) for _s, i, f in kept]
     _say("Ideas from last night:\n" + "\n".join(f"- {i}" + (f" _(from: {f})_" if f else "") for _s, i, f in kept), push=False)
     return [i for _s, i, _f in kept]
 
@@ -261,17 +266,50 @@ def sleep_due(now):
     return now - _last_user_at() >= SLEEP_IDLE_H * 3600
 
 
+def night(now=None):
+    """Theta's night: tidy its memory (server/memtidy.py), then dream, and post one message saying what it did.
+    Returns {"memory": {...}, "ideas": [...], "said": bool}."""
+    from . import memtidy
+    now = now or time.time()
+    t = memtidy.tidy(now)
+    ideas = dream(now, say=False)
+    lines = memtidy.report(t)
+    if ideas:
+        lines.append("Ideas from last night:\n" + "\n".join(f"- {i}" + (f" _(from: {f})_" if f else "") for i, f in ideas))
+    if lines:
+        _say("While you slept:\n" + "\n".join(lines), push=False)
+    return {"memory": t, "ideas": [i for i, _f in ideas], "said": bool(lines)}
+
+
 def sleep(now):
     if not sleep_due(now):
         return None
     db.set_setting("sleep_day", _local(now).date().isoformat())   # claimed first: a slow model can't run the night twice
     try:
-        ideas = dream(now)
+        got = night(now)
     except Exception as e:  # noqa: BLE001  no model, or it failed: try again tomorrow night
         db.set_setting("sleep_last", {"day": _local(now).date().isoformat(), "error": str(e)[:160]})
         return None
-    db.set_setting("sleep_last", {"day": _local(now).date().isoformat(), "dreams": ideas})
-    return ideas
+    db.set_setting("sleep_last", {"day": _local(now).date().isoformat(), "dreams": got["ideas"], "memory": got["memory"], "at": now})
+    return got["ideas"]
+
+
+def _route(req, start):
+    """POST /api/sleep/now: Theta's night now (the owner's "Dream now"); GET: the last night."""
+    from .app import HTTPError, respond_json
+    if req.method == "POST":
+        try:
+            got = night()
+        except Exception as e:  # noqa: BLE001
+            raise HTTPError(502, f"Theta couldn't sleep: {str(e)[:120]}")
+        db.set_setting("sleep_last", {"day": _local().date().isoformat(), "dreams": got["ideas"], "memory": got["memory"], "at": time.time(), "manual": True})
+        return respond_json(start, got)
+    if req.method == "GET":
+        return respond_json(start, {"last": db.get_setting("sleep_last"), "archive": (db.get_setting("memory_archive") or [])[-20:]})
+    raise HTTPError(405, "method not allowed")
+
+
+ROUTES = {"/api/sleep/now": _route}
 
 
 # ---------------------------------------------------------------- ext hooks

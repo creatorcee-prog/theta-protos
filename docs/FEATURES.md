@@ -352,8 +352,11 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   is a body double that checks in every few minutes until the time's up (the `focus` tool starts one from chat too);
   `/break <task>` gives 3 tiny steps; `/dump <everything>` sets reminders that have a time, sends to-dos to Todoist when
   it's connected, remembers lasting facts and lists ideas. Once a night (3 to 6 am your time, after 2 quiet hours)
-  Theta dreams: ideas from its memory, the last 3 days of chat and the coming week, scored, the best one or two kept
-  (setting "dreams") and posted. Leave nudges are server/gcal.py's.
+  Theta first tidies its memory (`server/memtidy.py`, `tests/test_memtidy.py`: up to 3 new facts from the day, up to 2
+  merges of lines that repeat, up to 3 plainly stale lines moved to an archive that `memory_archive` lists and restores;
+  pinned "!" lines are left alone), then dreams: ideas from its memory, the last 3 days of chat and the coming week,
+  scored, the best one or two kept (setting "dreams"). One "While you slept" message says what it did. POST
+  /api/sleep/now runs a night on demand. Leave nudges are server/gcal.py's.
 - Library (`server/library.py`, `server/medialog.py`, `server/media_sources.py`, `web/features/library.js`,
   `tests/test_library.py`; from theta-app's "Lenz"; drawer › Library): what you watch, play and read, by status (Now, Up
   next, Waiting, Finished, Paused) with progress, ratings and rankings (setting "library"). It fills from your media
