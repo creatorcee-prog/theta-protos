@@ -430,15 +430,18 @@
     } catch (e) { T.toast("Couldn't attach that file."); }
   }
 
+  // The workspace's own agent (server/workspaces.py agent_id): Theta unless the user picked another in the header.
+  const who = () => (S.ws && S.ws.agent_address) || "theta@home";
   function setRunningUI(on) {
-    box.placeholder = on ? "Steer theta@home…" : "Message theta@home…";
+    box.placeholder = on ? `Steer ${who()}…` : `Message ${who()}…`;
     sendBtn.classList.toggle("ws-stop", !!on);
     sendBtn.setAttribute("aria-label", on ? "Stop" : "Send");
     sendBtn.replaceChildren(svg(on ? "i-stop" : "i-up"));
   }
   function updateHeader() {
     titleBtn.textContent = (S.ws ? S.ws.name : "Workspace") + " ⌄";
-    subBtn.textContent = "theta@home · " + S.effort + " ⌄";
+    subBtn.textContent = who() + " · " + S.effort + " ⌄";
+    if (!sendBtn.classList.contains("ws-stop")) { box.placeholder = `Message ${who()}…`; box.setAttribute("aria-label", `Message ${who()}`); }
     // compact pill: just the stacked-layers icon + "0" with no files, "Context (N)" with files —
     // the full "Context (0)" never fits next to "theta@home · Balanced" at 390px
     ctxPill.querySelector("span").textContent = S.files.length ? "Context (" + S.files.length + ")" : "0";
@@ -478,9 +481,25 @@
     setTimeout(() => document.addEventListener("pointerdown", outside, {once: true}), 0);
     function outside(e) { if (pop && !pop.contains(e.target)) closePop(); else if (pop) setTimeout(() => document.addEventListener("pointerdown", outside, {once: true}), 0); }
   }
+  // One menu for who answers and how hard: the agents first (the one picked runs every thread in this workspace),
+  // then the effort levels.
   function openEffortMenu(anchor) {
-    openPop(anchor, EFFORTS.map(e => ({label: e, check: e === S.effort, on: e === S.effort,
-      fn: () => { S.effort = e; updateHeader(); }})));
+    const list = (T.agents && T.agents.list && T.agents.list()) || [];
+    const cur = (S.ws && S.ws.agent_id) || "theta";
+    const ag = (list.length ? list : [{id: "theta", name: "Theta"}]).map(a => ({label: a.name, check: a.id === cur, on: a.id === cur,
+      fn: () => setAgent(a)}));
+    openPop(anchor, ag.concat(EFFORTS.map(e => ({label: e, check: e === S.effort, on: e === S.effort,
+      fn: () => { S.effort = e; updateHeader(); }}))));
+  }
+  async function setAgent(a) {
+    if (!S.ws || a.id === S.ws.agent_id) return;
+    if (T.state.demo) { T.toast("Demo mode: changing the agent is off."); return; }
+    try {
+      const j = await post("/api/workspaces/" + encodeURIComponent(S.ws.id), {agent_id: a.id});
+      if (j.workspace) { Object.assign(S.ws, {agent_id: j.workspace.agent_id, agent_name: j.workspace.agent_name,
+                                               agent_address: j.workspace.agent_address}); updateHeader(); }
+      T.toast(`${a.name} runs this workspace now.`);
+    } catch (e) { T.toast("Couldn't change the agent."); }
   }
   function openWsMenu(anchor) {
     openPop(anchor, [

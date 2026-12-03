@@ -74,6 +74,9 @@ def ensure_tables():
     cols = {r[1] for r in db._conn().execute("PRAGMA table_info(workspace_artifacts)").fetchall()}
     if "change_note" not in cols:  # databases made before update_artifact existed
         db._conn().execute("ALTER TABLE workspace_artifacts ADD COLUMN change_note TEXT NOT NULL DEFAULT ''")
+    wcols = {r[1] for r in db._conn().execute("PRAGMA table_info(workspaces)").fetchall()}
+    if "agent_id" not in wcols:  # which agent runs the workspace (owner, Dec 3); older rows are Theta's
+        db._conn().execute("ALTER TABLE workspaces ADD COLUMN agent_id TEXT NOT NULL DEFAULT 'theta'")
 
 
 # ---------------------------------------------------------------- row shapes
@@ -81,7 +84,22 @@ def ensure_tables():
 def _ws(row):
     return {"id": row["id"], "name": row["name"], "instructions": row["instructions"],
             "memory": json.loads(row["memory_json"] or "[]"), "default_effort": row["default_effort"],
-            "created_at": row["created_at"], "updated_at": row["updated_at"]}
+            "created_at": row["created_at"], "updated_at": row["updated_at"],
+            **_agent_of(row["agent_id"] if "agent_id" in row.keys() else "theta")}
+
+
+def _agent_of(agent_id):
+    """The agent that runs a workspace. One that was deleted falls back to Theta, which is always there."""
+    from . import agents
+    a = agents.get(agent_id) or agents.get("theta")
+    return {"agent_id": a["id"], "agent_name": a["name"], "agent_address": a.get("address") or a["id"] + "@home"}
+
+
+def _check_agent(agent_id):
+    from . import agents
+    if agent_id not in agents.ids():
+        raise ToolError("no such agent")
+    return agent_id
 
 
 def _file(row):
@@ -150,17 +168,18 @@ def _title_from(text):
     return (t[:40].rsplit(" ", 1)[0] if len(t) > 40 else t) or NEW_NAME
 
 
-def create_workspace(name, instructions="", default_effort="Balanced"):
+def create_workspace(name, instructions="", default_effort="Balanced", agent_id="theta"):
     ensure_tables()
     name = re.sub(r"\s+", " ", str(name or "")).strip()[:80]
     if not name:
         raise ToolError("name is empty")
     effort = default_effort if default_effort in EFFORTS else "Balanced"
+    agent_id = _check_agent(agent_id or "theta")
     now = time.time()
     ws_id = secrets.token_hex(4)
-    db._conn().execute("INSERT INTO workspaces (id, name, instructions, memory_json, default_effort, created_at, updated_at) "
-                       "VALUES (?, ?, ?, '[]', ?, ?, ?)",
-                       (ws_id, name, str(instructions or "")[:4000], effort, now, now))
+    db._conn().execute("INSERT INTO workspaces (id, name, instructions, memory_json, default_effort, created_at, updated_at, agent_id) "
+                       "VALUES (?, ?, ?, '[]', ?, ?, ?, ?)",
+                       (ws_id, name, str(instructions or "")[:4000], effort, now, now, agent_id))
     return _get_ws(ws_id)
 
 
@@ -170,16 +189,18 @@ def list_workspaces():
     return [_ws(r) for r in rows]
 
 
-def update_workspace(ws_id, name=None, instructions=None, default_effort=None):
+def update_workspace(ws_id, name=None, instructions=None, default_effort=None, agent_id=None):
     ws = _require_ws(ws_id)
+    if agent_id is not None:
+        ws["agent_id"] = _check_agent(agent_id)
     if name is not None:
         ws["name"] = re.sub(r"\s+", " ", str(name or "")).strip()[:80] or ws["name"]
     if instructions is not None:
         ws["instructions"] = str(instructions or "")[:4000]
     if default_effort in EFFORTS:
         ws["default_effort"] = default_effort
-    db._conn().execute("UPDATE workspaces SET name = ?, instructions = ?, default_effort = ?, updated_at = ? WHERE id = ?",
-                       (ws["name"], ws["instructions"], ws["default_effort"], time.time(), ws["id"]))
+    db._conn().execute("UPDATE workspaces SET name = ?, instructions = ?, default_effort = ?, agent_id = ?, updated_at = ? WHERE id = ?",
+                       (ws["name"], ws["instructions"], ws["default_effort"], ws["agent_id"], time.time(), ws["id"]))
     return _get_ws(ws["id"])
 
 
@@ -965,7 +986,8 @@ def run_workspace_turn(ws, thread, text, emit, effort=None, runner=None, client_
         history_dicts = history_dicts[-8:]  # only the last 4 turns raw; the rest is in the summary
     from . import persona, router
     context = context_block(ws_id, thread_id)
-    msgs = persona.build(history_dicts, text, bot="theta", context=context, summary="", scoped=True)
+    bot = _agent_of(ws.get("agent_id") or "theta")["agent_id"]  # the workspace's agent: its prompt, name and apps
+    msgs = persona.build(history_dicts, text, bot=bot, context=context, summary="", scoped=True)
     route = router.pick(text, [{"role": m["role"], "content": m["content"]} for m in history])
     thoughts, tools_used, artifacts, text_parts = [], [], [], []
 
@@ -978,7 +1000,7 @@ def run_workspace_turn(ws, thread, text, emit, effort=None, runner=None, client_
             out, live["steer"][:] = list(live["steer"]), []
         return out
 
-    ctx = {"bot": "theta", "user_text": text,
+    ctx = {"bot": bot, "user_text": text,
            "recent_tools": ["workspace_read_file", "workspace_search", "workspace_save_artifact",
                             "create_artifact", "update_artifact", "suggest_space_switch", "start_background_task"],
            "workspace_id": ws_id, "thread_id": thread_id, "on_artifact": on_artifact,
@@ -1133,7 +1155,11 @@ def route(req, start):
             return respond_json(start, {"workspaces": out})
         if m == "POST":
             b = _body(req)
-            ws = create_workspace(b.get("name"), b.get("instructions") or "", b.get("default_effort") or "Balanced")
+            try:
+                ws = create_workspace(b.get("name"), b.get("instructions") or "", b.get("default_effort") or "Balanced",
+                                      b.get("agent_id") or "theta")
+            except ToolError as e:
+                raise HTTPError(400, str(e)) from e
             return respond_json(start, {"workspace": ws}, status=201)
         raise HTTPError(405, "method not allowed")
 
@@ -1159,8 +1185,11 @@ def route(req, start):
             return respond_json(start, {"workspace": out})
         if m == "POST" or m == "PATCH":  # POST is the historical rename/update; PATCH is the same update
             b = _body(req)
-            return respond_json(start, {"workspace": update_workspace(ws["id"], b.get("name"), b.get("instructions"),
-                                                                      b.get("default_effort"))})
+            try:
+                return respond_json(start, {"workspace": update_workspace(ws["id"], b.get("name"), b.get("instructions"),
+                                                                          b.get("default_effort"), b.get("agent_id"))})
+            except ToolError as e:
+                raise HTTPError(400, str(e)) from e
         if m == "DELETE":
             delete_workspace(ws["id"])
             return respond_json(start, {"ok": True})

@@ -37,7 +37,7 @@ opens it, so a new page has to be placed on purpose (add its row here and give i
 | Page | Id | How you get there |
 |---|---|---|
 | Workspaces | `projects` | drawer › Workspaces; a workspace's title |
-| Workspace | `workspace` | a workspace card; the drawer's recent list |
+| Workspace | `workspace` | a workspace card; the drawer's recent list; the Workspaces list's + (a new workspace) |
 | Artifacts | `artifacts` | a section on Workspaces |
 | Artifact | `ws-artifact` | an artifact card |
 | Today (calendar) | `calendar` | drawer › Today; Home's Today card |
