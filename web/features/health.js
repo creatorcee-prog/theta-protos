@@ -94,7 +94,13 @@
     for (let i = 6; i >= 0; i--) { const t = new Date(now - i * 864e5); d.push({day: t.toISOString().slice(0, 10), sleep_min: sl[6 - i], steps: st[6 - i], rhr: [60, 59, 61, 58, 60, 59, 58][6 - i], hrv: [41, 44, 39, 45, 40, 43, 47][6 - i], at: i ? 1 : Math.round(Date.now() / 1000 - 2400),
       ...(i === 0 ? {bed: "23:40", wake: "06:28", deep_min: 72, active_kcal: 310, weight_lb: 182.4, workouts: [{type: "Strength", start: "06:35", min: 52, kcal: 260}]} : {}), ...(i === 3 ? {workouts: [{type: "Strength", start: "06:30", min: 48}]} : {})}); }
     return {v: {days: d, goals: {sleep_h: 8, steps: 10000, workouts: 4}, token_set: true, last_at: Date.now() / 1000 - 2400, readiness: {score: 72, estimate: true, baseline: {hrv: 42.4, rhr: 59.6}}, line: "6 h 48 m of sleep, under your goal. HRV above your week's average. Push A is on today."},
-      g: {linked: true, coach: "James", today: "Push A", plan: "Bench Press 4x6, Overhead Press 3x8, Dips 3xAMRAP", week: 3, target: 4, streak: 9, seen: Date.now() / 1000 - 120}}; })();
+      g: {linked: true, coach: "James", today: "Push A", plan: "Bench Press 4x6, Overhead Press 3x8, Dips 3xAMRAP", week: 3, target: 4, streak: 9, seen: Date.now() / 1000 - 120, units: "lb", stats: true,
+        lifts: [{name: "Bench Press", e1rm: 211.7, best: {weight: 185, reps: 5, date: new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10)}, change8w: 18.3},
+                {name: "Back Squat", e1rm: 271.2, best: {weight: 235, reps: 5, date: new Date(Date.now() - 4 * 864e5).toISOString().slice(0, 10)}, change8w: 11.7},
+                {name: "Overhead Press", e1rm: 127.5, best: {weight: 115, reps: 3, date: new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10)}, change8w: null}],
+        goals: [{text: "Bench Press est. 1RM 225 lb", progress: "211.7 / 225 lb", pct: 0.94, achieved: false, projected: "2027-03-10", deadline: null}],
+        bodyweight: {value: 182.4, date: new Date().toISOString().slice(0, 10), change4w: -1.6},
+        food: {calories: 1640, protein: 112, calorieTarget: 2600, proteinTarget: 180, entries: 3}}}; })();
 
   async function load() {
     if (T.state.demo) { V = DEMO.v; G = DEMO.g; return paint(); }
@@ -140,6 +146,11 @@
       d.active_kcal != null ? row("Active energy", "so far today", d.active_kcal, "kcal") : null,
       d.weight_lb != null ? row("Weight", "Apple Health", d.weight_lb, "lb") : null));
     coach(b);
+    if (G && G.food) { const f = G.food, u = G.units || "";
+      b.append(group(null,
+        row("Food today", f.entries ? `${f.entries} logged in Garage Gym` + (f.calorieTarget ? ` · goal ${f.calorieTarget.toLocaleString()} kcal` : "") : "nothing logged yet", f.entries ? f.calories.toLocaleString() : null, f.entries ? "kcal" : ""),
+        f.protein != null || f.proteinTarget ? row("Protein", f.proteinTarget ? `goal ${f.proteinTarget} g` : null, f.protein, f.protein != null ? "g" : "") : null)); }
+    if (G && (G.lifts || []).length) b.append(group("Lifts · best in 8 weeks", ...G.lifts.slice(0, 3).map(liftRow)));
     b.append(sec("Today"));
     timeline(b, d);
   }
@@ -175,6 +186,12 @@
         c.append(rb); }
     }
     b.append(c);
+  }
+
+  function liftRow(l) {
+    const u = (G && G.units) || "";
+    const ch = l.change8w == null ? "" : ` · ${l.change8w >= 0 ? "+" : ""}${l.change8w} ${u} in 8 weeks`;
+    return row(l.name, `${l.best.weight}×${l.best.reps} on ${new Date(l.best.date + "T12:00:00").toLocaleDateString([], {month: "short", day: "numeric"})}${ch}`, `e1RM ${l.e1rm}`, u);
   }
 
   async function run(body) {
@@ -232,6 +249,9 @@
     const wk = D.reduce((s, x) => s + ((x.workouts || []).length), 0);
     b.append(group("Training", G && G.week != null ? row("Garage Gym sessions this week", G.streak != null ? `${G.streak}-week streak` : null, `${G.week}/${G.target}`) : null,
       row("Workouts in Apple Health", "last 7 days", `${wk}/${g.workouts}`)));
+    if (G && (G.lifts || []).length) b.append(group("Lifts · best est. 1RM in 8 weeks", ...G.lifts.map(liftRow)));
+    if (G && (G.goals || []).length) b.append(group("Goals", ...G.goals.map(x => row(x.text, x.achieved ? "reached" : x.projected ? `on pace for ${new Date(x.projected + "T12:00:00").toLocaleDateString([], {month: "short", day: "numeric"})}` : x.deadline ? `by ${x.deadline}` : null, x.progress))));
+    if (G && G.bodyweight) { const bw = G.bodyweight; b.append(group("Bodyweight", row("Garage Gym", bw.change4w != null ? `${bw.change4w >= 0 ? "+" : ""}${bw.change4w} ${G.units} in 4 weeks` : bw.date, bw.value, G.units))); }
     const hi = [], sl = D.filter(x => x.sleep_min != null);
     if (sl.length >= 3) { const best = sl.reduce((a, x) => x.sleep_min > a.sleep_min ? x : a), worst = sl.reduce((a, x) => x.sleep_min < a.sleep_min ? x : a);
       hi.push(row("Best night", new Date(best.day + "T12:00:00").toLocaleDateString([], {weekday: "long"}), hm(best.sleep_min), "h"),

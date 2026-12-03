@@ -102,6 +102,13 @@ check("the summary's trusted lines are read", p["today"] == "Push A" and p["plan
 check("a line that isn't there stays None", gym.parse("Today: rest day on a weekly split.")["today"] is None and gym.parse("Today: rest day on a weekly split.")["rest"], None)
 
 SENT = []
+STATS = {"on": False}
+ST = {"units": "lb", "date": "2026-12-03", "today": {"kind": "day", "name": "Push A", "plan": [{"exercise": "Bench Press", "sets": 4, "reps": "6-8"}]},
+      "inProgress": None, "week": {"done": 3, "target": 4}, "streakWeeks": 9, "totalSessions": 120, "lastSession": {"date": "2026-12-01", "day": "Legs"},
+      "lifts": [{"name": "Bench Press", "e1rm": 211.7, "best": {"weight": 185, "reps": 5, "date": "2026-12-01"}, "change8w": 18.3, "lastTrained": "2026-12-01"}],
+      "goals": [{"text": "Bench Press est. 1RM 225 lb", "progress": "211.7 / 225 lb", "pct": 0.94, "achieved": False, "projected": "2027-03-10", "deadline": None}],
+      "bodyweight": {"value": 182.4, "date": "2026-12-02", "change4w": -1.6},
+      "food": {"calories": 1640, "protein": 112, "calorieTarget": 2600, "proteinTarget": 180, "entries": 3}}
 class Resp(io.BytesIO):
     def __enter__(self): return self
     def __exit__(self, *a): return False
@@ -111,7 +118,10 @@ def fake(req, timeout=None):
         raise gym.urllib.error.HTTPError(req.full_url, 401, "no", {}, None)
     b = json.loads(req.data) if req.data else None
     if b is None:
-        return Resp(json.dumps({"coach": "James", "summary": SUMMARY}).encode())
+        out = {"coach": "James", "summary": SUMMARY}
+        if STATS["on"] and req.full_url.endswith("?format=json"):
+            out["stats"] = ST
+        return Resp(json.dumps(out).encode())
     if b.get("question"):
         return Resp(json.dumps({"outcome": "ok", "answer": "Eat more protein.", "proposedChanges": 1}).encode())
     return Resp(json.dumps({"content": "Logged bench 185 4x8 <t:1>", "buttons": [{"id": "lc:1", "label": "Confirm", "style": "success"}],
@@ -123,8 +133,13 @@ s, j = call("GET", "/api/gym?fresh=1")
 check("a secret that doesn't match HUB_SECRET is said plainly", s == 200 and j["linked"] and "doesn't match" in (j.get("error") or ""), j)
 os.environ["GARAGE_GYM_SECRET"] = "right"
 s, j = call("GET", "/api/gym?fresh=1")
-check("linked: the summary and its trusted lines", s == 200 and j["today"] == "Push A" and j["streak"] == 9 and j["coach"] == "James"
-      and SENT[-1][:3] == ("GET", gym.DEFAULT_URL + "/api/hub", "Bearer right"), j)
+check("linked to a Garage Gym without numbers: the summary and its trusted lines", s == 200 and j["today"] == "Push A" and j["streak"] == 9
+      and j["coach"] == "James" and j["stats"] is False and j["lifts"] == [] and SENT[-1][:3] == ("GET", gym.DEFAULT_URL + "/api/hub?format=json", "Bearer right"), j)
+STATS["on"] = True
+s, j = call("GET", "/api/gym?fresh=1")
+check("a Garage Gym that sends numbers: lifts, goals, bodyweight and food come through as numbers", s == 200 and j["stats"] is True
+      and j["lifts"][0]["e1rm"] == 211.7 and j["goals"][0]["projected"] == "2027-03-10" and j["food"]["protein"] == 112 and j["bodyweight"]["change4w"] == -1.6
+      and j["plan"] == "Bench Press 4x6-8" and j["week"] == 3 and j["target"] == 4 and j["streak"] == 9 and j["last_session"]["day"] == "Legs", j)
 s, j = call("POST", "/api/gym", {"command": "log", "options": {"sets": "bench 185 4x8"}})
 check("a command goes to the hub; its buttons (and a which-lift choice) come back as buttons; Discord times become words",
       s == 200 and SENT[-1][3] == {"command": "log", "options": {"sets": "bench 185 4x8"}} and j["buttons"][0]["id"] == "lc:1"
@@ -137,9 +152,23 @@ s, j = call("POST", "/api/gym", {"question": "how much protein?", "history": [{"
 check("James answers; a change he proposes points to the app", "Eat more protein." in j["answer"] and "Open Garage Gym" in j["answer"]
       and SENT[-1][3]["history"] == [{"question": "hi", "answer": "hey"}], j)
 check("Theta's context knows today's workout, from the cache (no network in a turn)",
-      gym.context("theta", time.time()) == "Garage Gym: today is Push A: Bench Press 4x6-8, Overhead Press 3x8; 3/4 sessions this week, 9-week streak.",
+      gym.context("theta", time.time()) == "Garage Gym: today is Push A: Bench Press 4x6-8; 3/4 sessions this week, 9-week streak.",
       gym.context("theta", time.time()))
 check("the page's line mentions it too", "Push A is on today" in (vitals.line() or ""), vitals.line())
+from server import proactive  # noqa: E402
+hb = proactive.health_brief(time.time())
+check("the morning brief gets last night's sleep, readiness (as an estimate) and the week's sessions",
+      "6 h 48 m of sleep" in hb and "(an estimate)" in hb and "3/4 sessions this week" in hb, hb)
+proactive._mods()
+class NoVantage:
+    @staticmethod
+    def events(now, loc): raise RuntimeError("no picture")
+proactive.vantage = NoVantage
+from datetime import datetime  # noqa: E402
+from zoneinfo import ZoneInfo  # noqa: E402
+seven = datetime.now(ZoneInfo("America/Denver")).replace(hour=7, minute=5).timestamp()
+c = [x for x in proactive.candidates(seven) if x["source"] == "brief"]
+check("with no Vantage picture, the morning brief still goes out on health alone", len(c) == 1 and c[0]["brief"][1] is None, c)
 check("both show in Apps", {"garagegym", "applehealth"} <= {c["id"] for m in ext.modules() for c in (m.connections() if hasattr(m, "connections") else [])})
 
 print("FAILS: " + (", ".join(FAILED) if FAILED else "none"))

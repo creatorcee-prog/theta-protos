@@ -10,10 +10,12 @@ reached through its hub API. James is its coach; he lives there and answers from
 Auth is `Authorization: Bearer <GARAGE_GYM_SECRET>`, which must equal HUB_SECRET in Garage Gym. GARAGE_GYM_URL defaults to
 the deployed app. With no secret the page says "not linked" and the tools explain how to link it.
 
-The summary is prose, so the page reads the few lines it can trust (today's split day, sessions this week, the weekly
-streak) and shows the rest as James wrote it. Anything it can't read stays None ("unknown" on screen).
+The page asks for GET /api/hub?format=json: a Garage Gym with hubStats answers with the facts as numbers (lifts, goals,
+bodyweight, today's food) beside the prose. An older one ignores the query, and then the page reads only the few lines
+of the prose it can trust (today's split day, sessions this week, the weekly streak). Anything else stays None.
 
-    GET  /api/gym                    {linked, coach, summary, today, rest, in_progress, week, target, streak, at, error}
+    GET  /api/gym                    {linked, coach, summary, today, rest, in_progress, week, target, streak, lifts, goals,
+                                      bodyweight, food, stats (true when Garage Gym sent numbers), at, error}
     POST /api/gym {command, options} | {component, values} | {question, history}    -> {text, buttons} or {answer}
 """
 import json
@@ -47,12 +49,12 @@ def linked():
     return bool(os.environ.get("GARAGE_GYM_SECRET"))
 
 
-def call(method, body=None, timeout=25):
+def call(method, body=None, timeout=25, query=""):
     """One call to Garage Gym's /api/hub. Raises GymError with a plain reason."""
     secret = os.environ.get("GARAGE_GYM_SECRET", "")
     if not secret:
         raise GymError("Garage Gym isn't linked yet: the server needs GARAGE_GYM_SECRET (the same value as Garage Gym's HUB_SECRET)")
-    req = urllib.request.Request(url() + "/api/hub", data=json.dumps(body).encode() if body is not None else None, method=method,
+    req = urllib.request.Request(url() + "/api/hub" + query, data=json.dumps(body).encode() if body is not None else None, method=method,
                                  headers={"Authorization": f"Bearer {secret}", "Content-Type": "application/json", "User-Agent": "theta-protos/1.0"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -74,7 +76,8 @@ def call(method, body=None, timeout=25):
 def parse(text):
     """The lines of James's summary the page can trust. Anything not found is None."""
     t = text or ""
-    out = {"today": None, "plan": None, "rest": False, "in_progress": None, "week": None, "target": None, "streak": None, "units": None}
+    out = {"today": None, "plan": None, "rest": False, "in_progress": None, "week": None, "target": None, "streak": None, "units": None,
+           "lifts": [], "goals": [], "bodyweight": None, "food": None, "last_session": None, "stats": False}
     m = re.search(r"Today's split day: (.+?) \([^)]*\): (.+?)\.(?:\n|$)", t)
     if m:
         out["today"], out["plan"] = m.group(1).strip(), m.group(2).strip()
@@ -93,6 +96,17 @@ def parse(text):
     return out
 
 
+def from_stats(st):
+    """Garage Gym's hubStats (GET /api/hub?format=json) in the page's shape, plus lifts, goals, bodyweight and food."""
+    t = st.get("today") or {}
+    plan = ", ".join(f"{p.get('exercise')} {p.get('sets')}x{p.get('reps')}" for p in t.get("plan") or [])
+    wk = st.get("week") or {}
+    return {"today": t.get("name"), "plan": plan or None, "rest": t.get("kind") == "rest", "in_progress": st.get("inProgress"),
+            "week": wk.get("done"), "target": wk.get("target"), "streak": st.get("streakWeeks"), "units": st.get("units"),
+            "lifts": st.get("lifts") or [], "goals": st.get("goals") or [], "bodyweight": st.get("bodyweight"), "food": st.get("food"),
+            "last_session": st.get("lastSession"), "stats": True}
+
+
 def summary(force=False):
     """{coach, summary, ...parse(), at} or None; cached TTL seconds (a failure, TTL_FAIL)."""
     now = time.time()
@@ -100,9 +114,11 @@ def summary(force=False):
         if not force and now - _cache["at"] < _cache["ttl"]:
             return _cache["value"]
     try:
-        got = call("GET", timeout=10)
+        got = call("GET", timeout=10, query="?format=json")
         value = {"coach": got.get("coach") or "James", "summary": str(got.get("summary") or ""), "at": int(now)}
         value.update(parse(value["summary"]))
+        if isinstance(got.get("stats"), dict):   # a Garage Gym that sends numbers: trust them over the prose
+            value.update(from_stats(got["stats"]))
         err, ttl = None, TTL
     except GymError as e:
         value, err, ttl = None, str(e), TTL_FAIL

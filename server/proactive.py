@@ -5,7 +5,8 @@ Candidates:
   - Vantage events (vantage.py). near you: Red (4) wakes you, Orange (3) waits for quiet hours to end.
     world: each kind at most once a day, never wakes you. The noisy group is never texted. Rumors never get here.
   - The morning brief (7:00) and the evening brief (18:00) in your time zone: one short line, "all quiet" or what
-    moved. Phrased by the quick model in Theta's voice when models/persona are there; a plain template otherwise.
+    moved. The morning one adds last night's sleep and today's workout when Apple Health or Garage Gym has them
+    (health_brief), and still goes out on health alone when Vantage has no picture. Phrased by the quick model in Theta's voice when models/persona are there; a plain template otherwise.
 
 Each one that passes becomes db.add_message("theta", "assistant", text, {"proactive": True, "source", "level"}) and
 is pushed as push.notify("Theta", body, "/?m=<id>", urgent=level == 4).
@@ -155,7 +156,26 @@ def brief_text(part, s, evs):
     return f"{hi}. {n} thing{'s' if n > 1 else ''} moved: {'; '.join(moved)}. {tail}"
 
 
-def voice(plain, now=None):
+def health_brief(now):
+    """The morning brief's health part, from what was read: last night's sleep (Apple Health), readiness, and today's
+    workout (Garage Gym's cached summary; a turn never waits on it). "" when neither has anything for today."""
+    try:
+        from server import gym, vitals
+        line = vitals.line(now) or ""
+        r = vitals.readiness(now)
+        if r and line:
+            line += f" Readiness {r['score']} (an estimate)."
+        g = gym._cache["value"] if gym.linked() else None
+        if g and g.get("week") is not None and line:
+            line += f" {g['week']}/{g['target']} sessions this week."
+        elif g and g.get("today") and not line:
+            line = f"{g['today']} is on today" + (f": {g['plan']}." if g.get("plan") else ".")
+        return line
+    except Exception:  # noqa: BLE001  health never breaks the brief
+        return ""
+
+
+def voice(plain, now=None, words=35):
     """The brief in Theta's voice via the quick model; the plain template when there is no model or it fails."""
     try:
         from server import models, persona, router
@@ -165,7 +185,7 @@ def voice(plain, now=None):
         provider, model = cands[0]
         msgs = [{"role": "system", "content": persona.system_prompt(BOT, now)},
                 {"role": "user", "content": "You're texting them first, unprompted, with your daily brief. Rewrite this "
-                 "as ONE short text (under 35 words), friendly, same facts, add nothing, no greeting beyond the first "
+                 f"as ONE short text (under {words} words), friendly, same facts, add nothing, no greeting beyond the first "
                  "word, no lists, no emoji:\n\n" + plain}]
         out = persona.clean(models.complete(provider, model, msgs, max_tokens=120) or "").strip().strip('"')
         return out if 8 <= len(out) <= 300 else plain
@@ -216,6 +236,9 @@ def candidates(now):
         if state is not None:
             out.append({"key": "brief:" + slot, "keys": ["brief:" + slot], "source": "brief", "level": 0, "text": None,
                         "brief": (slot.split()[-1], state, evs)})
+        elif slot.endswith("morning") and health_brief(now):   # no Vantage picture, but last night's health is worth a text
+            out.append({"key": "brief:" + slot, "keys": ["brief:" + slot], "source": "brief", "level": 0, "text": None,
+                        "brief": ("morning", None, [])})
         else:
             LAST["brief"] = "skipped: no Vantage picture, so nothing honest to say"
     out.sort(key=lambda c: -c["level"])
@@ -258,7 +281,9 @@ def run(now=None):
             continue
         if c["source"] == "brief":
             part, s, evs = c["brief"]
-            text = voice(brief_text(part, s, evs), now)
+            plain = brief_text(part, s, evs) if s is not None else ("Morning." if part == "morning" else "Evening.")
+            body = health_brief(now) if part == "morning" else ""
+            text = voice((plain + " " + body).strip(), now, words=60 if body else 35)
         else:
             text = phrase(c["event"], now)
         for k in c["keys"]:
