@@ -295,9 +295,14 @@ def sleep(now):
 
 
 def _route(req, start):
-    """POST /api/sleep/now: Theta's night now (the owner's "Dream now"); GET: the last night."""
+    """POST /api/sleep/now: Theta's night now (the owner's "Dream now"), or {"restore": words} puts an archived memory back;
+    GET: the last night and the archive."""
     from .app import HTTPError, respond_json
     if req.method == "POST":
+        body = req.json() or {}
+        if body.get("restore"):   # put an archived memory back
+            from . import memtidy
+            return respond_json(start, {"restored": memtidy.restore(str(body["restore"]))})
         try:
             got = night()
         except Exception as e:  # noqa: BLE001

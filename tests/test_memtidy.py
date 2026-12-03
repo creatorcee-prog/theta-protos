@@ -22,6 +22,7 @@ for t in ("I moved my gym to 6am", "Also I switched to oat milk", "Remind me tom
     db.add_message("theta", "user", t)
     db.add_message("theta", "assistant", "ok")
 Q = []
+REVIEW = memtidy.review
 memtidy._model = lambda prompt, max_tokens=600: Q.pop(0)
 focus._model = lambda prompt, max_tokens=700: Q.pop(0)
 
@@ -48,6 +49,19 @@ check("fade: a line that's plainly out of date goes to the archive, with why", g
 out = memtidy._t_archive({"action": "restore", "text": "denver"}, {})
 check("an archived line can be brought back", "Back in memory: Flying to Denver" in out and "Denver" in memory.block() and not db.get_setting("memory_archive"), out)
 memory.edit("remove", None, "Flying to Denver")
+
+memory.edit("add", "Started at the West store; orientation was Monday")
+Q.append("[]"); Q.append("[]")
+ASKED = []
+model = memtidy._model
+memtidy._model = lambda prompt, max_tokens=600: ASKED.append(prompt) or Q.pop(0)
+memtidy.review = lambda now=None: ["Started at the West store; orientation was Monday"]
+t = memtidy.tidy(time.time())
+check("a line saved tonight isn't offered to fade the same night", "Started at the West store" in memory.block()
+      and "Today is" in ASKED[-1] and "West store" not in ASKED[-1], ASKED[-1:])
+memtidy._model = model
+memtidy.review = REVIEW
+memory.edit("remove", None, "Started at the West store; orientation was Monday")
 
 # the night: tidy, then dream, one message
 SAID = []

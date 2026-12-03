@@ -90,10 +90,10 @@ def merge():
     return done
 
 
-def fade(now=None):
-    """Lines plainly out of date, to the archive. Returns [(line, why)]."""
+def fade(now=None, keep=()):
+    """Lines plainly out of date, to the archive. Returns [(line, why)]. Lines in keep (saved this night) stay."""
     now = now or time.time()
-    cur = [ln for ln in lines() if not ln.startswith("!")]
+    cur = [ln for ln in lines() if not ln.startswith("!") and ln not in keep]
     if not cur:
         return []
     from . import persona
@@ -120,9 +120,9 @@ def fade(now=None):
 def tidy(now=None):
     """Review, merge, fade. Returns {"saved", "merged", "faded"} (a step that fails is left out)."""
     out = {"saved": [], "merged": [], "faded": []}
-    for key, fn in (("saved", review), ("merged", merge), ("faded", lambda: fade(now))):
+    for key, fn in (("saved", lambda: review(now)), ("merged", merge), ("faded", lambda: fade(now, out["saved"]))):
         try:
-            out[key] = fn() if key != "saved" else review(now)
+            out[key] = fn()
         except Exception:  # noqa: BLE001  one step failing never stops the night
             pass
     return out
