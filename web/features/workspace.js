@@ -804,7 +804,14 @@
     } else if (ev === "artifact" && d.title) {
       run.artifacts.push(d);
     } else if (ev === "user" && d.id) {
-      // the server echoes the stored user message id; nothing to render (already shown)
+      // the server echoes the stored user message and its thread. With no thread open, the server made one:
+      // keep it, or the next message starts yet another thread and the agent forgets this one.
+      if (d.thread_id && (!S.thread || S.thread.id !== d.thread_id)) {
+        S.thread = {id: d.thread_id, title: d.thread_title || ""};
+        if (!S.threads.some(t => t.id === d.thread_id)) S.threads.unshift(S.thread);
+      }
+      run.threadId = d.thread_id || run.threadId;
+      if (d.workspace_name && S.ws && d.workspace_name !== S.ws.name) { S.ws.name = d.workspace_name; updateHeader(); }
     } else if (ev === "error" && d.error) {
       run.cot.statusEl.textContent = d.error;
     } else if (ev === "done") {
@@ -1289,13 +1296,14 @@
     const inp = el("input"); inp.placeholder = "New workspace name…"; inp.setAttribute("aria-label", "New workspace name");
     const addBtn = el("button", "ws-pill", "Create"); addBtn.type = "button";
     addBtn.addEventListener("click", async () => {
-      const name = inp.value.trim(); if (!name) return;
+      const name = inp.value.trim(); if (!name || addBtn.disabled) return;
       if (T.state.demo) { T.toast("Demo mode: creating is off."); return; }
+      addBtn.disabled = true;  // one tap, one workspace (fast taps once made eight called "Testing")
       try {
         const j = await post("/api/workspaces", {name});
         if (swSheet) { swSheet.remove(); swSheet = null; }
         await openWorkspace(j.workspace.id);
-      } catch (e) { T.toast("Couldn't create that workspace."); }
+      } catch (e) { T.toast("Couldn't create that workspace."); addBtn.disabled = false; }
     });
     addRow.append(inp, addBtn); wsSec.append(addRow);
     body.append(wsSec);
@@ -1397,7 +1405,22 @@
     const b = [...document.querySelectorAll('#projects [role="tab"]')].find(x => x.textContent.trim() === "Workspaces");
     if (b && b.getAttribute("aria-selected") !== "true") b.click();
   }
+  // "+" on the Workspaces page: a new, empty workspace, opened straight to its first chat. It's called "New
+  // workspace" until the first message names it (server/workspaces.py). One at a time, however fast the taps.
+  let creating = false;
+  async function createWorkspace() {
+    if (T.state.demo) { T.toast("Demo mode: creating is off."); return; }
+    if (creating) return;
+    creating = true;
+    try {
+      const j = await post("/api/workspaces", {name: "New workspace"});
+      S.ws = null; S.thread = null; S.threads = [];
+      await openWorkspace(j.workspace.id);
+    } catch (e) { T.toast("Couldn't make a workspace."); }
+    finally { creating = false; }
+  }
   T.workspace = {
+    create: createWorkspace,
     open: (id, threadId) => (id ? openWorkspace(id, threadId) : (S.ws ? T.open("workspace") : openWorkspacesList())),
     openArtifact,
     projectsSection,

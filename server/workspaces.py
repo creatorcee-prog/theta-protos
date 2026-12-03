@@ -142,6 +142,14 @@ def _require_thread(ws_id, thread_id):
 
 # ---------------------------------------------------------------- workspaces
 
+NEW_NAME = "New workspace"
+
+
+def _title_from(text):
+    t = re.sub(r"\s+", " ", str(text or "")).strip()
+    return (t[:40].rsplit(" ", 1)[0] if len(t) > 40 else t) or NEW_NAME
+
+
 def create_workspace(name, instructions="", default_effort="Balanced"):
     ensure_tables()
     name = re.sub(r"\s+", " ", str(name or "")).strip()[:80]
@@ -945,7 +953,13 @@ def run_workspace_turn(ws, thread, text, emit, effort=None, runner=None, client_
     text = (text or "").strip()
     history = thread_messages(thread_id)  # before the new user message, like app._chat_worker
     user_msg = add_message(thread_id, "user", text)
-    emit("user", {"id": user_msg["id"], "text": text})
+    if ws.get("name") == NEW_NAME and not history and len(list_threads(ws_id)) <= 1:
+        # "+" makes an unnamed workspace; its first message names it, the way a thread is titled
+        ws = update_workspace(ws_id, name=_title_from(text)) or ws
+    # the thread's id goes back with the echo: when the app sent no thread_id, the server made this one, and
+    # the app must send it with the next message or every message starts a new thread with no history
+    emit("user", {"id": user_msg["id"], "text": text, "thread_id": thread_id, "thread_title": thread.get("title") or "",
+                  "workspace_name": ws.get("name")})
     history_dicts = [{"role": m["role"], "text": m["content"], "meta": {}} for m in history]
     if thread.get("compacted_summary"):
         history_dicts = history_dicts[-8:]  # only the last 4 turns raw; the rest is in the summary

@@ -338,7 +338,25 @@ check("the feature is registered in ext", "workspaces" in ext.FEATURES and
       any("workspace" in (getattr(m, "__name__", "")) for m in ext.modules()) and
       "workspace_read_file" in tools.BY_NAME, ext.FEATURES)
 
-# ---------------------------------------------------------------- delete
+# ---------------------------------------------------------------- thread continuity and "+"
+# The app opens a workspace with no thread, so its first send has no thread_id and the server makes one. The "user"
+# echo must carry that id back, or the app's next message starts yet another thread with no history (owner, Dec 3).
+wn = workspaces.create_workspace(workspaces.NEW_NAME)
+tn = workspaces.create_thread(wn["id"], title="what if I save 80 a month")
+EVENTS.clear()
+workspaces.run_workspace_turn(wn, tn, "What if I save $80 a month at 4% for 20 years?", lambda e, d: EVENTS.append((e, d)),
+                              runner=fake_runner)
+echo = [d for e, d in EVENTS if e == "user"][0]
+check("the user echo carries the thread id", echo.get("thread_id") == tn["id"], echo)
+check("a new workspace is named by its first message",
+      workspaces._get_ws(wn["id"])["name"] == "What if I save $80 a month at 4% for 20" and echo.get("workspace_name") ==
+      workspaces._get_ws(wn["id"])["name"], (workspaces._get_ws(wn["id"]), echo))
+EVENTS.clear()
+workspaces.run_workspace_turn(workspaces._get_ws(wn["id"]), tn, "and at 7%?", lambda e, d: EVENTS.append((e, d)), runner=fake_runner)
+check("the second message in the thread sees the first as history",
+      any("$80 a month" in str(m.get("content")) for m in SEEN_CTX["msgs"]), SEEN_CTX["msgs"][-3:])
+check("a named workspace keeps its name", workspaces._get_ws(wn["id"])["name"].startswith("What if I save"))
+
 workspaces.delete_workspace(ws2["id"])
 check("delete removes the workspace", workspaces._get_ws(ws2["id"]) is None)
 check("its files are gone from the manifest too", "Trip" not in [w["name"] for w in workspaces.list_workspaces()])

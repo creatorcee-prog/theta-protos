@@ -168,4 +168,8 @@ TOOLS = [{"name": "run_code", "risk": "read", "run": _t_run, "untrusted": True,
           "params": {"type": "object", "properties": {"code": {"type": "string"}, "packages": {"type": "array", "items": {"type": "string"}},
                                                       "timeout_s": {"type": "integer", "minimum": 5, "maximum": 300}},
                      "required": ["code"]}}]
-RELEVANT = r"\b(calculat\w*|compute|python|script|code|csv|spreadsheet|analy[sz]\w*|average|median|regression|chart|convert|simulat\w*|run (it|this))\b"
+# Money and counting questions load it too: "$879 at 7% for 8 years" said none of the words above, so the agent did the
+# compounding in its head (owner's blind test, Dec 3).
+RELEVANT = (r"\b(calculat\w*|compute|python|script|code|csv|spreadsheet|analy[sz]\w*|average|median|regression|chart|convert|"
+            r"simulat\w*|run (it|this)|compound\w*|interest|apr|apy|loan|mortgage|amortiz\w*|invest\w*|savings?|retire\w*|"
+            r"percent\w*|how (much|many) (will|would|do|does|did|is|are)|end up with|days? (until|between|since)|how long until)\b|\d\s*%")

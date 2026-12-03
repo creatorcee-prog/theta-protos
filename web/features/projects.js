@@ -106,13 +106,9 @@
     const plus = el("button", "pj-plus", "+"); plus.type = "button"; plus.setAttribute("aria-label", "New workspace");
     plus.addEventListener("click", () => {
       if (T.state.demo) { T.toast("Demo mode: creating is off."); return; }
-      // Same destination as the old "+ New Workspace" link (workspace.js projectsSection):
-      // the workspace switcher, whose inline Create is the create flow. openSwitcher()
-      // itself is private to workspace.js, so this opens the workspace sheet — its
-      // refresh() opens the switcher when no workspace is loaded yet, and the title
-      // switcher reaches it otherwise.
+      // A new workspace every time, opened to its first chat (it used to reopen the last workspace).
       T.close();
-      setTimeout(() => T.open("workspace"), 300);
+      setTimeout(() => (T.workspace && T.workspace.create ? T.workspace.create() : T.open("workspace")), 300);
     });
     const headWrap = el("div", "pj-head");
     headWrap.append(drawerBtn(), el("h2", "pj-title", "Workspaces"), plus);
