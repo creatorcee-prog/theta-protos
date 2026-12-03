@@ -45,13 +45,18 @@ def url():
     return (os.environ.get("GARAGE_GYM_URL") or DEFAULT_URL).rstrip("/")
 
 
+def _secret():
+    """The env value, minus stray spaces, newlines or quotes a paste can carry (they'd make an exact match fail)."""
+    return (os.environ.get("GARAGE_GYM_SECRET") or "").strip().strip("\"'").strip()
+
+
 def linked():
-    return bool(os.environ.get("GARAGE_GYM_SECRET"))
+    return bool(_secret())
 
 
 def call(method, body=None, timeout=25, query=""):
     """One call to Garage Gym's /api/hub. Raises GymError with a plain reason."""
-    secret = os.environ.get("GARAGE_GYM_SECRET", "")
+    secret = _secret()
     if not secret:
         raise GymError("Garage Gym isn't linked yet: the server needs GARAGE_GYM_SECRET (the same value as Garage Gym's HUB_SECRET)")
     req = urllib.request.Request(url() + "/api/hub" + query, data=json.dumps(body).encode() if body is not None else None, method=method,

@@ -175,5 +175,9 @@ c = [x for x in proactive.candidates(seven) if x["source"] == "brief"]
 check("with no Vantage picture, the morning brief still goes out on health alone", len(c) == 1 and c[0]["brief"][1] is None, c)
 check("both show in Apps", {"garagegym", "applehealth"} <= {c["id"] for m in ext.modules() for c in (m.connections() if hasattr(m, "connections") else [])})
 
+os.environ["GARAGE_GYM_SECRET"] = '  "abc123"\n'
+check("a pasted secret's stray spaces, newline and quotes are dropped before it's sent", gym._secret() == "abc123", gym._secret())
+os.environ.pop("GARAGE_GYM_SECRET", None)
+
 print("FAILS: " + (", ".join(FAILED) if FAILED else "none"))
 sys.exit(1 if FAILED else 0)

@@ -26,7 +26,7 @@
   FEATURES.push("dialogs"); // Escape, focus, inert background and swipes for every sheet and menu // home: the smart stack, finds, chips and top stories // look: theme color, the globe's dots, the opening, on every device // Settings: profile, personalization, memory, usage, data; chips (skills)
   FEATURES.push("appuse"); // how you use the app: counts of pages opened and suggestions taken (server/appuse.py)
   FEATURES.push("dotglobe", "atlas", "vantagelens", "vantage", "lookup", "library"); // the dot globe (window.ThetaGlobe), the Atlas (server/atlas.py), Vantage and its lenses (server/vantage_page.py), title and person pages (server/lookup.py), the Library (server/library.py)
-  FEATURES.push("health"); // the Health page: Apple Health and Garage Gym (server/vitals.py, server/gym.py)
+  FEATURES.push("meds", "health"); // the Health page: Apple Health and Garage Gym (server/vitals.py, server/gym.py); meds: its Medications section (server/meds.py)
   FEATURES.push("prefs"); // "Which answer do you like more?": the preference test between models (server/prefs.py)
   FEATURES.push("review"); // the Dec 2 page review: merged pages shown inside their new homes (load last)
   for (const f of FEATURES) {

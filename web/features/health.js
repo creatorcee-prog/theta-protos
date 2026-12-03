@@ -149,6 +149,7 @@
       d.active_kcal != null ? row("Active energy", "so far today", d.active_kcal, "kcal") : null,
       d.weight_lb != null ? row("Weight", "Apple Health", d.weight_lb, "lb") : null));
     coach(b);
+    if (T.healthMeds) T.healthMeds(b);
     if (G && G.food) { const f = G.food, u = G.units || "";
       b.append(group(null,
         row("Food today", f.entries ? `${f.entries} logged in Garage Gym` + (f.calorieTarget ? ` · goal ${f.calorieTarget.toLocaleString()} kcal` : "") : "nothing logged yet", f.entries ? f.calories.toLocaleString() : null, f.entries ? "kcal" : ""),

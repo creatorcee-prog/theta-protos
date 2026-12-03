@@ -50,7 +50,7 @@ opens it, so a new page has to be placed on purpose (add its row here and give i
 | Atlas | `atlas` | drawer › Atlas |
 | Library | `library` | drawer › Library |
 | A title or person (lookup) | `lookup` | Library › search; a library item's Details |
-| Health | `health` | drawer › Health (Day: rings and the day as a timeline; Week: trends. Its dot is green when Apple Health and Garage Gym are fresh, amber when one is stale, grey when neither is set up) |
+| Health | `health` | drawer › Health (Day: rings and the day as a timeline; Week: trends. Medications: today's doses with Took/Skip, the list, adding one. Its dot is green when Apple Health and Garage Gym are fresh, amber when one is stale, grey when neither is set up) |
 | Vantage | `vantage` | drawer › Vantage (its dot is the world level; grey when Vantage isn't running or is out of date) |
 | Shop | `shop` | drawer › Shop; the Shop row on Spending & travel (Dec 2: a storefront and cart again, its own page) |
 | Network | `network` | a section on Settings › Memory |
