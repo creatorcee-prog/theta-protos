@@ -35,6 +35,7 @@ calls stream over); without them it runs the threaded stdlib server.
 | `GEMINI_LIVE_MODEL` (default `gemini-3.8-live`), `GEMINI_AFFECTIVE=1` (try affective dialog; off by default), `CALL_SILENCE_MS` (pause that ends a caller's turn, default 350), `CALLS_LIVE=0`, `TELNYX_L16_ORDER` (`little`/`big`, default: detected) | full-duplex calls over Telnyx + Gemini Live (`server/livecall.py`; needs `GEMINI_API_KEY` and Telnyx) |
 | `PROTOS_MAX_TOKENS`, `PROTOS_LLM_TIMEOUT` | reply length cap (1200), provider timeout seconds (90) |
 | `GARAGE_GYM_SECRET` (same value as Garage Gym's `HUB_SECRET`), `GARAGE_GYM_URL` (default: the deployed app) | the Health page's Garage Gym link (`server/gym.py`). Apple Health needs no setting: the iPhone Shortcut posts with a token made on the Health page (`server/vitals.py`) |
+| `VERCEL_TOKEN` (secret), `VERCEL_TEAM_ID`, `VERCEL_PROJECT_ID` | `run_code`: Theta and its agents run Python in a throwaway Vercel Sandbox, never on this server (`server/coderun.py`). Free on Vercel's Hobby plan up to its monthly allowance; past it, new sandboxes pause until the month resets |
 | `VANTAGE_URL`, `VANTAGE_KEY`, `VANTAGE_DIR` | Optional: Vantage elsewhere. Without them, Railway runs the bundled `vantage/` copy (see `server/vantage.py`) |
 
 ## Layout
