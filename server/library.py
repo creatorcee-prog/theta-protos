@@ -80,7 +80,7 @@ def merge_into_library(entries, source="import"):
                 cur["beloved"] = True
             if e.get("rating") and not cur.get("rating"):
                 cur["rating"] = e["rating"]
-            for k in ("mal_id", "image", "genres"):
+            for k in ("mal_id", "image", "genres", "ref"):
                 if e.get(k) and not cur.get(k):
                     cur[k] = e[k]
         _save(lib)
@@ -121,9 +121,14 @@ def update_library_item(iid, action, value=None):
     return it
 
 
-def add_library_item(title, kind=None, status="queue"):
-    r = merge_into_library([{"title": title.strip()[:160], "kind": kind if kind in KIND_LABELS else None,
-                             "status": status if status in STATUSES else "queue"}], source="added")
+def add_library_item(title, kind=None, status="queue", ref=None, image=None):
+    """Add one title; ref is its lookup id (server/lookup.py, e.g. tmdb:movie:693134) and image its poster."""
+    e = {"title": title.strip()[:160], "kind": kind if kind in KIND_LABELS else None, "status": status if status in STATUSES else "queue"}
+    if ref and re.fullmatch(r"[a-z]+:[A-Za-z0-9:-]{1,80}", str(ref)):
+        e["ref"] = str(ref)
+    if image and str(image).startswith("https://"):
+        e["image"] = str(image)
+    r = merge_into_library([e], source="added")
     return next((x for x in library() if _norm_title(x["title"]) == _norm_title(title)), None), r
 
 
@@ -201,6 +206,10 @@ def find(title):
     key = _norm_title(title)
     lib = library()
     return next((x for x in lib if _norm_title(x["title"]) == key), None) or next((x for x in lib if key and key in _norm_title(x["title"])), None)
+
+
+def find_ref(ref):
+    return next((x for x in library() if x.get("ref") == ref), None) if ref else None
 
 
 def _fmt(x):
@@ -287,7 +296,9 @@ def route(req, start):
             if update_library_item(int(b["id"]), b["action"], v) is None and b["action"] != "delete":
                 raise HTTPError(404, "no such item")
         elif str(b.get("title") or "").strip():
-            add_library_item(str(b["title"]), b.get("kind"), b.get("status") or "queue")
+            it, _ = add_library_item(str(b["title"]), b.get("kind"), b.get("status") or "queue", b.get("ref"), b.get("image"))
+            if it and b.get("status") == "done" and b.get("rating"):
+                update_library_item(it["id"], "watched", int(b["rating"]))
         else:
             raise HTTPError(400, "send {id, action} or {title}")
     elif req.method != "GET":

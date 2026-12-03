@@ -361,6 +361,12 @@ Each feature gets `tests/test_<feature>.py`: stdlib only, no network (stub `urll
   (MAL_CLIENT_ID + MAL_USERNAME) and what you tell Theta (`library_update`, `library_list`). Covers from Jikan and TMDB
   (TMDB_API_KEY); a release calendar (TMDB, Jikan, RAWG with RAWG_API_KEY) marks what's on your list, and Theta posts
   what you follow on the day it comes out (`releases_list`).
+- Lookup (`server/lookup.py`, `web/features/lookup.js`, `tests/test_lookup.py`; Library › search, Dec 3): the Library as an
+  IMDb of its own. One search over TMDB (movies, TV, people; TMDB_API_KEY, the v4 read token or the v3 key), AniList
+  (anime, manga; no key), Open Library (books; no key) and RAWG (games; RAWG_API_KEY). Title pages: poster and backdrop,
+  year, US rating, runtime or episodes, genres, scores, plot, trailer, where to watch in the US (JustWatch via TMDB),
+  cast with photos, more like it, IMDb/TMDB/AniList links, and Library buttons; person pages with their work. TMDB's
+  required credit is on every page that shows its data. Cached 6 hours. `media_lookup` gives Theta the same in chat.
 - Which model writes the final reply (`server/prefs.py`, `web/features/prefs.js`, `tests/test_prefs.py`; setting
   "pref_test", on): the two-drafts writer is DeepSeek or Claude Haiku 5.5 (Haiku needs ANTHROPIC_API_KEY), sampled
   from the user's own picks (Thompson sampling over wins and losses, setting "writer_prefs"). About one reply in

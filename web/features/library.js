@@ -58,8 +58,14 @@
   }
   async function post(path, body) { try { D = await T.post(path, body); } catch (e) { T.toast((e && e.message) || "Couldn't save that."); } paint(); }
 
+  let searchEl = null, searching = false;
   function paint() {
     const f = el("div");
+    // ---- search, like IMDb (web/features/lookup.js): stays put while the rest redraws
+    if (window.ThetaMedia) {
+      if (!searchEl) searchEl = window.ThetaMedia.searchBox(empty => { searching = !empty; const rest = sh.body.querySelector(".lb-rest"); if (rest) rest.hidden = searching; });
+      sh.body.replaceChildren(searchEl, f); f.className = "lb-rest"; f.hidden = searching;
+    }
     // ---- coming out
     const rel = D.releases || [];
     if (rel.length) {
@@ -114,7 +120,7 @@
     if (D.setup && (D.setup.doc || D.setup.mal)) { const b2 = el("button", null, "Re-read " + [D.setup.doc ? "my doc" : "", D.setup.mal ? "MyAnimeList" : ""].filter(Boolean).join(" and ")); b2.type = "button";
       b2.addEventListener("click", () => post("/api/library/import", {})); row.append(b2); }
     imp.append(ta, row); f.append(imp);
-    sh.body.replaceChildren(f);
+    if (!window.ThetaMedia) sh.body.replaceChildren(f);
   }
 
   function actions(x) {
@@ -126,6 +132,11 @@
     if (x.status !== "done") btn("Finished", {action: "watched"});
     if (x.status !== "waiting" && x.status !== "done") btn("Waiting for more", {action: "status", value: "waiting"});
     btn("Remove", {action: "delete"});
+    if (window.ThetaMedia) { const d = el("button", "go", "Details"); d.type = "button";
+      d.addEventListener("click", async () => { if (x.ref) return window.ThetaMedia.open(x.ref);
+        try { const j = await T.api(`/api/lookup/search?q=${encodeURIComponent(x.title)}`); const k = {show: "tv", movie: "movie", anime: "anime", manga: "manga", manhwa: "manga", book: "book", game: "game"}[x.kind];
+          const hit = (j.results || []).find(h => !k || h.kind === k) || (j.results || [])[0]; if (hit) window.ThetaMedia.open(hit.id); else T.toast("Couldn't find it."); } catch (e) { T.toast("Search didn't answer."); } });
+      row.prepend(d); }
     a.append(row);
     const stars = el("div", "row stars"); stars.append(el("span", "fine", x.status === "done" ? "Your rating:" : "Rate it:"));
     for (let n = 1; n <= 10; n++) { const b = el("button", x.rating === n ? "go" : null, String(n)); b.type = "button";

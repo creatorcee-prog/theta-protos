@@ -49,6 +49,7 @@ opens it, so a new page has to be placed on purpose (add its row here and give i
 | Spending & travel | `habits` | drawer › Spending & travel |
 | Atlas | `atlas` | drawer › Atlas |
 | Library | `library` | drawer › Library |
+| A title or person (lookup) | `lookup` | Library › search; a library item's Details |
 | Vantage | `vantage` | drawer › Vantage (its dot is the world level; grey when Vantage isn't running or is out of date) |
 | Shop | `shop` | drawer › Shop; the Shop row on Spending & travel (Dec 2: a storefront and cart again, its own page) |
 | Network | `network` | a section on Settings › Memory |
