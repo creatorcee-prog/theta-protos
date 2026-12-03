@@ -184,9 +184,11 @@ def _t_gym(args, ctx):
         if args.get("sets"):
             opts["sets"] = str(args["sets"])
         if args.get("lift"):
-            opts["lift"] = str(args["lift"])
+            opts["name"] = str(args["lift"])          # Garage Gym's /lift takes "name"
         if args.get("weight") is not None:
             opts["weight"] = args["weight"]
+        if args.get("time"):
+            opts["time"] = str(args["time"])          # /rest 2m
         got = command(name, opts)
     except GymError as e:
         raise ToolError(str(e)) from None
@@ -259,9 +261,9 @@ TOOLS = [
     {"name": "gym", "risk": "write", "run": _t_gym, "untrusted": True,
      "description": "Garage Gym, the user's fitness app. Either ask James (its coach) a training question with question, or run a "
                     "training command: today, log (sets like \"bench 185 4x8\"), undo, done (finish the workout), skip, lift, streak, "
-                    "goal, bodyweight (weight), plates, rest. Logging is undoable with undo.",
+                    "goal, bodyweight (weight), plates (weight), rest (time like 2m). Logging is undoable with undo.",
      "params": {"type": "object", "properties": {"command": {"type": "string", "enum": list(COMMANDS)}, "sets": _S, "lift": _S,
-                                                 "weight": {"type": "number"}, "question": _S}}},
+                                                 "weight": {"type": "number"}, "time": _S, "question": _S}}},
 ]
 RELEVANT = r"\b(gym|workout|lift(ing|ed)?|bench|squat|deadlift|sets?|reps?|james|garage gym|training|streak|split|pr)\b"
 ROUTES = {"/api/gym": route}

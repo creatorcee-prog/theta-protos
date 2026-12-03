@@ -144,6 +144,10 @@ s, j = call("POST", "/api/gym", {"command": "log", "options": {"sets": "bench 18
 check("a command goes to the hub; its buttons (and a which-lift choice) come back as buttons; Discord times become words",
       s == 200 and SENT[-1][3] == {"command": "log", "options": {"sets": "bench 185 4x8"}} and j["buttons"][0]["id"] == "lc:1"
       and j["buttons"][1] == {"id": "lp", "value": "bench", "label": "Bench Press"} and "<t:" not in j["text"], j)
+gym._t_gym({"command": "lift", "lift": "bench"}, {})
+check("Theta's /lift sends the lift as Garage Gym's \"name\" option", SENT[-1][3] == {"command": "lift", "options": {"name": "bench"}}, SENT[-1])
+gym._t_gym({"command": "rest", "time": "2m"}, {})
+check("and /rest sends its time", SENT[-1][3] == {"command": "rest", "options": {"time": "2m"}}, SENT[-1])
 s, j = call("POST", "/api/gym", {"component": "lc:1"})
 check("pressing a button sends it back as a component", SENT[-1][3] == {"component": "lc:1", "values": []}, SENT[-1])
 s, j = call("POST", "/api/gym", {"command": "ban"})

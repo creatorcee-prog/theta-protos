@@ -33,6 +33,9 @@
 #health .hl-btns { display: flex; flex-wrap: wrap; gap: 6px; }
 #health .hl-btns button { padding: 8px 13px; border-radius: 999px; background: var(--fill-2); font-size: var(--fs-s); font-weight: 600; }
 #health .hl-btns button.go { background: var(--accent); color: #062430; }
+#health .hl-ask button { padding: 0 16px; border-radius: 12px; background: var(--fill-2); font-size: var(--fs-sm); font-weight: 600; }
+#health .hl-btns button.james, #health .hl-ask button.james { background: #ff7a45; color: #1c0b03; } /* Garage Gym's Ember orange */
+#health .hl-hint { font-size: var(--fs-xs); color: var(--muted); margin: 0; }
 #health .hl-reply { white-space: pre-wrap; font-size: var(--fs-sm); background: rgba(255,255,255,.04); border-radius: 12px; padding: 10px 12px; }
 #health .hl-ask { display: flex; gap: 8px; }
 #health .hl-ask input { flex: 1; min-width: 0; background: rgba(255,255,255,.06); border: 0; border-radius: 12px; padding: 10px 12px; color: var(--text); font-size: var(--fs-m); outline: none; }
@@ -165,18 +168,23 @@
     c.append(head);
     if (G.plan) c.append(el("p", null, G.plan));
     const btns = el("div", "hl-btns");
-    const bt = (label, fn, go) => { const x = el("button", go ? "go" : null, label); x.type = "button"; x.addEventListener("click", fn); btns.append(x); };
+    const bt = (label, fn, go, cls) => { const x = el("button", cls || (go ? "go" : null), label); x.type = "button"; x.addEventListener("click", fn); btns.append(x); };
     bt("Log a set", () => { asking = "log"; paint(); }, true);
-    bt("Ask James", () => { asking = "ask"; paint(); });
+    bt("Ask James", () => { asking = "ask"; paint(); }, false, "james");
     bt("Done", () => run({command: "done"}));
     bt("Undo", () => run({command: "undo"}));
     c.append(btns);
     if (asking) {
-      const f = el("form", "hl-ask"), i = el("input"); i.placeholder = asking === "log" ? "bench 185 4x8" : `Ask ${G.coach || "James"}…`; i.enterKeyHint = "send";
-      const go = el("button", null, asking === "log" ? "Log" : "Ask"); go.type = "submit"; f.append(i, go);
+      const f = el("form", "hl-ask"), i = el("input"); i.placeholder = asking === "log" ? "bench 185 4x8" : `Ask ${G.coach || "James"}, or /today, /lift bench…`; i.enterKeyHint = "send";
+      i.autocapitalize = "off";
+      const go = el("button", asking === "log" ? null : "james", asking === "log" ? "Log" : "Ask"); go.type = "submit"; f.append(i, go);
       f.addEventListener("submit", e => { e.preventDefault(); const t = i.value.trim(); if (!t) return;
-        run(asking === "log" ? {command: "log", options: {sets: t}} : {question: t}); asking = false; });
-      c.append(f); setTimeout(() => i.focus({preventScroll: true}), 30);
+        const cmd = asking === "log" ? {command: "log", options: {sets: t}} : slash(t);
+        if (cmd && cmd.error) { reply = {text: cmd.error, buttons: []}; return paint(); }
+        run(cmd || {question: t}); asking = false; });
+      c.append(f);
+      if (asking !== "log") c.append(el("p", "hl-hint", "Garage Gym's commands work here too: " + Object.keys(SLASH).map(k => "/" + k).join(" ")));
+      setTimeout(() => i.focus({preventScroll: true}), 30);
     }
     if (reply) {
       const r = el("div", "hl-reply", reply.text); c.append(r);
@@ -192,6 +200,23 @@
     const u = (G && G.units) || "";
     const ch = l.change8w == null ? "" : ` · ${l.change8w >= 0 ? "+" : ""}${l.change8w} ${u} in 8 weeks`;
     return row(l.name, `${l.best.weight}×${l.best.reps} on ${new Date(l.best.date + "T12:00:00").toLocaleDateString([], {month: "short", day: "numeric"})}${ch}`, `e1RM ${l.e1rm}`, u);
+  }
+
+  // Garage Gym's Discord commands, typed in the Ask box: /today, /log bench 185 4x8, /lift bench, /bodyweight 182 ...
+  const SLASH = {today: null, log: "sets", undo: null, done: null, skip: null, streak: null, goal: null, lift: "name",
+                 bodyweight: "weight", plates: "weight", rest: "time", help: null};
+  function slash(t) {
+    const m = /^\/(\w+)\s*(.*)$/.exec(t); if (!m) return null;
+    const name = m[1].toLowerCase(), arg = m[2].trim();
+    if (!(name in SLASH)) return {error: `/${name} isn't one of Garage Gym's commands here. Try ` + Object.keys(SLASH).map(k => "/" + k).join(", ") + "."};
+    const key = SLASH[name], options = {};
+    if (key && arg) {
+      if (key === "weight") { const w = /([\d.]+)\s*(lb|kg)?/i.exec(arg); if (!w) return {error: `/${name} needs a number, like /${name} 225.`};
+        options.weight = Number(w[1]); if (w[2]) options.unit = w[2].toLowerCase(); }
+      else options[key] = arg;
+    }
+    if ((name === "log" || name === "lift" || name === "plates") && !arg) return {error: `/${name} needs more, like ` + {log: "/log bench 185 4x8", lift: "/lift bench", plates: "/plates 225"}[name] + "."};
+    return {command: name, options};
   }
 
   async function run(body) {
