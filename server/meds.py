@@ -1,6 +1,9 @@
 """Medications (owner, Dec 3): the list, dose reminders, and a taken/skipped log. Apple Health's medications can't be read
 here (iOS 26 shares them only with native apps through HealthKit, and Shortcuts offers no medication sample), so the
-list lives in Theta. Theta records and reminds; it never suggests a dose, a change or a substitute.
+list lives in Theta. Theta records and reminds; it never suggests a dose, a change or a substitute. Possible interactions,
+the same medicine twice, and pregnancy/breastfeeding sections come from FDA labels (server/druglabel.py), quoted with
+their source, as prompts to ask a pharmacist. GET /api/meds/check has them; POST {profile: {pregnant, breastfeeding}}
+saves what the user said about themselves (off unless they say).
 
     GET  /api/meds              {meds, today: [{med_id, name, dose, time, sched, status|null, due}], week: {med_id: {taken, skipped, missed}}}
     POST /api/meds {add: {name, dose, times: ["08:00"], notes}}  |  {remove: id}  |  {log: {med_id, sched, status}}
@@ -17,7 +20,7 @@ import threading
 import time
 from datetime import datetime, timedelta
 
-from . import db
+from . import db, druglabel
 
 LATE = 3 * 3600         # a dose more than this late (a restart, a new med) isn't announced; it still shows on the page
 KEEP_LOG = 3000
@@ -91,7 +94,38 @@ def add(b, now=None):
     m = {"id": secrets.token_hex(4), "active": True, "notes": "", "added": int(now or time.time()), **_clean(b)}
     with _lock:
         db.set_setting("meds", meds() + [m])
+    threading.Thread(target=_warm, args=(m["name"],), daemon=True).start()  # its FDA label, so the context line can flag it
     return m
+
+
+def _warm(name):
+    try:
+        druglabel.label(name)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def profile():
+    """{pregnant, breastfeeding}: only what the user set on the page or told Theta. Off unless they say."""
+    v = db.get_setting("meds_profile")
+    return {"pregnant": bool((v or {}).get("pregnant")), "breastfeeding": bool((v or {}).get("breastfeeding"))}
+
+
+def set_profile(b):
+    p = profile()
+    p.update({k: bool(b[k]) for k in ("pregnant", "breastfeeding") if k in b})
+    db.set_setting("meds_profile", p)
+    return p
+
+
+def names():
+    return [m["name"] for m in meds() if m.get("active", True)]
+
+
+def flag_line(fetch_new=False):
+    """'Sertraline + Warfarin' for each flagged pair; from cached labels unless fetch_new."""
+    c = druglabel.check(names(), fetch_new=fetch_new)
+    return [" + ".join(p["meds"]) for p in druglabel.pairs(c["flags"])], c
 
 
 def edit(mid, b):
@@ -224,14 +258,28 @@ def context(bot, now):
     for d in doses(_local(now).date(), now):
         s = d["status"] or ("not logged" if d["due"] else "later")
         bits.append(f"{d['name']} {t12(d['time'])} {s}")
-    return ("Medications today (the user's own list; Theta records and reminds, never advises on doses): " + "; ".join(bits) + ".") if bits else ""
+    out = ("Medications today (the user's own list; Theta records and reminds, never advises on doses): " + "; ".join(bits) + ".") if bits else ""
+    try:
+        fl, c = flag_line()
+    except Exception:  # noqa: BLE001
+        return out
+    if fl:
+        out += " FDA labels flag possible interactions (raise with a pharmacist, don't judge them yourself; meds_check has the text): " + "; ".join(fl) + "."
+    p = profile()
+    if p["pregnant"] or p["breastfeeding"]:
+        who = " and ".join(k for k in ("pregnant", "breastfeeding") if p[k])
+        warn = [n for n, lb in c["labels"].items() if lb.get("pregnancy" if p["pregnant"] else "lactation")]
+        out += f" The user said they are {who}; labels with a section on it: {', '.join(warn) or 'none cached yet'} (meds_check)."
+    return out
 
 
 # ---------------------------------------------------------------- routes and tools
 def route(req, start):
     from .app import HTTPError, respond_json
+    if req.method == "GET" and req.path.endswith("/check"):
+        return respond_json(start, druglabel.report(names(), profile()))
     if req.method == "GET":
-        return respond_json(start, {"meds": meds(), "today": doses(_local().date()), "week": week()})
+        return respond_json(start, {"meds": meds(), "today": doses(_local().date()), "week": week(), "profile": profile()})
     if req.method != "POST":
         raise HTTPError(405, "method not allowed")
     b = req.json() or {}
@@ -244,6 +292,8 @@ def route(req, start):
         if "remove" in b:
             remove(str(b["remove"]))
             return respond_json(start, {"ok": True})
+        if "profile" in b:
+            return respond_json(start, {"profile": set_profile(b["profile"] or {})})
         if "log" in b:
             g = b["log"] or {}
             if not any(m["id"] == g.get("med_id") for m in meds()):
@@ -253,7 +303,7 @@ def route(req, start):
         raise HTTPError(400, str(e)) from None
     except KeyError:
         raise HTTPError(404, "no such medication") from None
-    raise HTTPError(400, "send add, edit, remove or log")
+    raise HTTPError(400, "send add, edit, remove, log or profile")
 
 
 def _t_list(args, ctx):
@@ -275,7 +325,25 @@ def _t_add(args, ctx):
         m = add(args)
     except ValueError as e:
         return f"Error: {e}"
-    return f"Added {m['name']}" + (f" {m['dose']}" if m["dose"] else "") + (" at " + ", ".join(t12(t) for t in m["times"]) if m["times"] else " (no reminder times)") + "."
+    out = f"Added {m['name']}" + (f" {m['dose']}" if m["dose"] else "") + (" at " + ", ".join(t12(t) for t in m["times"]) if m["times"] else " (no reminder times)") + "."
+    try:
+        fl, c = flag_line(fetch_new=True)
+    except Exception:  # noqa: BLE001
+        return out
+    mine = [f for f in fl if m["name"] in f.split(" + ")]
+    if mine:
+        out += " FDA labels flag a possible interaction: " + "; ".join(mine) + ". Tell the user and suggest they ask a pharmacist (meds_check has the label text)."
+    elif m["name"] in c["unknown"]:
+        out += " openFDA has no label for it, so its interactions are unknown (not 'none')."
+    return out
+
+
+def _t_check(args, ctx):
+    if args.get("pregnant") is not None or args.get("breastfeeding") is not None:
+        set_profile({k: args[k] for k in ("pregnant", "breastfeeding") if args.get(k) is not None})
+    if not names():
+        return "No medications on the list."
+    return druglabel.text(druglabel.report(names(), profile()))
 
 
 def _t_remove(args, ctx):
@@ -310,6 +378,11 @@ TOOLS = [
      "description": "Add a medication the user named, exactly as they gave it, with reminder times (like [\"8:00 AM\", \"9:00 PM\"]).",
      "params": {"type": "object", "properties": {"name": _S, "dose": _S, "times": {"type": "array", "items": _S}, "notes": _S},
                 "required": ["name"]}},
+    {"name": "meds_check", "risk": "read", "run": _t_check, "untrusted": True,
+     "description": "Check the user's medications against each other's FDA labels (openFDA): possible interactions, same medicine "
+                    "twice, boxed warnings, and pregnancy/breastfeeding sections. Pass pregnant or breastfeeding only when the user "
+                    "has said so; it's saved. Quote what the label says and suggest a pharmacist; never judge safety yourself.",
+     "params": {"type": "object", "properties": {"pregnant": {"type": "boolean"}, "breastfeeding": {"type": "boolean"}}}},
     {"name": "med_remove", "risk": "write", "run": _t_remove,
      "description": "Take a medication off the list (only when the user asks). Its log is kept.",
      "params": {"type": "object", "properties": {"name": _S}, "required": ["name"]}},
@@ -319,5 +392,5 @@ TOOLS = [
      "params": {"type": "object", "properties": {"name": _S, "status": {"type": "string", "enum": ["taken", "skipped"]}, "time": _S},
                 "required": ["name"]}},
 ]
-RELEVANT = r"\b(med(s|ication|icine)?s?|pills?|dose|doses|tablet|prescription|took my|refill)\b"
-ROUTES = {"/api/meds": route}
+RELEVANT = r"\b(med(s|ication|icine)?s?|pills?|dose|doses|tablet|prescription|took my|refill|interact\w*|pregnan\w*|breastfeed\w*|nursing)\b"
+ROUTES = {"/api/meds": route, "/api/meds/check": route}
