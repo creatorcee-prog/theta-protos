@@ -422,7 +422,7 @@
     else { try { paintList((await T.api("/api/account/drive-backups")).backups || []); } catch (e) {} }
   }
 
-  // ---- Quiet Matrix Theme Colors (Background + Main Button Color) ----
+  // ---- Quiet Matrix Theme Colors (Background + Main Button Color, Hex Input, Saved Swatches & Combos) ----
   const BG_PRESETS = [
     ["Pure Black", "#000000"],
     ["Obsidian", "#07080b"],
@@ -437,15 +437,23 @@
     ["Violet", "#a78bfa"],
     ["Amber", "#ffb84d"],
   ];
+  function normHex(s) {
+    let v = String(s || "").trim();
+    if (!v.startsWith("#")) v = "#" + v;
+    if (/^#[0-9a-f]{3}$/i.test(v)) v = "#" + v[1] + v[1] + v[2] + v[2] + v[3] + v[3];
+    return /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : null;
+  }
+  function lsJson(k, fb) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch (e) { return fb; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v)); } catch (e) {} }
   function btnContrast(hex) {
-    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ""));
-    if (!m) return "#041016";
-    const n = parseInt(m[1], 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    const h = normHex(hex);
+    if (!h) return "#041016";
+    const n = parseInt(h.slice(1), 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
     return (0.299 * r + 0.587 * g + 0.114 * b) > 155 ? "#06080b" : "#ffffff";
   }
   function applyThemeColors() {
     let bg = "#000000", btn = "#4fd3ff";
-    try { bg = localStorage.getItem("theta:qm_bg") || bg; btn = localStorage.getItem("theta:qm_btn") || btn; } catch (e) {}
+    try { bg = normHex(localStorage.getItem("theta:qm_bg")) || bg; btn = normHex(localStorage.getItem("theta:qm_btn")) || btn; } catch (e) {}
     const r = document.documentElement.style;
     r.setProperty("--qm-bg", bg);
     r.setProperty("--qm-btn", btn);
@@ -456,35 +464,127 @@
 
   function renderThemeColors(page) {
     if (!page) return;
+    const prev = page.querySelector("[data-qm-theme]");
+    if (prev) prev.remove();
     const cur = applyThemeColors();
     const g = el("div", "group acc-form");
-    const makeRow = (title, sub, key, presets, val) => {
-      const r = el("div", "row-set"), t = el("div", "txt");
+
+    const makeRow = (title, sub, key, savedKey, presets, val) => {
+      const r = el("div", "row-set");
+      r.style.cssText = "flex-direction:column;align-items:stretch;gap:10px;";
+      const top = el("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;";
+      const t = el("div", "txt");
       t.append(el("b", null, title), el("span", null, sub));
-      const right = el("div"); right.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;";
-      for (const [lbl, hex] of presets) {
-        const sw = el("button"); sw.type = "button"; sw.title = lbl; sw.setAttribute("aria-label", lbl);
-        sw.style.cssText = `width:22px;height:22px;border-radius:50%;background:${hex};border:2px solid ${val.toLowerCase() === hex.toLowerCase() ? "#fff" : "rgba(255,255,255,.22)"};cursor:pointer;padding:0;`;
-        sw.addEventListener("click", () => {
-          try { localStorage.setItem(key, hex); } catch (e) {}
-          applyThemeColors();
-          const existing = page.querySelector("[data-qm-theme]");
-          if (existing) existing.remove();
+      const ctrl = el("div"); ctrl.style.cssText = "display:flex;align-items:center;gap:6px;";
+      const pick = el("input"); pick.type = "color"; pick.value = val; pick.title = "Pick color";
+      pick.style.cssText = "width:28px;height:28px;border:0;background:transparent;padding:0;cursor:pointer;flex:none;";
+      const hexInp = el("input"); hexInp.type = "text"; hexInp.value = val.toUpperCase(); hexInp.placeholder = "#000000";
+      hexInp.maxLength = 7; hexInp.setAttribute("aria-label", title + " hex code");
+      hexInp.style.cssText = "width:84px;padding:5px 8px;border-radius:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--text);text-transform:uppercase;";
+      const saveCol = el("button", "btn-dark", "+ Save"); saveCol.type = "button";
+      saveCol.style.cssText = "padding:5px 10px;font-size:11.5px;min-height:28px;border-radius:8px;";
+
+      const setVal = (raw, rerender) => {
+        const h = normHex(raw);
+        if (!h) return;
+        lsSet(key, h);
+        pick.value = h;
+        if (document.activeElement !== hexInp) hexInp.value = h.toUpperCase();
+        applyThemeColors();
+        if (rerender) renderThemeColors(page);
+      };
+      pick.addEventListener("input", () => { hexInp.value = pick.value.toUpperCase(); setVal(pick.value, false); });
+      pick.addEventListener("change", () => setVal(pick.value, true));
+      hexInp.addEventListener("input", () => { const h = normHex(hexInp.value); if (h) setVal(h, false); });
+      hexInp.addEventListener("blur", () => { const h = normHex(hexInp.value); if (h) setVal(h, true); else hexInp.value = (applyThemeColors()[key === "theta:qm_bg" ? "bg" : "btn"]).toUpperCase(); });
+      hexInp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); hexInp.blur(); } });
+      saveCol.addEventListener("click", () => {
+        const h = normHex(hexInp.value) || pick.value;
+        const list = lsJson(savedKey, []);
+        if (!list.includes(h) && !presets.some(p => p[1].toLowerCase() === h)) {
+          list.push(h); lsSet(savedKey, list.slice(-12)); T.toast(`Saved ${h.toUpperCase()}`);
+          renderThemeColors(page);
+        } else { T.toast("Color already in palette."); }
+      });
+      ctrl.append(pick, hexInp, saveCol);
+      top.append(t, ctrl);
+
+      const swRow = el("div"); swRow.style.cssText = "display:flex;align-items:center;gap:7px;flex-wrap:wrap;";
+      const addSwatch = (lbl, hex, removable) => {
+        const wrapS = el("span"); wrapS.style.cssText = "position:relative;display:inline-flex;align-items:center;";
+        const sw = el("button"); sw.type = "button"; sw.title = removable ? `${lbl} (right-click to remove)` : lbl;
+        sw.setAttribute("aria-label", lbl);
+        sw.style.cssText = `width:24px;height:24px;border-radius:50%;background:${hex};border:2px solid ${val.toLowerCase() === hex.toLowerCase() ? "#fff" : "rgba(255,255,255,.22)"};cursor:pointer;padding:0;`;
+        sw.addEventListener("click", () => setVal(hex, true));
+        if (removable) {
+          sw.addEventListener("contextmenu", e => {
+            e.preventDefault();
+            lsSet(savedKey, lsJson(savedKey, []).filter(x => x !== hex));
+            renderThemeColors(page);
+          });
+        }
+        wrapS.append(sw); swRow.append(wrapS);
+      };
+      for (const [lbl, hex] of presets) addSwatch(lbl, hex, false);
+      for (const hex of lsJson(savedKey, [])) addSwatch(hex.toUpperCase(), hex, true);
+
+      r.append(top, swRow); g.append(r);
+    };
+
+    makeRow("Background color", "Main OLED canvas behind Home, Chat, and pages", "theta:qm_bg", "theta:qm_saved_bg", BG_PRESETS, cur.bg);
+    makeRow("Main button color", "Send button and primary action buttons", "theta:qm_btn", "theta:qm_saved_btn", BTN_PRESETS, cur.btn);
+
+    // Saved Color Combos row (Background + Main Button pairs)
+    const cr = el("div", "row-set");
+    cr.style.cssText = "flex-direction:column;align-items:stretch;gap:10px;";
+    const ctop = el("div"); ctop.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;";
+    const ct = el("div", "txt");
+    ct.append(el("b", null, "Saved color combos"), el("span", null, "Save your current background + button pairing for one-tap switching"));
+    const saveCombo = el("button", "btn-dark", "+ Save combo"); saveCombo.type = "button";
+    saveCombo.style.cssText = "padding:6px 12px;font-size:12px;min-height:30px;border-radius:10px;";
+    saveCombo.addEventListener("click", () => {
+      const now = applyThemeColors();
+      const combos = lsJson("theta:qm_combos", []);
+      if (!combos.some(c => c.bg === now.bg && c.btn === now.btn)) {
+        combos.push({bg: now.bg, btn: now.btn, name: `${now.bg.toUpperCase()} / ${now.btn.toUpperCase()}`});
+        lsSet("theta:qm_combos", combos.slice(-12));
+        T.toast("Saved color combo.");
+        renderThemeColors(page);
+      } else { T.toast("That combo is already saved."); }
+    });
+    ctop.append(ct, saveCombo);
+
+    const clist = el("div"); clist.style.cssText = "display:flex;align-items:center;gap:8px;flex-wrap:wrap;";
+    const combos = lsJson("theta:qm_combos", []);
+    if (!combos.length) {
+      const empty = el("span", null, "No saved combos yet — pick colors above and tap + Save combo.");
+      empty.style.cssText = "font-size:12px;color:var(--muted);";
+      clist.append(empty);
+    } else {
+      for (const c of combos) {
+        const chip = el("div");
+        const active = cur.bg === c.bg && cur.btn === c.btn;
+        chip.style.cssText = `display:inline-flex;align-items:center;gap:7px;padding:4px 8px 4px 6px;border-radius:999px;background:#0a0a0c;border:1px solid ${active ? "var(--qm-btn)" : "rgba(255,255,255,.12)"};cursor:pointer;font-size:11.5px;`;
+        const dot = el("span");
+        dot.style.cssText = `width:18px;height:18px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:linear-gradient(135deg, ${c.bg} 50%, ${c.btn} 50%);flex:none;`;
+        const lbl = el("span", null, c.name || `${c.bg} / ${c.btn}`);
+        lbl.style.cssText = "font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:var(--text-2);";
+        const del = el("button", null, "×"); del.type = "button"; del.title = "Remove combo";
+        del.style.cssText = "background:transparent;border:0;color:var(--muted);cursor:pointer;font-size:14px;line-height:1;padding:0 2px;";
+        del.addEventListener("click", e => {
+          e.stopPropagation();
+          lsSet("theta:qm_combos", lsJson("theta:qm_combos", []).filter(x => !(x.bg === c.bg && x.btn === c.btn)));
           renderThemeColors(page);
         });
-        right.append(sw);
+        chip.addEventListener("click", () => {
+          lsSet("theta:qm_bg", c.bg); lsSet("theta:qm_btn", c.btn);
+          applyThemeColors(); renderThemeColors(page);
+        });
+        chip.append(dot, lbl, del); clist.append(chip);
       }
-      const pick = el("input"); pick.type = "color"; pick.value = val; pick.title = "Custom color";
-      pick.style.cssText = "width:26px;height:26px;border:0;background:transparent;padding:0;cursor:pointer;";
-      pick.addEventListener("input", () => {
-        try { localStorage.setItem(key, pick.value); } catch (e) {}
-        applyThemeColors();
-      });
-      right.append(pick);
-      r.append(t, right); g.append(r);
-    };
-    makeRow("Background color", "Main OLED canvas behind Home, Chat, and pages", "theta:qm_bg", BG_PRESETS, cur.bg);
-    makeRow("Main button color", "Send button and primary action buttons", "theta:qm_btn", BTN_PRESETS, cur.btn);
+    }
+    cr.append(ctop, clist); g.append(cr);
+
     const wrap = el("div"); wrap.dataset.qmTheme = "1";
     wrap.append(el("h3", "sec", "Theme colors"), g);
     page.append(wrap);
