@@ -509,6 +509,17 @@ def pick_tools(text, extra=()):
     and `extra` (tools the last turns used)."""
     _ext()
     names = list(CORE)
+    # On local desktop (PROTOS_DESKTOP_TOOLS=1), advertise the best desktop & Obsidian tools up front
+    # so agents never waste steps discovering them or forget pc_act / pc_mouse_stroke / pc_get_attention.
+    try:
+        from . import desktop_tools
+        if desktop_tools.enabled():
+            names += ("pc_get_attention", "pc_act", "pc_screenshot", "pc_ui_tree", "pc_windows", "pc_focus_window",
+                      "pc_mouse_stroke", "pc_run", "pc_open", "pc_list_dir", "pc_read_file", "pc_write_file",
+                      "pc_clipboard_set", "obsidian_search", "obsidian_read", "obsidian_add",
+                      "save_skill", "mcp_list_tools", "mcp_call")
+    except Exception:  # noqa: BLE001
+        pass
     for pat, group in GROUPS:
         if re.search(pat, text or "", re.I):
             names += group

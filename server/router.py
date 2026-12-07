@@ -71,15 +71,18 @@ def fixed(provider, name):
 TIER_CANDIDATES = {
     "quick": [_m("deepseek", None, "deepseek-chat"),
               _m("groq"),
+              _m("minimax"),
               _m("gemini"),
               _m("anthropic", "ANTHROPIC_QUICK_MODEL", "claude-haiku-5-5"),
               _m("local")],
     "think": [_m("deepseek", None, "deepseek-reasoner"),
               _m("anthropic"),
+              _m("minimax", "MINIMAX_THINK_MODEL"),
               _m("gemini", "GEMINI_THINK_MODEL"),
               _m("groq", "GROQ_THINK_MODEL", "openai/gpt-oss-120b")],
     "code": [_m("deepseek", None, "deepseek-chat"),  # DeepSeek first: Sonnet is the fallback, not the default
              _m("anthropic"),
+             _m("minimax"),
              _m("gemini", "GEMINI_THINK_MODEL"),
              _m("groq", "GROQ_THINK_MODEL", "openai/gpt-oss-120b")],
     "search": [],  # the quick list (plus web results in the prompt)

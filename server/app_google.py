@@ -133,7 +133,7 @@ TOOLS = [
      "params": {"type": "object", "properties": {"sheet": _S, "range": _S}, "required": ["sheet"]}},
     {"name": "sheets_append", "risk": "write", "run": _sheets_append,
      "description": "Add rows to the end of a Google Sheet (range picks the tab, e.g. 'Budget!A1').",
-     "params": {"type": "object", "properties": {"sheet": _S, "range": _S, "rows": {"type": "array", "items": {"type": "array"}}}, "required": ["sheet", "rows"]}},
+     "params": {"type": "object", "properties": {"sheet": _S, "range": _S, "rows": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}}}, "required": ["sheet", "rows"]}},
     {"name": "maps_place", "risk": "read", "run": _maps_place, "description": "Find a place or address (near the user when their location is known).",
      "params": {"type": "object", "properties": {"query": _S}, "required": ["query"]}},
     {"name": "maps_route", "risk": "read", "run": _maps_route,

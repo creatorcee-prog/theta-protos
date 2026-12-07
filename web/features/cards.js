@@ -638,7 +638,7 @@
     return li;
   }
   R.connect = c => {
-    const LOGO_ID = {google: "gmail", gmail: "gmail", calendar: "calendar", drive: "drive", twilio: "phone", phone: "phone", giphy: "giphy"};
+    const LOGO_ID = {google: "gmail", gmail: "gmail", email: "gmail", calendar: "calendar", drive: "drive", sheets: "googlesheets", maps: "googlemaps", twilio: "phone", telnyx: "phone", phone: "phone", calls: "phone", giphy: "giphy", hue: "philipshue", ha: "homeassistant", "1pass": "1password"};
     const lid = LOGO_ID[c.service] || c.service, logo = lid && (window.ThetaLogos || {})[lid];
     const tile = logo ? T.logo({id: lid, name: c.name}) : el("div", "cards-tile", (c.letter || (c.name || "?")[0] || "?").slice(0, 1));
     if (logo) tile.classList.add("cards-tile");

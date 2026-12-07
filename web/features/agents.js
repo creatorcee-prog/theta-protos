@@ -69,15 +69,18 @@
 .ag-starts { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -2px; padding: 2px; }
 .ag-starts button { flex: none; min-height: 40px; padding: 0 14px; border-radius: var(--r-pill); background: var(--fill); border: 1px solid var(--fill-2); font-size: var(--fs-sm); }
 .ag-f label, .ag-l { display: block; font-size: var(--fs-xs); color: var(--muted); margin: 4px 2px 2px; text-transform: uppercase; letter-spacing: .04em; }
-.ag-f input, .ag-f textarea { width: 100%; background: var(--fill); border: 1px solid var(--fill-2); border-radius: var(--r-m); padding: 12px 14px; font-size: var(--fs-body); color: var(--text); }
+.ag-f input, .ag-f textarea, .ag-f select { width: 100%; background: var(--fill); border: 1px solid var(--fill-2); border-radius: var(--r-m); padding: 12px 14px; font-size: var(--fs-body); color: var(--text); }
 .ag-f textarea { min-height: 110px; resize: vertical; line-height: 1.4; }
 .ag-colors { display: flex; gap: 8px; flex-wrap: wrap; }
 .ag-colors button { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; }
 .ag-colors button span { width: 28px; height: 28px; border-radius: 50%; background: var(--ag); }
 .ag-colors button[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--ag); }
 .ag-apps { display: flex; flex-wrap: wrap; gap: 8px; }
-.ag-apps button { min-height: 38px; padding: 0 14px; border-radius: var(--r-pill); background: var(--fill); border: 1px solid var(--fill-2); font-size: var(--fs-sm); color: var(--text-2); }
+.ag-apps button { min-height: 38px; padding: 0 14px 0 10px; border-radius: var(--r-pill); background: var(--fill); border: 1px solid var(--fill-2); font-size: var(--fs-sm); color: var(--text-2); display: inline-flex; align-items: center; gap: 7px; }
 .ag-apps button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 22%, var(--fill)); border-color: var(--accent); color: var(--text); }
+.ag-app-ico { width: 18px; height: 18px; border-radius: 5px; background: #fff; display: grid; place-items: center; flex: none; }
+.ag-app-ico svg { width: 12px; height: 12px; display: block; }
+.ag-app-ico.mono { background: rgba(255,255,255,.1); color: var(--text); }
 .ag-pz { display: flex; flex-direction: column; gap: 4px; }
 .ag-seg { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px; border-radius: 18px; background: var(--fill); }
 .ag-seg button { flex: 1 0 auto; min-height: 34px; padding: 0 12px; border-radius: var(--r-pill); font-size: var(--fs-sm); color: var(--text-2); white-space: nowrap; }
@@ -216,8 +219,11 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
     const look = {accent: T.store("theta:accent") || "#4fd3ff", style: (window.ThetaOrb && ThetaOrb.style) || "urchin", dot: (window.ThetaOrb && ThetaOrb.shape) || "circle"};
     let acc = null; if (!T.state.demo) try { acc = await T.api("/api/account"); } catch (e) { acc = null; }
     const pz = (acc && acc.personalize) || {};
+    const thetaMeta = T.agents.list().find(x => x.id === "theta") || {};
     return {name: (T.state.settings && T.state.settings.bot_name) || "Theta", color: look.accent, style: look.style, dot: look.dot, opening: T.store("theta:opening") || "converge",
             about: "", instructions: (acc && acc.profile && acc.profile.instructions) || "", apps: null,
+            model_provider: thetaMeta.model_provider || "", model_name: thetaMeta.model_name || "",
+            think_effort: thetaMeta.think_effort || "auto",
             personality: {style: pz.style || "default", warmth: pz.warmth || "default", enthusiasm: pz.enthusiasm || "default", emoji: pz.emoji || "default"}};
   }
   async function render() {
@@ -229,6 +235,10 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
       name: a ? a.name : "", color: a ? a.color : COLORS[(T.agents.list().length - 1) % COLORS.length],
       style: (a && a.look && a.look.style) || (a ? "urchin" : freshStyle), dot: (a && a.look && a.look.dot) || "circle",
       about: a ? a.about || "" : "", instructions: a ? a.instructions || "" : "", apps: a ? a.apps : ["email", "calendar", "browser"],
+      local_only: !!(a && a.local_only), local_model: (a && a.local_model) || "",
+      model_provider: (a && a.model_provider) || (a && a.local_only ? "local" : ""),
+      model_name: (a && a.model_name) || (a && a.local_only ? (a.local_model || "") : ""),
+      think_effort: (a && a.think_effort) || "auto",
       personality: Object.assign({style: "default", warmth: "default", enthusiasm: "default", emoji: "default"}, (a && a.personality) || {})};
     if (editing !== a) return;  // closed or switched while Theta's settings loaded
     const form = el("form", "ag-form"), lookOf = () => ({accent: f.color, style: f.style, dot: f.dot, opening: f.opening || "converge"});
@@ -294,6 +304,78 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
     const segs = [seg("style", "Tone", TONES), seg("warmth", "Warmth", LEVELS), seg("enthusiasm", "Enthusiasm", LEVELS), seg("emoji", "Emoji", LEVELS)];
     pzBox.append(...segs); form.append(card("Personality", pzBox));
 
+    // Manual Model override for EVERY agent (including Theta!)
+    const MODEL_PRESETS = {
+      deepseek: ["deepseek-chat", "deepseek-reasoner"],
+      gemini: ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-pro"],
+      anthropic: ["claude-sonnet-5-5", "claude-sonnet-4-5", "claude-haiku-5-5"],
+      minimax: ["MiniMax-M1", "abab6.5s-chat"],
+      groq: ["llama-3.3-70b-versatile", "openai/gpt-oss-120b"],
+      local: [],
+    };
+    const provSel = el("select");
+    for (const [val, lbl] of [
+      ["", "Auto (Smart Router)"],
+      ["deepseek", "DeepSeek"],
+      ["gemini", "Google Gemini"],
+      ["anthropic", "Anthropic (Claude)"],
+      ["minimax", "MiniMax"],
+      ["groq", "Groq"],
+      ["local", "Local (Ollama / LM Studio)"],
+    ]) {
+      const o = el("option", null, lbl); o.value = val; provSel.append(o);
+    }
+    provSel.value = f.model_provider || "";
+    const modelInp = el("input"); modelInp.maxLength = 100;
+    modelInp.value = f.model_name || "";
+    const dl = el("datalist"); dl.id = "ag-model-list";
+    modelInp.setAttribute("list", "ag-model-list");
+    const modelField = field("Model name", modelInp);
+    const modelHint = el("p", "ag-note", "Choose Auto to let Theta pick the best model per task, or pin this agent to any specific provider and model.");
+
+    const syncModelUI = () => {
+      const p = provSel.value;
+      f.model_provider = p;
+      f.local_only = (p === "local");
+      modelField.hidden = !p;
+      if (!p) {
+        f.model_name = ""; f.local_model = "";
+        modelInp.value = "";
+        return;
+      }
+      const list = MODEL_PRESETS[p] || [];
+      dl.replaceChildren(...list.map(m => { const o = el("option"); o.value = m; return o; }));
+      modelInp.placeholder = list.length ? `e.g. ${list[0]} (leave blank for default)` : "Model name (leave blank for default)";
+    };
+    T.api("/api/desktop/ollama").then(st => {
+      if (st && Array.isArray(st.models)) {
+        MODEL_PRESETS.local = st.models.map(m => m.name).filter(Boolean);
+        if (provSel.value === "local") syncModelUI();
+      }
+    }).catch(() => {});
+    provSel.addEventListener("change", () => {
+      modelInp.value = ""; f.model_name = ""; f.local_model = "";
+      syncModelUI();
+    });
+    modelInp.addEventListener("input", () => {
+      f.model_name = modelInp.value;
+      if (f.model_provider === "local") f.local_model = modelInp.value;
+    });
+    const thinkSel = el("select");
+    for (const [val, lbl] of [
+      ["auto", "Auto (balanced)"],
+      ["off", "Off (fastest, no hidden thinking)"],
+      ["low", "Low (quick reasoning)"],
+      ["medium", "Medium (solid reasoning)"],
+      ["high", "High (deepest local reasoning)"],
+    ]) {
+      const o = el("option", null, lbl); o.value = val; thinkSel.append(o);
+    }
+    thinkSel.value = f.think_effort || "auto";
+    thinkSel.addEventListener("change", () => { f.think_effort = thinkSel.value; });
+    syncModelUI();
+    form.append(card("Model", field("AI Provider", provSel), modelField, field("Thinking / Reasoning", thinkSel), dl, modelHint));
+
     function fill() {
       name.value = f.name; about.value = f.about || ""; instr.value = f.instructions || "";
       colors.replaceChildren();
@@ -301,10 +383,27 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
         const b = el("button"); b.type = "button"; b.setAttribute("role", "radio"); b.setAttribute("aria-checked", String(c.toLowerCase() === String(f.color).toLowerCase())); b.setAttribute("aria-label", "Color " + c);
         b.style.setProperty("--ag", c); b.append(el("span")); b.addEventListener("click", () => { f.color = c; fill(); refresh(); paint(); }); colors.append(b);
       }
+      const APP_LOGO = { email: "gmail", calendar: "calendar", drive: "drive", calls: "phone", texts: "whatsapp" };
+      const APP_SPRITE = { browser: "i-link", money: "i-db", routines: "i-repeat", images: "i-image" };
       apps.replaceChildren(allB); allB.setAttribute("aria-pressed", String(f.apps == null));
       for (const ap of APPS) {
-        const on = f.apps == null || f.apps.includes(ap.key), b = el("button", null, ap.label); b.type = "button";
+        const on = f.apps == null || f.apps.includes(ap.key), b = el("button"); b.type = "button";
         b.setAttribute("aria-pressed", String(on));
+        const lid = APP_LOGO[ap.key] || ap.key;
+        const logo = (window.ThetaLogos || {})[lid];
+        if (logo) {
+          const ic = el("span", "ag-app-ico");
+          const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+          const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+          s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true");
+          p.setAttribute("d", logo[1]); p.setAttribute("fill", "#" + logo[0]);
+          s.append(p); ic.append(s); b.append(ic);
+        } else if (APP_SPRITE[ap.key]) {
+          const ic = el("span", "ag-app-ico mono");
+          ic.append(svg(APP_SPRITE[ap.key]));
+          b.append(ic);
+        }
+        b.append(document.createTextNode(ap.label));
         b.addEventListener("click", () => {
           const set = new Set(f.apps == null ? APPS.map(x => x.key) : f.apps);
           set.has(ap.key) ? set.delete(ap.key) : set.add(ap.key);
@@ -347,12 +446,16 @@ html[data-agent]:not([data-agent="theta"]) #chat-name { border-color: color-mix(
           if (nm !== ((T.state.settings && T.state.settings.bot_name) || "Theta")) { await T.post("/api/settings", {bot_name: nm}); if (T.state.settings) T.state.settings.bot_name = nm; if (T.applyName) T.applyName(nm); }
           if (T.applyLook) T.applyLook({accent: f.color, style: f.style, dot: f.dot, opening: f.opening}, true);
           await T.post("/api/account", {profile: {instructions: f.instructions.trim()}, personalize: f.personality});
+          await T.post("/api/bots/theta", {model_provider: f.model_provider || "", model_name: (f.model_name || "").trim(), think_effort: f.think_effort || "auto"});
           await T.agents.reload(); T.agents.apply();
           if (setupDone) { const d = setupDone; setupDone = null; d(true); }
           T.close(); toast("Saved. " + nm + "'s next reply uses it.");
           return;
         }
         const payload = {name: f.name.trim(), color: f.color, about: (f.about || "").trim(), instructions: (f.instructions || "").trim(), apps: f.apps,
+                         model_provider: f.model_provider || "", model_name: (f.model_name || "").trim(),
+                         think_effort: f.think_effort || "auto",
+                         local_only: f.model_provider === "local", local_model: f.model_provider === "local" ? (f.model_name || "").trim() : "",
                          look: {style: f.style, dot: f.dot}, personality: f.personality};
         const out = await T.post(a ? "/api/bots/" + encodeURIComponent(a.id) : "/api/bots", payload);
         await T.agents.reload(); T.agents.apply(); T.close();

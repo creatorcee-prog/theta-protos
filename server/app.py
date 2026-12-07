@@ -61,7 +61,7 @@ SETTINGS_DEFAULTS = {"proactive": True, "quiet": [22, 7], "tz": persona.DEFAULT_
                      "initiative_on": True, "initiative_hours": 3}  # helpers: a worker reads every message (server/helpers.py)  # what all workers together may spend a day (server/workers.py)  # developer details (setup steps, env vars, models, tokens): the owner's account
 
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
-       "font-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self' blob:; "
+       "font-src 'self' data:; connect-src 'self'; frame-src 'self' https: http:; manifest-src 'self'; worker-src 'self'; media-src 'self' blob:; "
        "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
 SECURITY_HEADERS = [
     ("Content-Security-Policy", CSP),
@@ -332,7 +332,28 @@ def _stream(provider, model, msgs, usage):
     return models.stream(provider, model, msgs, MAX_TOKENS)
 
 
-def _pick(text, history, attachments):
+def _pick(text, history, attachments, bot="theta"):
+    from . import agents as _agents
+    prov, mod = _agents.model_config(bot)
+    if prov == "local":
+        if "local" not in models.available():
+            raise models.ModelError(
+                "This agent is set to run locally, but no local AI server (Ollama or LM Studio) is connected yet. "
+                "Open Settings → AI Providers & Keys (or press Ctrl+,) to add it.",
+                retryable=False, provider="local",
+            )
+        m = mod or models.default_model("local")
+        return router.Route("local", m, "local", "agent set to local model", (("local", m),), time.time())
+    if prov:
+        if prov not in models.available():
+            raise models.ModelError(
+                f"This agent is manually set to {prov}, but no {prov} API key is configured yet. "
+                "Add the key in Settings → AI Providers & Keys (or switch the agent back to Auto).",
+                retryable=False, provider=prov,
+            )
+        m = mod or models.default_model(prov)
+        fallbacks = [c for c in router.candidates("quick") if c != (prov, m)]
+        return router.Route("manual", m, prov, f"agent manually set to {prov}/{m}", tuple([(prov, m)] + fallbacks), time.time())
     last = None
     if callable(getattr(router, "last_route", None)):
         try:
@@ -396,7 +417,7 @@ def _compact_later(bot):
 
 
 def _use_tools(text, images, route):
-    if images or route.tier in ("vision", "local"):
+    if images or route.tier == "vision":
         return False
     if not tools.relevant(text):
         return False
@@ -504,10 +525,18 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
         tctx["notes"] = scout.notes
     tctx["stopped"] = lambda: run.stopped
     tctx["checkpoint"] = lambda m, i: runtime.checkpoint(bot, user["id"], route, m, i)
+    # Apply per-agent (or per-message composer pill) thinking effort for this turn
+    try:
+        from . import agents as _agents
+        _eff = (tag or {}).get("think") or _agents.think_config(bot)
+        models.set_think(_eff)
+    except Exception:  # noqa: BLE001
+        pass
     try:
         final = agent.run(route, msgs, emit_held, info=info, ctx=tctx,
                           on_tool_start=on_tool_start, on_note=on_note, on_update=on_update, max_tokens=agent.MAX_TOKENS)
     finally:
+        models.set_think("auto")
         runtime.end(bot, run)
         log_row["tried"] = info.get("tried") or [f"{provider}/{model}"]
         log_row.update(provider=info.get("provider") or provider, model=info.get("model") or model,
@@ -542,6 +571,22 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
     if not out and not silent:
         out = "Done." if info.get("tools") and not info.get("error") else "Sorry, that didn't work. Try again?"
         emit("delta", {"text": out})
+    # Auto-signal the floating Matrix Dot Companion when a multi-step task or approval finishes while Theta isn't focused
+    try:
+        from . import desktop_tools
+        if (desktop_tools.enabled()
+                and not silent
+                and "pc_get_attention" not in (info.get("tools") or [])
+                and (approvals or int(info.get("steps") or 0) >= 2)):
+            act_w = desktop_tools._kwin_active_window().lower()
+            if "theta-protos" not in act_w:
+                brief_msg = (
+                    ("Needs your OK: " + approvals[0].get("tool", "action"))
+                    if approvals else (out.splitlines()[0].strip()[:110] or "Finished your task!")
+                )
+                desktop_tools.set_companion("attention", brief_msg, bot=bot, ttl=0.0)
+    except Exception:  # noqa: BLE001
+        pass
     rmeta = {"model": log_row["model"], "provider": log_row["provider"], "tier": route.tier,
              "steps": info.get("steps") or 0, "updates": info.get("updates") or 0}
     if silent:
@@ -711,7 +756,7 @@ def _chat_worker(bot, text, images, client_id, emit, edit=None, show=None, files
             emit("done", reply)
             return
         try:
-            route = _pick(text, history, [{"type": "image", "data": u} for u in images])
+            route = _pick(text, history, [{"type": "image", "data": u} for u in images], bot=bot)
         except models.ModelError as e:
             log_row["error"] = str(e)[:300]
             emit("error", {"error": str(e)})
@@ -739,9 +784,6 @@ def _chat_worker(bot, text, images, client_id, emit, edit=None, show=None, files
             why = route.why if i == 0 else f"{route.why}; fallback after: {last_err}"[:200]
             emit("route", {"model": model, "provider": provider, "tier": route.tier, "why": why})
             if i == 0:
-                if ack_text:  # a slow tier: a status line while it thinks, not a canned message in the chat
-                    from . import activity
-                    emit("activity", {"id": "think", "text": activity.THINKING, "state": "start", "kind": "think"})
                 extra, sources = None, []
                 if route.tier == "search":
                     extra, sources = router.search_context(text)
@@ -755,6 +797,8 @@ def _chat_worker(bot, text, images, client_id, emit, edit=None, show=None, files
                     if hn:
                         extra = f"{extra}\n\n{hn}" if extra else hn
                 msgs = _build(history, mtext, bot, images=images if route.tier == "vision" else None, extra=extra)
+            est_k = max(0.1, round(sum(len(str(m.get("content") or "")) for m in msgs) / 4000.0, 1))
+            emit("activity", {"id": "read", "text": f"Reading prompt (~{est_k}k tok) on {model}", "state": "start", "kind": "think"})
             log_row["tried"].append(f"{provider}/{model}")
             log_row.update(provider=provider, model=model, steps=1)
             cleaner = persona.Cleaner()
@@ -769,6 +813,7 @@ def _chat_worker(bot, text, images, client_id, emit, edit=None, show=None, files
                         continue
                     if ttft is None:
                         ttft = time.monotonic()
+                        emit("activity", {"id": "write", "text": f"Writing reply ({model})", "state": "start", "kind": "think"})
                     out = cleaner.feed(chunk)
                     if out:
                         sent = True
@@ -1125,6 +1170,13 @@ def chat(req, start):
     fids = [str(f) for f in (body.get("files") or []) if isinstance(f, str)][:5]
     if not text and fids:
         text = "I attached " + ("a file." if len(fids) == 1 else f"{len(fids)} files.")
+    think = body.get("think") if isinstance(body.get("think"), str) and body.get("think").strip().lower() in ("auto", "off", "low", "medium", "high") else None
+    if think:
+        try:
+            from . import agents as _agents
+            _agents.update(bot, {"think_effort": think})
+        except Exception:  # noqa: BLE001
+            pass
     return _run_chat(req, start, bot, text, images, client_id, show=show[:80].strip() if show else None, files=fids)
 
 
@@ -1670,7 +1722,9 @@ def api(req, start):
     if p == "/api/feedback" or p.startswith("/api/feedback/"):
         return feedback_route(req, start)
     if p == "/api/inbox" and m == "GET":
-        _push_mod_seen()  # the app is open: what arrives now shows there, not as a push
+        ua = str(req.header("user-agent") or "")
+        if "Electron" not in ua:
+            _push_mod_seen()  # phone/browser is open: don't double-push; Electron desktop stays open without muting phone pushes
         return respond_json(start, {"messages": db.since(req.int_arg("since", 0, 0), bot=req.query.get("bot") or None,
                                                          limit=200)})
     if p.startswith("/api/push/"):

@@ -1,0 +1,13 @@
+{
+  "name": "theta-protos",
+  "version": "1.0.0",
+  "description": "Local desktop app for Theta (theta-protos)",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^45.6.1"
+  }
+}

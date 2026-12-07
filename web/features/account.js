@@ -178,10 +178,82 @@
     const lab = el("label", "switch"), inp = el("input"); inp.type = "checkbox"; inp.setAttribute("switch", ""); inp.checked = s.memory; inp.setAttribute("aria-label", "Use memory");
     inp.addEventListener("change", async () => { if (!(await save("personalize", {memory: inp.checked}))) inp.checked = !inp.checked; else T.toast(inp.checked ? "Memory is on." : "Memory is off."); });
     lab.append(inp, el("i")); row.append(tx, lab); sw.append(row);
+
+    // Obsidian Memory Vault card (easy one-click local linking + two-way sync + open in Obsidian)
+    const obGroup = el("div", "group");
+    const obWrap = el("div"); obWrap.style.cssText = "padding:14px 16px;display:flex;flex-direction:column;gap:10px;";
+    const obHead = el("div"); obHead.style.cssText = "display:flex;align-items:center;gap:10px;";
+    const obLogo = (window.ThetaLogos || {}).obsidian;
+    if (obLogo) {
+      const badge = el("span"); badge.style.cssText = "width:28px;height:28px;border-radius:8px;background:#fff;display:grid;place-items:center;flex:none;";
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("width", "18"); svg.setAttribute("height", "18"); svg.setAttribute("aria-hidden", "true");
+      path.setAttribute("d", obLogo[1]); path.setAttribute("fill", "#" + obLogo[0]);
+      svg.append(path); badge.append(svg); obHead.append(badge);
+    }
+    const obTxt = el("div", "txt");
+    const obTitle = el("b", null, "Obsidian Memory Vault");
+    const obSub = el("span", null, "Checking local vault…");
+    obTxt.append(obTitle, obSub); obHead.append(obTxt);
+    const obForm = el("form", "mem-add");
+    const obPath = el("input"); obPath.placeholder = "~/Documents/Theta Vault"; obPath.setAttribute("aria-label", "Obsidian vault folder");
+    const obLinkBtn = el("button", "btn-dark", "Link Vault"); obLinkBtn.type = "submit";
+    obForm.append(obPath, obLinkBtn);
+    const obActs = el("div"); obActs.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;";
+    const obOpenBtn = el("button", "btn-dark", "Open in Obsidian"); obOpenBtn.type = "button"; obOpenBtn.hidden = true;
+    const obSyncBtn = el("button", "btn-dark", "Sync Now"); obSyncBtn.type = "button"; obSyncBtn.hidden = true;
+    obActs.append(obOpenBtn, obSyncBtn);
+    const obChips = el("div"); obChips.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;";
+    obWrap.append(obHead, obForm, obChips, obActs);
+    obGroup.append(obWrap);
+
+    const refreshObsidian = async () => {
+      if (demo()) { obSub.textContent = "Demo mode: link a local vault on your PC."; return; }
+      try {
+        const st = await T.api("/api/obsidian/status");
+        if (st.linked) {
+          obSub.textContent = `Two-way synced with ${st.memory_file}`;
+          obPath.value = st.path || "";
+          obLinkBtn.textContent = "Switch Vault";
+          obOpenBtn.hidden = false; obSyncBtn.hidden = false;
+        } else {
+          obSub.textContent = "Link any local Obsidian vault to store & edit Theta's Memory as Markdown.";
+          obPath.value = st.default_path || "~/Documents/Theta Vault";
+          obLinkBtn.textContent = "Link Vault";
+          obOpenBtn.hidden = true; obSyncBtn.hidden = true;
+        }
+        obChips.replaceChildren();
+        for (const v of (st.vaults || [])) {
+          if (v.path === st.path) continue;
+          const b = el("button", "btn-dark", `Use ${v.name}`); b.type = "button"; b.style.fontSize = "12px";
+          b.addEventListener("click", () => { obPath.value = v.path; obForm.requestSubmit(); });
+          obChips.append(b);
+        }
+      } catch (e) { obSub.textContent = "Local Obsidian linking unavailable."; }
+    };
+    obForm.addEventListener("submit", async e => {
+      e.preventDefault();
+      try {
+        const r = await T.post("/api/obsidian/link", {path: obPath.value.trim()});
+        T.toast(`Linked ${r.name} & transferred ${(r.memory && r.memory.lines) || 0} memories.`);
+        await refreshObsidian();
+      } catch (err) { T.toast((err && err.message) || "Couldn't link vault.", 3500); }
+    });
+    obSyncBtn.addEventListener("click", async () => {
+      try { const r = await T.post("/api/obsidian/sync", {}); T.toast(`Synced ${r.lines || 0} memories to Obsidian.`); }
+      catch (e) { T.toast("Sync failed.", 3000); }
+    });
+    obOpenBtn.addEventListener("click", async () => {
+      try { await T.post("/api/obsidian/open", {memory: true}); T.toast("Opening in Obsidian…"); }
+      catch (e) { T.toast("Couldn't open Obsidian.", 3000); }
+    });
+
     const list = el("div", "group"), add = el("form", "mem-add"), ai = el("input"), ab = el("button", "btn-dark", "Add");
     ai.placeholder = "Add something Theta should remember"; ai.setAttribute("aria-label", "Add a memory"); ab.type = "submit"; add.append(ai, ab);
     lessonsWrap = lessonsWrap || $("set-lessons-wrap");  // held on to: re-rendering this page would drop it
-    page.replaceChildren(sw, el("h3", "sec", "What Theta remembers"), list, add, el("p", "acc-note", "Theta adds to this as you talk. Remove anything that's wrong or that you'd rather it forgot."));
+    page.replaceChildren(sw, obGroup, el("h3", "sec", "What Theta remembers"), list, add, el("p", "acc-note", "Theta adds to this as you talk. Remove anything that's wrong or that you'd rather it forgot."));
+    refreshObsidian();
     if (lessonsWrap) page.append(lessonsWrap);  // what it learned from your likes and dislikes, beside what it remembers
     let block = "";
     const paint = () => {

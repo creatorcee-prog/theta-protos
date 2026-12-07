@@ -23,6 +23,8 @@ aged out since the last fold, so it too stays stable for many turns.
 import os
 import re
 import threading
+from datetime import datetime, timezone
+from pathlib import Path
 
 from . import db
 
@@ -92,8 +94,121 @@ def _stored():
         return ""
 
 
+def obsidian_vault_dir():
+    """Return Path to the linked local Obsidian vault if configured locally, else None."""
+    if os.environ.get("RAILWAY_ENVIRONMENT"):
+        return None
+    try:
+        from . import connectors as C
+        c = C.cred("obsidian") or {}
+        raw = (c.get("local_path") or (c.get("folder") if c.get("mode") == "local" else "") or "").strip()
+        if not raw:
+            return None
+        p = Path(os.path.expanduser(raw)).resolve()
+        return p if p.is_dir() else None
+    except Exception:
+        return None
+
+
+def obsidian_memory_file():
+    """Return Path to <vault>/Memory/Theta Memory.md when a local Obsidian vault is linked."""
+    v = obsidian_vault_dir()
+    return (v / "Memory" / "Theta Memory.md") if v else None
+
+
+def _parse_obsidian_md(text):
+    """Extract '- fact' lines from an Obsidian markdown note (ignoring YAML frontmatter and headings)."""
+    lines = text.splitlines()
+    i = 0
+    if lines and lines[0].strip() == "---":
+        i = 1
+        while i < len(lines) and lines[i].strip() != "---":
+            i += 1
+        i += 1
+    out = []
+    for ln in lines[i:]:
+        s = ln.strip()
+        if not s or s.startswith("#") or s.startswith(">"):
+            continue
+        if s.startswith(("- ", "* ", "• ")):
+            fact = _one_line(s)
+            if fact:
+                out.append(f"- {fact[:LINE_CAP]}")
+    return _fit(out)
+
+
+def sync_to_obsidian(block_text=None, include_summaries=False):
+    """Write Theta's Memory (and optionally agent summaries) into the linked local Obsidian vault."""
+    v = obsidian_vault_dir()
+    if not v:
+        return {"ok": False, "error": "No local Obsidian vault linked."}
+    mem_dir = v / "Memory"
+    mem_dir.mkdir(parents=True, exist_ok=True)
+    text = (block_text if block_text is not None else (_stored().strip() or _fit([f"- {n}" for n in _legacy_notes()]))).strip()
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    mem_file = mem_dir / "Theta Memory.md"
+    body_lines = [ln for ln in text.splitlines() if ln.strip()]
+    md = (
+        "---\n"
+        "tags:\n  - theta\n  - memory\n"
+        f"updated: {now_iso}\n"
+        "---\n\n"
+        "# Theta Memory\n\n"
+        "> Live two-way memory synced with Theta. Edit or add `- ` bullet lines here and Theta sees them immediately.\n\n"
+        + ("\n".join(body_lines) + "\n" if body_lines else "")
+    )
+    mem_file.write_text(md, encoding="utf-8")
+
+    # Overview index note for Obsidian Graph View
+    overview = mem_dir / "Overview.md"
+    if not overview.exists():
+        overview.write_text(
+            "---\ntags:\n  - theta\n  - index\n---\n\n"
+            "# Theta Vault\n\n"
+            "- [[Theta Memory]] — Live facts and preferences Theta remembers\n"
+            "- [[Agent Summaries]] — Running conversation summaries across your agents\n",
+            encoding="utf-8",
+        )
+
+    summaries_written = 0
+    if include_summaries:
+        try:
+            from . import agents as A
+            bots = [a.get("id") for a in (A.list_all() if hasattr(A, "list_all") else []) if a.get("id")] or ["theta"]
+        except Exception:
+            bots = ["theta"]
+        if "theta" not in bots:
+            bots.insert(0, "theta")
+        sec = [f"---\ntags:\n  - theta\n  - summaries\nupdated: {now_iso}\n---\n\n# Agent Summaries\n"]
+        for bid in bots:
+            try:
+                s = summary(bid).strip()
+            except Exception:
+                s = ""
+            if s:
+                sec.append(f"\n## {bid}\n\n{s}\n")
+                summaries_written += 1
+        (mem_dir / "Agent Summaries.md").write_text("\n".join(sec), encoding="utf-8")
+
+    return {"ok": True, "path": str(mem_file), "lines": len(body_lines), "summaries": summaries_written}
+
+
 def block():
-    """The current memory block ("" if nothing is remembered), at most CAP chars."""
+    """The current memory block ("" if nothing is remembered), at most CAP chars.
+    When a local Obsidian vault is linked, reads Memory/Theta Memory.md as the live source of truth."""
+    ob_file = obsidian_memory_file()
+    if ob_file and ob_file.is_file():
+        try:
+            ob_text = _parse_obsidian_md(ob_file.read_text(encoding="utf-8", errors="replace"))
+            cur = _stored().strip()
+            if ob_text != cur:
+                try:
+                    db.set_memory(ob_text)
+                except Exception:
+                    pass
+            return ob_text[:CAP]
+        except Exception:
+            pass
     text = _stored().strip()
     if text:
         return text[:CAP]
@@ -163,6 +278,10 @@ def edit(op, text, old=None):
             return _refuse(f"memory is full ({len(new)}/{CAP} chars with this change): replace or remove "
                            "an old fact first", cur)
         db.set_memory(new)
+        try:
+            sync_to_obsidian(new)
+        except Exception:
+            pass
         return {"ok": True, "block": new}
 
 
@@ -239,6 +358,10 @@ def compact(bot="theta", summarize=None, keep=None, min_new=None):
         if len(out) > SUMMARY_CAP:
             out = out[:SUMMARY_CAP].rsplit("\n", 1)[0].strip() or out[:SUMMARY_CAP]
         db.set_summary(bot, out, last_id)
+        try:
+            sync_to_obsidian(include_summaries=True)
+        except Exception:
+            pass
         return True
     except Exception:
         return False
@@ -247,15 +370,35 @@ def compact(bot="theta", summarize=None, keep=None, min_new=None):
 
 
 def summarizer(max_tokens=600):
-    """summarize(prompt) -> str on the first quick-tier model, or None if none is configured."""
+    """summarize(prompt) -> str. Locally with Ollama running, prefers the local GPU model ($0 cost)
+    and falls back cleanly to the first configured quick-tier cloud model."""
     from . import models, router
-    cands = router.candidates("quick")
+    cands = list(router.candidates("quick"))
+    if not os.environ.get("RAILWAY_ENVIRONMENT"):
+        try:
+            from . import desktop_tools
+            if desktop_tools.enabled() and desktop_tools._ollama_running():
+                st = desktop_tools.ollama_status()
+                local_m = st.get("default_model") or "qwen2.5:14b"
+                if ("local", local_m) not in cands:
+                    cands.insert(0, ("local", local_m))
+        except Exception:
+            pass
     if not cands:
         return None
-    provider, model = cands[0]
 
     def summarize(prompt):
-        return models.complete(provider, model, [{"role": "user", "content": prompt}], max_tokens=max_tokens)
+        last_err = None
+        for provider, model in cands:
+            try:
+                out = models.complete(provider, model, [{"role": "user", "content": prompt}], max_tokens=max_tokens)
+                if out:
+                    return out
+            except Exception as e:  # noqa: BLE001
+                last_err = e
+        if last_err:
+            raise last_err
+        return ""
     return summarize
 
 

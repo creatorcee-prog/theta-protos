@@ -178,10 +178,12 @@
           a = a * .55 + .22 * c.tint; on = led(T, seed, busyO ? .2 * c.tint : 0); }
         // the state (Gen 10's animations, in the switch-light style): it lights dots on top of the crew's own activity
         if (state !== "idle") {
-          const e = T - st0, u = (c.i - CENTER[0]) / 5, v = (c.j - CENTER[1]) / 3, ring = Math.max(Math.abs(c.i - CENTER[0]), Math.abs(c.j - CENTER[1]));
+          const e = Math.max(0, T - st0), u = (c.i - CENTER[0]) / 5, v = (c.j - CENTER[1]) / 3, ring = Math.max(Math.abs(c.i - CENTER[0]), Math.abs(c.j - CENTER[1]));
           const role = c.role, person = role !== "field";
           switch (state) {
-            case "opening": { const at = ring * .16 + hash(seed, 5) * .12;  // the dots switch on ring by ring, each with a blink
+            case "opening": {
+              if (RM.matches) { state = "idle"; break; }
+              const at = ring * .16 + hash(seed, 5) * .12;  // the dots switch on ring by ring, each with a blink
               if (e < at) { a = 0; on = false; } else if (e < at + .12) { on = true; } if (e > 1.7) state = "idle"; break; }
             case "listening": { const lv = level || (.5 + .5 * Math.sin(T * 6.2) * Math.sin(T * 2.3)), reach = Math.hypot(u, v * 1.4);
               if (reach < .25 + .75 * lv && led(T, seed + 11, .35 + .5 * lv)) { on = true; if (!person) h = 195; } break; }
@@ -249,7 +251,7 @@
       names: v => { names = !!v; kick(); }, highlight: id => { mark = id || null; kick(); },
       // the avatar's state: idle, opening, listening, thinking, speaking, working, searching, writing, sending, waiting,
       // done (one ripple, then idle), error, sleep, notify. level(0..1) drives listening and speaking.
-      state: (s, lv) => { if (s && s !== state) { state = s; st0 = now(); } if (lv != null) level = lv; kick(); }, get current() { return state; }};
+      state: (s, lv) => { if (s === "opening" && RM.matches) s = "idle"; if (s && s !== state) { state = s; st0 = now(); } if (lv != null) level = lv; kick(); }, get current() { return state; }};
   }
   // leds(canvas, hues): a small row of switch lights, one per agent working on something (a workspace card, a
   // running worker's row), each in its agent's color and flickering in quick bursts. One shared loop at 30 fps.

@@ -33,14 +33,15 @@ import uuid
 TIMEOUT = float(os.environ.get("PROTOS_LLM_TIMEOUT", "90"))
 UA = "theta-protos/0.1"
 
-PROVIDERS = ("deepseek", "anthropic", "gemini", "groq", "local")
+PROVIDERS = ("deepseek", "anthropic", "gemini", "groq", "minimax", "local")
 KEY_ENV = {"deepseek": "DEEPSEEK_API_KEY", "anthropic": "ANTHROPIC_API_KEY",
-           "gemini": "GEMINI_API_KEY", "groq": "GROQ_API_KEY"}
-TOOL_PROVIDERS = ("deepseek", "groq", "anthropic", "gemini")
+           "gemini": "GEMINI_API_KEY", "groq": "GROQ_API_KEY", "minimax": "MINIMAX_API_KEY"}
+TOOL_PROVIDERS = ("deepseek", "groq", "anthropic", "gemini", "minimax", "local")
 # other names people give the same keys on Railway: copied to the name Theta reads, once, at start
 KEY_ALIASES = {"ANTHROPIC_API_KEY": ("CLAUDE_API_KEY", "ANTHROPIC_KEY", "CLAUDE_KEY"),
                "GEMINI_API_KEY": ("GOOGLE_API_KEY", "GOOGLE_GEMINI_API_KEY", "GEMINI_KEY", "GOOGLE_AI_API_KEY"),
                "GROQ_API_KEY": ("GROQ_KEY",), "DEEPSEEK_API_KEY": ("DEEPSEEK_KEY",),
+               "MINIMAX_API_KEY": ("MINIMAX_KEY",),
                "TAVILY_API_KEY": ("TAVILY_KEY",), "GIPHY_API_KEY": ("GIPHY_KEY",)}
 
 
@@ -66,10 +67,12 @@ PRICES = {
     "gemini-3.8-flash": (0.30, 0.03, 0.30, 2.50),
     "llama-3.3-70b-versatile": (0.59, 0.59, 0.59, 0.79),
     "openai/gpt-oss-120b": (0.15, 0.15, 0.15, 0.60),
+    "MiniMax-M1": (0.40, 0.04, 0.40, 2.20),
+    "MiniMax-Text-01": (0.20, 0.02, 0.20, 1.10),
     "local": (0.0, 0.0, 0.0, 0.0),
 }
 _PROVIDER_PRICE = {"deepseek": "deepseek-chat", "anthropic": "claude-sonnet-5-5", "gemini": "gemini-3.8-flash",
-                   "groq": "llama-3.3-70b-versatile", "local": "local"}
+                   "groq": "llama-3.3-70b-versatile", "minimax": "MiniMax-M1", "local": "local"}
 
 
 class ModelError(Exception):
@@ -91,6 +94,7 @@ def default_model(provider):
         "anthropic": env("ANTHROPIC_MODEL") or "claude-sonnet-5-5",
         "gemini": env("GEMINI_MODEL") or "gemini-3.8-flash",
         "groq": env("GROQ_MODEL") or "llama-3.3-70b-versatile",
+        "minimax": env("MINIMAX_MODEL") or "MiniMax-M1",
         "local": env("LOCAL_LLM_MODEL") or "local",
     }.get(provider)
 
@@ -284,8 +288,10 @@ def _openai_endpoint(provider):
         if not base:
             raise ModelError("local: LOCAL_LLM_URL isn't set", retryable=True, provider=provider)
         return base + "/chat/completions", os.environ.get("LOCAL_LLM_KEY", "")
+    minimax_base = (os.environ.get("MINIMAX_BASE_URL") or "https://api.minimax.io/v1").strip().rstrip("/")
     url = {"deepseek": "https://api.deepseek.com/chat/completions",
-           "groq": "https://api.groq.com/openai/v1/chat/completions"}[provider]
+           "groq": "https://api.groq.com/openai/v1/chat/completions",
+           "minimax": minimax_base + "/chat/completions"}[provider]
     key = os.environ.get(KEY_ENV[provider], "")
     if not key:
         raise ModelError(f"{provider}: {KEY_ENV[provider]} isn't set", provider=provider)
@@ -294,9 +300,15 @@ def _openai_endpoint(provider):
 
 def _openai_messages(provider, messages):
     msgs = []
+    sys_parts = []
+    merge_sys = provider == "local"
     for m in messages:
         role = m.get("role")
-        if role == "tool":
+        if role == "system" and merge_sys:
+            c = str(m.get("content") or "").strip()
+            if c:
+                sys_parts.append(c)
+        elif role == "tool":
             msgs.append({"role": "tool", "tool_call_id": m.get("tool_call_id") or "", "content": m.get("content") or ""})
         elif role == "assistant" and m.get("tool_calls"):
             out = {"role": "assistant", "content": m.get("content") or "",
@@ -312,6 +324,8 @@ def _openai_messages(provider, messages):
             msgs.append({"role": "user", "content": parts})
         elif role in ("system", "user", "assistant"):
             msgs.append({"role": role, "content": m.get("content") or ""})
+    if sys_parts:
+        msgs.insert(0, {"role": "system", "content": "\n\n".join(sys_parts)})
     return msgs
 
 
@@ -330,9 +344,108 @@ def _openai_usage(u, usage):
     _set_usage(usage, u.get("prompt_tokens"), u.get("completion_tokens"), read or 0, 0)
 
 
-def _openai_gen(provider, model, messages, max_tokens, tools=None, usage=None, tool_choice="auto", timeout=None):
+def _ollama_messages(messages):
+    msgs = []
+    for m in messages:
+        role = m.get("role")
+        if role == "tool":
+            msgs.append({"role": "tool", "content": str(m.get("content") or "")})
+        elif role == "assistant" and m.get("tool_calls"):
+            out = {"role": "assistant", "content": str(m.get("content") or ""),
+                   "tool_calls": [{"function": {"name": c["name"],
+                                                "arguments": c.get("args") if isinstance(c.get("args"), dict) else _parse_args(c.get("args"))}}
+                                  for c in m["tool_calls"]]}
+            msgs.append(out)
+        elif role in ("system", "user", "assistant"):
+            out = {"role": role, "content": str(m.get("content") or "")}
+            if role == "user" and m.get("images"):
+                out["images"] = [_data_url(u)[1] for u in m["images"]]
+            msgs.append(out)
+    return msgs
+
+
+_think_tls = threading.local()
+
+
+def set_think(effort):
+    v = str(effort or "auto").strip().lower()
+    _think_tls.effort = v if v in ("auto", "off", "low", "medium", "high") else "auto"
+
+
+def current_think():
+    return getattr(_think_tls, "effort", "auto")
+
+
+def _ollama_gen(provider, model, messages, max_tokens, tools=None, usage=None, tool_choice="auto", timeout=None, think=None):
+    """Native Ollama /api/chat streaming with explicit options.num_ctx (overrides Ollama's 4096 default!),
+    configurable thinking effort, native vision image support, and accurate token usage."""
+    base = _local_url().rstrip("/")
+    if base.endswith("/v1"):
+        base = base[:-3]
+    url = base + "/api/chat"
+    num_ctx = int(os.environ.get("OLLAMA_CONTEXT_LENGTH") or "24576")
+    eff = str(think or current_think() or "auto").strip().lower()
+    # Local models cost $0: give thinking models generous output headroom so they never truncate mid-thought
+    pred_floor = {"off": 3072, "low": 4096, "medium": 6144, "auto": 6144, "high": 8192}.get(eff, 6144)
+    body = {
+        "model": model,
+        "messages": _ollama_messages(messages),
+        "stream": True,
+        "options": {"num_ctx": num_ctx, "num_predict": max(int(max_tokens), pred_floor)},
+    }
+    if tools and tool_choice != "none":
+        body["tools"] = _openai_tools(tools)
+    ml = str(model or "").lower()
+    if ml.startswith("gpt-oss"):
+        body["think"] = {"off": "low", "low": "low", "medium": "medium", "high": "high"}.get(eff, "medium")
+    elif ml.startswith(("qwen3", "deepseek-r1")):
+        body["think"] = (eff != "off")
+    resp = _post(provider, url, {}, body, timeout)
+    _set_usage(usage)
+    calls = []
+    try:
+        for raw in resp:
+            line = raw.decode("utf-8", "replace").strip()
+            if not line:
+                continue
+            try:
+                j = json.loads(line)
+            except ValueError:
+                continue
+            if j.get("error"):
+                raise ModelError(f"local: {j['error']}", provider=provider)
+            msg = j.get("message") or {}
+            if msg.get("content"):
+                yield ("text", msg["content"])
+            if msg.get("thinking"):
+                yield ("reasoning", msg["thinking"])
+            for tc in msg.get("tool_calls") or []:
+                fn = tc.get("function") or {}
+                if fn.get("name"):
+                    calls.append({
+                        "id": tc.get("id") or f"call_{uuid.uuid4().hex[:10]}",
+                        "name": fn["name"],
+                        "args": _parse_args(fn.get("arguments")),
+                    })
+            if j.get("done"):
+                _set_usage(usage, j.get("prompt_eval_count") or 0, j.get("eval_count") or 0, 0, 0)
+                break
+    finally:
+        try:
+            resp.close()
+        except Exception:  # noqa: BLE001
+            pass
+    if calls:
+        yield ("tool_calls", calls)
+
+
+def _openai_gen(provider, model, messages, max_tokens, tools=None, usage=None, tool_choice="auto", timeout=None, think="auto"):
     """Yields ("text", s), ("reasoning", s), finally ("tool_calls", [...]) if any."""
     url, key = _openai_endpoint(provider)
+    if provider == "local" and ":11434" in url:
+        yield from _ollama_gen(provider, model, messages, max_tokens, tools=tools, usage=usage,
+                               tool_choice=tool_choice, timeout=timeout, think=think)
+        return
     body = {"model": model, "messages": _openai_messages(provider, messages), "stream": True,
             "max_tokens": int(max_tokens)}
     if tools:
@@ -502,9 +615,8 @@ def _gemini_body(messages, max_tokens, tools=None, tool_choice="auto"):
             parts = [{"text": m["content"]}] if has_text else ([] if m.get("tool_calls") else [{"text": "…"}])
             for c in m.get("tool_calls") or []:
                 p = {"functionCall": {"name": c["name"],
-                                      "args": c.get("args") if isinstance(c.get("args"), dict) else {}}}
-                if c.get("signature"):
-                    p["thoughtSignature"] = c["signature"]
+                                      "args": c.get("args") if isinstance(c.get("args"), dict) else {}},
+                     "thoughtSignature": c.get("signature") or "skip_thought_signature_validator"}
                 parts.append(p)
         else:
             role = "user"
@@ -564,7 +676,7 @@ def _gemini_gen(provider, model, messages, max_tokens, tools=None, usage=None, t
         yield "tool_calls", calls
 
 
-_GENS = {"deepseek": _openai_gen, "groq": _openai_gen, "local": _openai_gen,
+_GENS = {"deepseek": _openai_gen, "groq": _openai_gen, "minimax": _openai_gen, "local": _openai_gen,
          "anthropic": _anthropic_gen, "gemini": _gemini_gen}
 
 
@@ -653,12 +765,17 @@ def complete(provider, model, messages, max_tokens=1024):
     return "".join(stream(provider, model, messages, max_tokens))
 
 
+def set_reasoning_hook(fn):
+    _think_tls.on_reasoning = fn if callable(fn) else None
+
+
 def call(provider, model, messages, tools=None, max_tokens=1024, on_text=None, tool_choice="auto", timeout=None):
     """One model step with tools. `tools` are dicts with name, description, params (JSON schema).
     Text is passed to on_text(chunk) as it streams. tool_choice="none" forbids new calls (the
     tools are still declared, since providers reject tool history without them).
     Returns {"text", "tool_calls": [{"id", "name", "args"(dict)}], "usage", "reasoning"}."""
     fn = _gen(provider)
+    on_reasoning = getattr(_think_tls, "on_reasoning", None)
     usage = {}
     text, reasoning, calls = [], [], []
     for kind, val in fn(provider, model or default_model(provider), messages, max_tokens, tools or None, usage,
@@ -669,6 +786,8 @@ def call(provider, model, messages, tools=None, max_tokens=1024, on_text=None, t
                 on_text(val)
         elif kind == "reasoning":
             reasoning.append(val)
+            if on_reasoning:
+                on_reasoning(val)
         elif kind == "tool_calls":
             calls = [c for c in val if c.get("name")]
     return {"text": "".join(text), "tool_calls": calls, "usage": usage, "reasoning": "".join(reasoning)}

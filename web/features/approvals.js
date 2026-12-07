@@ -88,6 +88,9 @@ blockquote.q { margin: 8px 0; padding: 6px 12px; border-left: 3px solid #444; co
   const LABEL = {send_email_draft: "Email", send_text: "Text", call_someone: "Phone call", calendar_invite: "Calendar invite",
     drive_share: "Share", browse_submit: "Website", gmail_trash: "Trash", gmail_unsubscribe: "Unsubscribe",
     calendar_delete: "Delete event", calendar_move: "Move event", drive_trash: "Drive trash"};
+  const TOOL_LOGO = {send_email_draft: "gmail", gmail_trash: "gmail", gmail_unsubscribe: "gmail",
+    calendar_invite: "calendar", calendar_delete: "calendar", calendar_move: "calendar",
+    drive_share: "drive", drive_trash: "drive", call_someone: "phone", send_text: "phone"};
   const STATES = {done: ["good", "check", "Done"], auto: ["good", "bolt", "Done without asking"], denied: ["meh", "x", "Discarded"],
     failed: ["bad", "x", "Didn't go through"], expired: ["meh", "clock", "Expired: ask again if you still want it"]};
 
@@ -102,7 +105,17 @@ blockquote.q { margin: 8px 0; padding: 6px 12px; border-left: 3px solid #444; co
   T.card("approval", (c, m) => {
     const box = el("div", "ap-in");
     box.dataset.ap = "1";
-    const kick = el("div", "ap-kick"); kick.append(el("span", null, LABEL[c.tool] || "Action"));
+    const kick = el("div", "ap-kick");
+    const lid = TOOL_LOGO[c.tool], logo = lid && (window.ThetaLogos || {})[lid];
+    if (logo) {
+      const badge = el("span");
+      badge.style.cssText = "display:inline-grid;place-items:center;width:16px;height:16px;border-radius:4px;background:#fff;flex:none;";
+      const s = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path");
+      s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("width", "11"); s.setAttribute("height", "11"); s.setAttribute("aria-hidden", "true");
+      p.setAttribute("d", logo[1]); p.setAttribute("fill", "#" + logo[0]);
+      s.append(p); badge.append(s); kick.append(badge);
+    }
+    kick.append(el("span", null, LABEL[c.tool] || "Action"));
     const body = el("div", "ap-body"); body.append(T.md(c.preview || ""));
     box.append(kick, body);
     const key = "ap:" + c.id;

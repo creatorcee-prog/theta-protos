@@ -43,11 +43,21 @@ def _stored():
     return [a for a in v if isinstance(a, dict) and a.get("id")] if isinstance(v, list) else []
 
 
+def _theta_model():
+    v = db.get_setting("theta_model")
+    return v if isinstance(v, dict) else {}
+
+
 def all_agents():
     """Theta first, then the user's agents in the order they were made. Each has an address like an email
     (server/workers.py: `job-hunter@home`), after OpenRig's seats."""
     from .workers import address
-    return [dict(THETA, address=address("theta"))] + [dict(a, builtin=False, address=address(a["id"])) for a in _stored()]
+    tm = _theta_model()
+    theta_row = dict(THETA, address=address("theta"),
+                     model_provider=str(tm.get("model_provider") or ""),
+                     model_name=str(tm.get("model_name") or ""),
+                     think_effort=str(tm.get("think_effort") or "auto"))
+    return [theta_row] + [dict(a, builtin=False, address=address(a["id"])) for a in _stored()]
 
 
 def ids():
@@ -89,6 +99,25 @@ def _clean(body, partial=False, current=None):
     if "apps" in body or not partial:
         apps = body.get("apps")
         out["apps"] = None if apps is None else [a for a in dict.fromkeys(str(x) for x in apps) if a in APPS]
+    if "local_only" in body or not partial:
+        out["local_only"] = bool(body.get("local_only"))
+    if "local_model" in body or not partial:
+        out["local_model"] = re.sub(r"\s+", "", str(body.get("local_model") or "")).strip()[:80]
+    valid_prov = ("", "deepseek", "gemini", "anthropic", "minimax", "groq", "local")
+    if "model_provider" in body or not partial:
+        mp = str(body.get("model_provider") or "").strip().lower()
+        out["model_provider"] = mp if mp in valid_prov else ""
+        if out["model_provider"] == "local":
+            out["local_only"] = True
+        elif "model_provider" in body and "local_only" not in body:
+            out["local_only"] = False
+    if "model_name" in body or not partial:
+        out["model_name"] = re.sub(r"\s+", "", str(body.get("model_name") or "")).strip()[:100]
+        if out.get("model_provider") == "local" and out["model_name"]:
+            out["local_model"] = out["model_name"]
+    if "think_effort" in body or not partial:
+        te = str(body.get("think_effort") or "auto").strip().lower()
+        out["think_effort"] = te if te in ("auto", "off", "low", "medium", "high") else "auto"
     return out
 
 
@@ -107,13 +136,27 @@ def create(body):
 
 
 def update(agent_id, body):
+    b = body or {}
     if agent_id == "theta":
+        # Allow saving manual model/thinking override for Theta while still rejecting name/delete changes
+        if set(b.keys()) <= {"model_provider", "model_name", "think_effort", "local_only", "local_model"} and b:
+            valid_prov = ("", "deepseek", "gemini", "anthropic", "minimax", "groq", "local")
+            cur_tm = _theta_model()
+            mp = str(b.get("model_provider") if "model_provider" in b else cur_tm.get("model_provider") or "").strip().lower()
+            if mp not in valid_prov:
+                mp = ""
+            mn = re.sub(r"\s+", "", str(b.get("model_name") if "model_name" in b else (b.get("local_model") or cur_tm.get("model_name") or ""))).strip()[:100]
+            te = str(b.get("think_effort") if "think_effort" in b else cur_tm.get("think_effort") or "auto").strip().lower()
+            if te not in ("auto", "off", "low", "medium", "high"):
+                te = "auto"
+            db.set_setting("theta_model", {"model_provider": mp, "model_name": mn, "think_effort": te})
+            return get("theta")
         raise AgentError("Theta's name is set in Settings > Personalization")
     have = _stored()
     cur = next((a for a in have if a["id"] == agent_id), None)
     if not cur:
         raise AgentError("No such agent")
-    cur.update(_clean(body or {}, partial=True, current=cur))
+    cur.update(_clean(b, partial=True, current=cur))
     db.set_setting("agents", have)
     return dict(cur, builtin=False)
 
@@ -126,6 +169,38 @@ def delete(agent_id):
     if not any(a["id"] == agent_id for a in have):
         raise AgentError("No such agent")
     db.set_setting("agents", [a for a in have if a["id"] != agent_id])
+
+
+def local_config(agent_id):
+    """(local_only, local_model_override) for an agent."""
+    prov, mod = model_config(agent_id)
+    if prov == "local":
+        return True, mod
+    a = get(agent_id)
+    if not a or a.get("builtin"):
+        return False, ""
+    return bool(a.get("local_only")), str(a.get("local_model") or "").strip()
+
+
+def model_config(agent_id):
+    """(provider, model_name) manual override for any agent (including Theta), or ('', '') for Auto routing."""
+    a = get(agent_id)
+    if not a:
+        return "", ""
+    mp = str(a.get("model_provider") or "").strip().lower()
+    mn = str(a.get("model_name") or "").strip()
+    if mp:
+        return mp, mn
+    if not a.get("builtin") and a.get("local_only"):
+        return "local", str(a.get("local_model") or "").strip()
+    return "", ""
+
+
+def think_config(agent_id):
+    """Per-agent thinking/reasoning effort ('auto', 'off', 'low', 'medium', 'high')."""
+    a = get(agent_id)
+    v = str((a or {}).get("think_effort") or "auto").strip().lower()
+    return v if v in ("auto", "off", "low", "medium", "high") else "auto"
 
 
 def allows(agent_id, tool_name):

@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Theta Companion</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    html, body {
+      width: 100%; height: 100%;
+      background: transparent;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
+    }
+    .wrap {
+      width: 100%; height: 100%;
+      display: flex; align-items: flex-end; justify-content: flex-end;
+      gap: 10px; padding: 10px;
+      pointer-events: none;
+    }
+    .wrap.cursor-mode {
+      align-items: center; justify-content: center; padding: 0;
+    }
+    .bubble {
+      display: none;
+      max-width: 245px;
+      background: rgba(16, 16, 20, 0.92);
+      border: 1px solid rgba(79, 211, 255, 0.35);
+      border-radius: 16px;
+      padding: 9px 12px;
+      color: #f2f2f2;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(18px);
+      pointer-events: auto;
+      cursor: pointer;
+      animation: popIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .bubble.show { display: flex; align-items: flex-start; gap: 8px; }
+    .bubble-body { flex: 1; min-width: 0; }
+    .bubble-who { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #4fd3ff; }
+    .bubble-msg { font-size: 12.5px; line-height: 1.35; color: #f2f2f2; margin-top: 2px; word-wrap: break-word; }
+    .bubble-x {
+      background: rgba(255, 255, 255, 0.08); border: 0; color: #9a9a9a;
+      width: 20px; height: 20px; border-radius: 50%; cursor: pointer;
+      display: grid; place-items: center; font-size: 11px; flex: none;
+    }
+    .bubble-x:hover { background: rgba(255, 255, 255, 0.18); color: #fff; }
+    .pet-stack {
+      display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+      pointer-events: none;
+    }
+    .pet-reply {
+      display: none;
+      flex-direction: column; gap: 5px;
+      width: 320px; max-height: 176px;
+      padding: 10px 12px 11px 14px;
+      border-radius: 18px;
+      background: #0a0a0c;
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
+      color: #f2f2f4;
+      pointer-events: auto;
+      animation: popIn 0.16s ease;
+    }
+    .pet-reply.show { display: flex; }
+    .pet-reply-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .pet-reply-who {
+      font-size: 11px; font-weight: 600; letter-spacing: 0.03em; color: rgba(235, 235, 245, 0.52);
+      display: flex; align-items: center; gap: 6px;
+    }
+    .pet-reply-who .dot {
+      width: 6px; height: 6px; border-radius: 50%; background: #4fd3ff; display: none;
+    }
+    .pet-reply.busy .pet-reply-who .dot { display: inline-block; animation: pulse 1s ease-in-out infinite; }
+    .pet-reply-body {
+      font-size: 13.5px; line-height: 1.42; color: #f2f2f4;
+      white-space: pre-wrap; word-break: break-word;
+      overflow-y: auto; user-select: text;
+      scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+    }
+    .pet-reply.busy .pet-reply-body:empty::before {
+      content: "Thinking…"; color: rgba(235, 235, 245, 0.45);
+    }
+    .quick-pill {
+      display: flex; align-items: center; gap: 8px;
+      height: 44px; width: 320px; padding: 0 6px 0 14px;
+      border-radius: 999px;
+      background: #0a0a0c;
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
+      opacity: 0;
+      transform: translateX(6px);
+      pointer-events: none;
+      visibility: hidden;
+      transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s ease;
+    }
+    .quick-pill.open {
+      opacity: 1;
+      transform: translateX(0);
+      pointer-events: auto;
+      visibility: visible;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+    .quick-pill input {
+      flex: 1; min-width: 0; border: 0; outline: none; background: transparent;
+      color: #f5f5f7; font: 400 14.5px/1.2 inherit; user-select: text;
+    }
+    .quick-pill input::placeholder { color: rgba(235, 235, 245, 0.42); }
+    .quick-send {
+      width: 32px; height: 32px; border-radius: 50%; border: 0; flex: none;
+      display: grid; place-items: center; cursor: pointer;
+      background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.42);
+      transition: background .15s ease, color .15s ease;
+    }
+    .quick-send.ready { background: #0a84ff; color: #fff; }
+    .quick-send svg { width: 16px; height: 16px; }
+    .pet {
+      width: 64px; height: 64px; flex: none;
+      display: grid; place-items: center;
+      border-radius: 50%;
+      pointer-events: auto;
+      cursor: pointer;
+      transition: transform 0.2s ease;
+    }
+    .wrap.cursor-mode .pet { width: 84px; height: 84px; pointer-events: none; }
+    .wrap.attention .pet { animation: bounce 1.3s ease-in-out infinite; }
+    canvas { width: 100%; height: 100%; display: block; }
+    @keyframes bounce {
+      0%, 100% { transform: translateY(0); }
+      45% { transform: translateY(-7px); }
+    }
+    @keyframes popIn {
+      from { opacity: 0; transform: translateY(6px) scale(0.96); }
+      to { opacity: 1; transform: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="wrap" class="wrap">
+    <div class="pet-stack">
+      <div id="petReply" class="pet-reply">
+        <div class="pet-reply-head">
+          <div class="pet-reply-who"><span class="dot"></span><span id="petReplyWho">Theta</span></div>
+          <button id="petReplyX" class="bubble-x" type="button" title="Dismiss">✕</button>
+        </div>
+        <div id="petReplyBody" class="pet-reply-body"></div>
+      </div>
+      <div id="quickPill" class="quick-pill">
+        <input id="quickInput" type="text" placeholder="Message Theta" />
+        <button id="quickSend" class="quick-send" type="button" aria-label="Send">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 19V5M5 12l7-7 7 7"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+    <div id="bubble" class="bubble" title="Click to open Theta">
+      <div class="bubble-body">
+        <div id="who" class="bubble-who">Theta</div>
+        <div id="msg" class="bubble-msg"></div>
+      </div>
+      <button id="dismiss" class="bubble-x" title="Dismiss">✕</button>
+    </div>
+    <div id="pet" class="pet" title="Click to chat with Theta (double-click to open app)">
+      <canvas id="cv" width="168" height="168"></canvas>
+    </div>
+  </div>
+
+  <script>
+    const wrap = document.getElementById("wrap");
+    const bubble = document.getElementById("bubble");
+    const whoEl = document.getElementById("who");
+    const msgEl = document.getElementById("msg");
+    const dismissBtn = document.getElementById("dismiss");
+    const petEl = document.getElementById("pet");
+    const petReply = document.getElementById("petReply");
+    const petReplyWho = document.getElementById("petReplyWho");
+    const petReplyBody = document.getElementById("petReplyBody");
+    const petReplyX = document.getElementById("petReplyX");
+    const quickPill = document.getElementById("quickPill");
+    const quickInput = document.getElementById("quickInput");
+    const quickSend = document.getElementById("quickSend");
+    const cv = document.getElementById("cv");
+    const g = cv.getContext("2d");
+
+    petReplyX.addEventListener("click", (e) => {
+      e.stopPropagation();
+      petReply.classList.remove("show", "busy");
+      petReplyBody.textContent = "";
+      window.thetaCompanion.clearReply();
+    });
+    petReply.addEventListener("dblclick", () => {
+      window.thetaCompanion.focusMain();
+    });
+
+    let chatOpen = false;
+    function syncQuickBtn() { quickSend.classList.toggle("ready", !!quickInput.value.trim()); }
+    function setChat(open, prefill, fromHover = false) {
+      chatOpen = Boolean(open);
+      quickPill.classList.toggle("open", chatOpen);
+      if (chatOpen) bubble.classList.remove("show");
+      if (!fromHover) window.thetaCompanion.setChatOpen(chatOpen);
+      if (chatOpen && !fromHover) {
+        if (typeof prefill === "string" && prefill) quickInput.value = prefill;
+        syncQuickBtn();
+        setTimeout(() => {
+          quickInput.focus();
+          quickInput.setSelectionRange(quickInput.value.length, quickInput.value.length);
+        }, 40);
+      }
+    }
+    function submitQuick() {
+      const txt = quickInput.value.trim();
+      if (!txt) return;
+      quickInput.value = "";
+      syncQuickBtn();
+      petReplyWho.textContent = "Theta";
+      petReplyBody.textContent = "";
+      petReply.classList.add("show", "busy");
+      window.thetaCompanion.sendChat(txt);
+    }
+    quickInput.addEventListener("input", syncQuickBtn);
+    quickPill.addEventListener("mousedown", (e) => {
+      window.thetaCompanion.focusChat();
+      if (e.target !== quickSend && !quickSend.contains(e.target)) {
+        setTimeout(() => quickInput.focus(), 20);
+      }
+    });
+    quickInput.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); setChat(false); }
+      if (e.key === "Enter") { e.preventDefault(); submitQuick(); }
+    });
+    quickSend.addEventListener("click", submitQuick);
+
+    let cur = { state: "idle", agent_name: "Theta", color: "#4fd3ff", label: "", x: null, y: null, ripple: 0 };
+    let lastRipple = 0;
+    let rippleT = -10;
+
+    function hexToRgb(hex) {
+      const m = /^#?([0-9a-f]{6})$/i.exec(hex || "#4fd3ff");
+      if (!m) return [79, 211, 255];
+      const n = parseInt(m[1], 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+
+    function applyState(s) {
+      cur = Object.assign({}, cur, s || {});
+      if (cur.ripple && cur.ripple !== lastRipple) {
+        lastRipple = cur.ripple;
+        rippleT = performance.now() / 1000;
+      }
+      const isCursor = cur.state === "working" && cur.x != null && cur.y != null;
+      wrap.classList.toggle("cursor-mode", isCursor);
+      wrap.classList.toggle("attention", cur.state === "attention");
+
+      whoEl.textContent = cur.agent_name || "Theta";
+      whoEl.style.color = cur.color || "#4fd3ff";
+      msgEl.textContent = cur.label || "";
+
+      const showBubble = !isCursor && !chatOpen && (cur.state === "attention" || (cur.state === "working" && cur.label));
+      bubble.classList.toggle("show", Boolean(showBubble));
+      bubble.style.borderColor = cur.state === "attention"
+        ? (cur.color || "#4fd3ff")
+        : "rgba(255, 255, 255, 0.16)";
+      dismissBtn.style.display = cur.state === "attention" ? "grid" : "none";
+    }
+
+    bubble.addEventListener("click", (e) => {
+      if (e.target === dismissBtn) return;
+      window.thetaCompanion.focusMain();
+    });
+    petEl.addEventListener("click", () => {
+      if (cur.state === "attention") {
+        window.thetaCompanion.focusMain();
+        return;
+      }
+      setChat(!chatOpen);
+    });
+    petEl.addEventListener("dblclick", () => {
+      setChat(false);
+      window.thetaCompanion.focusMain();
+    });
+    dismissBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      window.thetaCompanion.dismiss();
+    });
+
+    if (window.thetaCompanion) {
+      window.thetaCompanion.onState(applyState);
+      window.thetaCompanion.onChatToggle((prefill) => setChat(true, prefill || ""));
+      window.thetaCompanion.onChatHover((open) => {
+        if (open) {
+          if (!chatOpen) setChat(true, "", true);
+        } else if (chatOpen && !quickInput.value.trim() && document.activeElement !== quickInput) {
+          setChat(false, "", true);
+        }
+      });
+      window.thetaCompanion.onChatClose(() => { if (chatOpen) setChat(false); });
+      window.thetaCompanion.onReply((data) => {
+        if (!data || data.clear) {
+          petReply.classList.remove("show", "busy");
+          petReplyBody.textContent = "";
+          return;
+        }
+        bubble.classList.remove("show");
+        petReply.classList.add("show");
+        petReply.classList.toggle("busy", Boolean(data.busy));
+        petReplyWho.textContent = data.status ? `Theta · ${data.status}` : "Theta";
+        if (typeof data.text === "string") {
+          petReplyBody.textContent = data.text;
+          petReplyBody.scrollTop = petReplyBody.scrollHeight;
+        }
+      });
+    }
+
+    // 5x5 Matrix dot renderer (rounded diamond mask, matching ThetaMatrix.mini)
+    const DOTS = [];
+    for (let j = -2; j <= 2; j++) {
+      for (let i = -2; i <= 2; i++) {
+        if (Math.abs(i) === 2 && Math.abs(j) === 2) continue; // drop 4 corners
+        DOTS.push([i, j, Math.hypot(i, j)]);
+      }
+    }
+
+    function draw(ms) {
+      const t = ms / 1000;
+      const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2;
+      g.clearRect(0, 0, W, H);
+
+      const [r, gr, b] = hexToRgb(cur.color);
+      const st = cur.state;
+      const isCursor = st === "working" && cur.x != null && cur.y != null;
+
+      // Ambient radial halo
+      const haloR = isCursor ? 54 : st === "attention" ? 64 : st === "working" ? 56 : 38;
+      const haloA = st === "attention" ? 0.34 : st === "working" ? 0.28 : 0.12;
+      const rad = g.createRadialGradient(cx, cy, 4, cx, cy, haloR);
+      rad.addColorStop(0, `rgba(${r},${gr},${b},${haloA})`);
+      rad.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = rad;
+      g.fillRect(0, 0, W, H);
+
+      // Click ripple ring when GUI clicking
+      const rAge = t - rippleT;
+      if (rAge >= 0 && rAge < 0.75) {
+        const p = rAge / 0.75;
+        g.strokeStyle = `rgba(${r},${gr},${b},${(1 - p) * 0.85})`;
+        g.lineWidth = 3 * (1 - p) + 1;
+        g.beginPath();
+        g.arc(cx, cy, 12 + p * 56, 0, Math.PI * 2);
+        g.stroke();
+      }
+
+      // Draw 5x5 Matrix dots
+      const spacing = isCursor ? 12 : 13.5;
+      for (const [i, j, dist] of DOTS) {
+        const wave = Math.sin(t * (st === "working" ? 7.5 : st === "attention" ? 5.5 : 1.8) - dist * 1.15);
+        const flicker = st === "working" ? (Math.sin(t * 19 + i * 7 + j * 13) > 0.35 ? 0.35 : 0) : 0;
+        const baseA = st === "idle" ? 0.28 : st === "working" ? 0.65 : 0.75;
+        const alpha = Math.min(1, Math.max(0.14, baseA + 0.25 * wave + flicker - dist * 0.08));
+        const dotR = (i === 0 && j === 0 ? 4.8 : 3.2 - dist * 0.25) * (1 + (st === "working" ? 0.14 * wave : 0.06 * wave));
+        const px = cx + i * spacing;
+        const py = cy + j * spacing;
+
+        g.beginPath();
+        g.arc(px, py, Math.max(1.5, dotR), 0, Math.PI * 2);
+        g.fillStyle = (i === 0 && j === 0)
+          ? `rgba(235, 250, 255, ${Math.min(1, alpha + 0.25)})`
+          : `rgba(${r}, ${gr}, ${b}, ${alpha})`;
+        g.fill();
+      }
+
+      requestAnimationFrame(draw);
+    }
+    requestAnimationFrame(draw);
+  </script>
+</body>
+</html>

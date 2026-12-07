@@ -218,6 +218,11 @@ def _display():
         if _display_ok(existing):
             return True
         os.environ.pop("DISPLAY", None)  # set but dead: don't let headed Chrome die on it
+    if not os.environ.get("RAILWAY_ENVIRONMENT"):
+        for cand in (":0", ":1"):
+            if _display_ok(cand):
+                os.environ["DISPLAY"] = cand
+                return True
     return _ensure_display()
 
 
@@ -249,8 +254,18 @@ def _profile_dir():
     return d
 
 
+def _chrome_channel():
+    """On Railway require real Chrome ('chrome'). On a local desktop, use real Chrome when installed,
+    otherwise None so Patchright uses its own bundled Chrome for Testing build."""
+    if os.environ.get("RAILWAY_ENVIRONMENT"):
+        return "chrome"
+    if shutil.which("google-chrome") or shutil.which("google-chrome-stable") or os.path.exists("/opt/google/chrome/chrome"):
+        return "chrome"
+    return None
+
+
 def _persistent_context(pw, **kw):
-    """Real Google Chrome, headed under a display (Xvfb on :99 if none was usable), in the persistent profile,
+    """Real Google Chrome (or bundled Chrome for Testing locally), headed under a display (Xvfb on :99 if none was usable), in the persistent profile,
     with no viewport: the window is the viewport (live.py reads its size from CDP). No custom user agent or
     automation headers: Patchright relies on Chrome's real fingerprint. Refuses to start headless: without a
     display there is no real Chrome to run, and a silent headless fallback is exactly what bot checks spot."""
@@ -259,8 +274,12 @@ def _persistent_context(pw, **kw):
                         "nothing was opened (it will not fall back to headless Chromium, which bot checks spot).")
     env = dict(os.environ)  # the driver passes its own environment to Chrome, so a display started after the
     # driver must be handed over explicitly, or headed Chrome never sees it and dies on launch
+    chan = _chrome_channel()
+    lkw = dict(kw)
+    if chan:
+        lkw["channel"] = chan
     return pw.chromium.launch_persistent_context(
-        _profile_dir(), channel="chrome", headless=False, no_viewport=True, accept_downloads=False,
+        _profile_dir(), headless=False, no_viewport=True, accept_downloads=False,
         env=env,
         args=["--window-position=0,0", "--window-size=1366,900", "--no-sandbox", "--disable-dev-shm-usage",
               # the cache stays off the data volume (the profile lives there, and the database shares that disk):
@@ -270,17 +289,18 @@ def _persistent_context(pw, **kw):
               "--disable-gpu", "--disable-extensions", "--no-first-run",
               # Patchright leaves the back-forward cache on: a back navigation then restores the page without
               # a load event, and go_back (which waits for load) times out. Playwright disables it by default.
-              "--disable-back-forward-cache"], **kw)
+              "--disable-back-forward-cache"], **lkw)
 
 
 def _launch_search_browser(pw, proxy=None):
-    """The search session's own browser: real Chrome, headless (searches need no window, and it keeps the headed
-    Chrome to one instance). No Chromium fallback: without Chrome the search returns nothing, and the main launch
-    says so loudly."""
+    """The search session's own browser: real Chrome (or bundled Chrome for Testing locally), headless."""
     args = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--disable-extensions", "--no-first-run",
             "--disable-back-forward-cache"]  # as _persistent_context: back navigations must fire a load event
     kw = {"proxy": proxy} if proxy else {}
-    return pw.chromium.launch(headless=True, channel="chrome", args=args, **kw)
+    chan = _chrome_channel()
+    if chan:
+        kw["channel"] = chan
+    return pw.chromium.launch(headless=True, args=args, **kw)
 
 
 def _driver():

@@ -316,6 +316,28 @@ def flush_held(now=None):
     return notify(title, body, f"/?m={held[0]}", urgent=False, now=now)
 
 
+def _desktop_notify(title, body):
+    """Send a native KDE/Linux desktop notification when running locally with PROTOS_DESKTOP_TOOLS=1."""
+    try:
+        from . import desktop_tools
+        if not desktop_tools.enabled():
+            return False
+        import shutil
+        import subprocess
+        bin_path = shutil.which("notify-send")
+        if not bin_path:
+            return False
+        cmd = [bin_path, "-a", "Theta"]
+        icon = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "desktop", "icon.png")
+        if os.path.exists(icon):
+            cmd += ["-i", icon]
+        cmd += [str(title or "Theta")[:100], str(body or "")[:240]]
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def notify(title, body, url="/", urgent=False, now=None):
     """Push to every subscribed device; returns how many got it. Non-urgent pushes wait out quiet hours (0).
     Quietly does nothing (0) until keys, the library and a subscription exist; the reason is in settings
@@ -327,14 +349,15 @@ def notify(title, body, url="/", urgent=False, now=None):
         if m:  # held, not dropped: it goes out when quiet hours end (flush_held)
             _hold(int(m.group(1)))
         return 0
+    desktop_sent = _desktop_notify(title, body)
     why = problem()
     if why:
         _db().set_setting("push_error", why)
-        return 0
+        return 1 if desktop_sent else 0
     subs = _db().push_subs()
     if not subs:
-        _db().set_setting("push_error", "no device has subscribed yet")
-        return 0
+        _db().set_setting("push_error", "" if desktop_sent else "no device has subscribed yet")
+        return 1 if desktop_sent else 0
     try:
         from py_vapid import Vapid02
         from pywebpush import WebPushException, webpush
@@ -378,7 +401,7 @@ def notify(title, body, url="/", urgent=False, now=None):
             results.append({"device": _name(sub), "ok": False, "code": None, "why": error})
     _db().set_setting("push_error", error)
     _db().set_setting("push_last", {"at": time.time(), "results": results})
-    return sent
+    return sent + (1 if desktop_sent else 0)
 
 
 def test():
@@ -386,9 +409,16 @@ def test():
     why = problem()
     if why:
         return {"ok": False, "sent": 0, "error": why, "results": []}
-    if not _db().push_subs():
-        return {"ok": False, "sent": 0, "error": "no device has subscribed yet: tap Turn on in the app first", "results": []}
+    has_subs = bool(_db().push_subs())
     n = notify("Theta", "Test: notifications from Theta work. Real ones look like this.", "/", urgent=True)
     last = _db().get_setting("push_last") or {}
+    results = list(last.get("results") or [])
+    if not has_subs and n > 0:
+        results.insert(0, {"device": "Linux Desktop", "ok": True, "code": 200})
+        return {"ok": True, "sent": n,
+                "error": "Desktop notification sent! To also get pushes on iPhone, open Theta on your iPhone Home Screen and tap Turn on.",
+                "results": results}
+    if not has_subs:
+        return {"ok": False, "sent": 0, "error": "no device has subscribed yet: tap Turn on in the app first", "results": []}
     return {"ok": n > 0, "sent": n, "error": "" if n else (_db().get_setting("push_error") or "nothing was sent"),
-            "results": last.get("results") or []}
+            "results": results}

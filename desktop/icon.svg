@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#141820"/>
+      <stop offset="100%" stop-color="#050608"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="50%" cy="50%" r="40%">
+      <stop offset="0%" stop-color="#4fd3ff" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#4fd3ff" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#4fd3ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="core" cx="42%" cy="40%" r="60%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="65%" stop-color="#ccf6ff"/>
+      <stop offset="100%" stop-color="#4fd3ff"/>
+    </radialGradient>
+  </defs>
+  <!-- OLED Matte Black Squircle with Hairline Glass Rim -->
+  <rect x="28" y="28" width="456" height="456" rx="112" fill="url(#bg)" stroke="rgba(255,255,255,0.16)" stroke-width="6"/>
+  <circle cx="256" cy="256" r="200" fill="url(#halo)"/>
+  <!-- 5x5 Matrix Dot Grid (4 corners dropped) -->
+  <!-- Row -2 (y=128) -->
+  <circle cx="192" cy="128" r="13.2" fill="#4fd3ff" fill-opacity="0.40"/>
+  <circle cx="256" cy="128" r="13.8" fill="#4fd3ff" fill-opacity="0.46"/>
+  <circle cx="320" cy="128" r="13.2" fill="#4fd3ff" fill-opacity="0.40"/>
+  <!-- Row -1 (y=192) -->
+  <circle cx="128" cy="192" r="13.2" fill="#4fd3ff" fill-opacity="0.40"/>
+  <circle cx="192" cy="192" r="15.2" fill="#4fd3ff" fill-opacity="0.62"/>
+  <circle cx="256" cy="192" r="16.2" fill="#4fd3ff" fill-opacity="0.76"/>
+  <circle cx="320" cy="192" r="15.2" fill="#4fd3ff" fill-opacity="0.62"/>
+  <circle cx="384" cy="192" r="13.2" fill="#4fd3ff" fill-opacity="0.40"/>
+  <!-- Row 0 (y=256) -->
+  <circle cx="128" cy="256" r="13.8" fill="#4fd3ff" fill-opacity="0.46"/>
+  <circle cx="192" cy="256" r="16.2" fill="#4fd3ff" fill-opacity="0.76"/>
+  <circle cx="256" cy="256" r="28.5" fill="url(#core)"/>
+  <circle cx="320" cy="256" r="16.2" fill="#4fd3ff" fill-opacity="0.76"/>
+  <circle cx="384" cy="256" r="13.8" fill="#4fd3ff" fill-opacity="0.46"/>
+  <!-- Row +1 (y=320) -->
+  <circle cx="128" cy="320" r="13.2" fill="#4fd3ff" fill-opacity="0.40"/>
+  <circle cx="192" cy="320" r="15.2" fill="#4fd3ff" fill-opacity="0.62"/>
+  <circle cx="256" cy="320" r="16.2" fill="#4fd3ff" fill-opacity="0.76"/>
+  <circle cx="320" cy="320" r="15.2" fill="#4fd3ff" fill-opacity="0.62"/>
+  <circle cx="384" cy="320" r="13.2" fill="#4fd3ff" fill-opacity="0.40"/>
+  <!-- Row +2 (y=384) -->
+  <circle cx="192" cy="384" r="13.2" fill="#4fd3ff" fill-opacity="0.40"/>
+  <circle cx="256" cy="384" r="13.8" fill="#4fd3ff" fill-opacity="0.46"/>
+  <circle cx="320" cy="384" r="13.2" fill="#4fd3ff" fill-opacity="0.40"/>
+</svg>

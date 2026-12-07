@@ -3,8 +3,16 @@
 
 Tools: notion_search, notion_read, notion_append, todoist_tasks, todoist_add, todoist_done (+ todoist_reopen, its
 undo), obsidian_search, obsidian_read, obsidian_add. Page and task text is outside text."""
+import json
+import os
 import re
+import secrets
+import shutil
+import subprocess
+import time
 import urllib.parse
+from datetime import datetime
+from pathlib import Path
 
 from . import connectors as C
 from .tools import ToolError
@@ -153,11 +161,84 @@ C.register({"id": "todoist", "name": "Todoist", "cat": "Productivity", "kind": "
             "link": "https://app.todoist.com/app/settings/integrations/developer",
             "how": "In Todoist: Settings > Integrations > Developer > copy your API token, then paste it here."})
 
-# ---------------------------------------------------------------- Obsidian, in a Google Drive folder
+# ---------------------------------------------------------------- Obsidian (local vault on desktop, Google Drive fallback)
+
+DEFAULT_LOCAL_VAULT = Path.home() / "Documents" / "Theta Vault"
+
+
+def _obsidian_config_path():
+    return Path.home() / ".config" / "obsidian" / "obsidian.json"
+
+
+def _discover_local_vaults():
+    """Find Obsidian vaults registered in ~/.config/obsidian/obsidian.json plus ~/Documents/Theta Vault."""
+    found = []
+    seen = set()
+    cfg = _obsidian_config_path()
+    if cfg.is_file():
+        try:
+            data = json.loads(cfg.read_text(encoding="utf-8"))
+            for _vid, info in (data.get("vaults") or {}).items():
+                p = Path(str((info or {}).get("path") or "")).expanduser()
+                if p.is_dir():
+                    sp = str(p.resolve())
+                    if sp not in seen:
+                        seen.add(sp)
+                        found.append({"name": p.name, "path": sp, "open": bool((info or {}).get("open"))})
+        except Exception:
+            pass
+    if DEFAULT_LOCAL_VAULT.is_dir():
+        sp = str(DEFAULT_LOCAL_VAULT.resolve())
+        if sp not in seen:
+            found.append({"name": DEFAULT_LOCAL_VAULT.name, "path": sp, "open": False})
+    return found
+
+
+def _register_in_obsidian(vault_path):
+    """Ensure vault_path is registered in ~/.config/obsidian/obsidian.json so Obsidian opens it cleanly."""
+    try:
+        cfg = _obsidian_config_path()
+        cfg.parent.mkdir(parents=True, exist_ok=True)
+        data = json.loads(cfg.read_text(encoding="utf-8")) if cfg.is_file() else {}
+        vaults = data.setdefault("vaults", {})
+        sp = str(Path(vault_path).resolve())
+        for info in vaults.values():
+            if isinstance(info, dict) and str(Path(info.get("path") or "").expanduser().resolve()) == sp:
+                return
+        vid = secrets.token_hex(8)
+        vaults[vid] = {"path": sp, "ts": int(time.time() * 1000)}
+        cfg.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _is_local_path_spec(folder):
+    if os.environ.get("RAILWAY_ENVIRONMENT"):
+        return False
+    s = str(folder or "").strip()
+    if not s:
+        return True
+    if s.startswith(("~", "/", "./", "../")):
+        return True
+    return Path(os.path.expanduser(s)).is_dir()
+
+
+def _local_vault_dir(c=None):
+    if os.environ.get("RAILWAY_ENVIRONMENT"):
+        return None
+    c = c if c is not None else (C.cred("obsidian") or {})
+    raw = (c.get("local_path") or (c.get("folder") if c.get("mode") == "local" else "") or "").strip()
+    if not raw:
+        return None
+    p = Path(os.path.expanduser(raw)).resolve()
+    return p if p.is_dir() else None
 
 
 def _vault():
     c = C.need("obsidian")
+    lv = _local_vault_dir(c)
+    if lv is not None:
+        return c, lv
     from . import google
     google._need("drive")
     return c, google
@@ -171,17 +252,90 @@ def _vault_id(g, name):
     return fs[0]["id"]
 
 
+def link_local_vault(path_str=None, sync_memory=True):
+    """Create (if needed), register, and link a local Obsidian vault, and transfer Theta Memory into it."""
+    raw = (path_str or "").strip() or str(DEFAULT_LOCAL_VAULT)
+    p = Path(os.path.expanduser(raw)).resolve()
+    p.mkdir(parents=True, exist_ok=True)
+    (p / ".obsidian").mkdir(exist_ok=True)
+    _register_in_obsidian(p)
+    C.save("obsidian", {"folder": str(p), "local_path": str(p), "mode": "local", "account": p.name})
+    res = {"ok": True, "path": str(p), "name": p.name}
+    if sync_memory:
+        from . import memory
+        res["memory"] = memory.sync_to_obsidian(include_summaries=True)
+    try:
+        from . import vault_rag
+        res["index"] = vault_rag.reindex(p)
+    except Exception:
+        pass
+    return res
+
+
 def _ob_check(c):
+    folder = str(c.get("folder") or "").strip()
+    if _is_local_path_spec(folder):
+        p = Path(os.path.expanduser(folder or str(DEFAULT_LOCAL_VAULT))).resolve()
+        p.mkdir(parents=True, exist_ok=True)
+        (p / ".obsidian").mkdir(exist_ok=True)
+        _register_in_obsidian(p)
+        c["folder"] = str(p)
+        c["local_path"] = str(p)
+        c["mode"] = "local"
+        try:
+            from . import memory
+            memory.sync_to_obsidian(include_summaries=True)
+        except Exception:
+            pass
+        return p.name
     from . import google
     if not google.connected("drive"):
-        raise ValueError("connect Google Drive first (Apps > Google Drive); the vault is read from there")
-    c["folder_id"] = _vault_id(google, c["folder"])
-    return c["folder"]
+        raise ValueError("enter a local folder path (e.g. ~/Documents/Theta Vault), or connect Google Drive first")
+    c["folder_id"] = _vault_id(google, folder)
+    return folder
+
+
+def _safe_note_path(vault, name):
+    clean = str(name or "").strip().removesuffix(".md").replace("\\", "/").strip("/")
+    if not clean or ".." in clean.split("/"):
+        raise ToolError("give a valid note name")
+    target = (vault / (clean + ".md")).resolve()
+    if vault not in target.parents:
+        raise ToolError("note path must stay inside the vault")
+    return clean, target
 
 
 def _obsidian_search(args, ctx):
     c, g = _vault()
-    q = str(args.get("query") or "").replace("'", " ")[:120]
+    q = str(args.get("query") or "").strip()[:120]
+    if isinstance(g, Path):
+        if q:
+            try:
+                from . import vault_rag
+                sem = vault_rag.search(q, top_k=8, min_score=0.28)
+                if sem:
+                    return "Relevant Obsidian notes (semantic + keyword match):\n" + "\n".join(
+                        f"- {h['note']} (score {h['score']}): {h['snippet'][:220].replace(chr(10), ' ')}" for h in sem
+                    )
+            except Exception:
+                pass
+        ql = q.lower()
+        hits = []
+        for md in sorted(g.rglob("*.md")):
+            if any(part.startswith(".") for part in md.relative_to(g).parts):
+                continue
+            rel = str(md.relative_to(g))[:-3]
+            try:
+                txt = md.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            if not ql or ql in rel.lower() or ql in txt.lower():
+                mtime = datetime.fromtimestamp(md.stat().st_mtime).strftime("%Y-%m-%d")
+                hits.append(f"- {rel} (edited {mtime})")
+                if len(hits) >= 25:
+                    break
+        return ("Notes:\n" + "\n".join(hits)) if hits else f"No notes in the vault match {q!r}."
+    q = q.replace("'", " ")
     fs = g.api("GET", g.DRIVE + "/files", params={"q": f"fullText contains '{q}' and trashed = false and name contains '.md'",
                                                   "fields": "files(id,name,modifiedTime,parents)", "pageSize": 20}).get("files") or []
     if not fs:
@@ -199,6 +353,15 @@ def _note_file(g, c, name):
 
 def _obsidian_read(args, ctx):
     c, g = _vault()
+    if isinstance(g, Path):
+        n, p = _safe_note_path(g, args.get("note"))
+        if not p.is_file():
+            matches = [m for m in g.rglob("*.md") if m.stem.lower() == Path(n).name.lower()]
+            if not matches:
+                return f"There's no note called {n!r}."
+            p = matches[0]
+            n = str(p.relative_to(g))[:-3]
+        return f"# {n}\n" + p.read_text(encoding="utf-8", errors="replace")[:12000]
     n, fid = _note_file(g, c, args.get("note"))
     if not fid:
         return f"There's no note called {n!r}."
@@ -207,10 +370,19 @@ def _obsidian_read(args, ctx):
 
 def _obsidian_add(args, ctx):
     c, g = _vault()
-    n, fid = _note_file(g, c, args.get("note"))
     text = str(args.get("text") or "").strip()
     if not text:
         raise ToolError("text is empty")
+    if isinstance(g, Path):
+        n, p = _safe_note_path(g, args.get("note"))
+        p.parent.mkdir(parents=True, exist_ok=True)
+        if p.is_file():
+            old = p.read_text(encoding="utf-8", errors="replace")
+            p.write_text(old.rstrip("\n") + "\n\n" + text + "\n", encoding="utf-8")
+            return f"Added to {n}."
+        p.write_text(text + "\n", encoding="utf-8")
+        return f"Made the note {n} in the vault."
+    n, fid = _note_file(g, c, args.get("note"))
     up = "https://www.googleapis.com/upload/drive/v3/files"
     if fid:
         old = g.api("GET", g.DRIVE + f"/files/{fid}", params={"alt": "media"}, raw=True).decode("utf-8", "replace")
@@ -221,11 +393,75 @@ def _obsidian_add(args, ctx):
     return f"Made the note {n} in the vault."
 
 
-C.register({"id": "obsidian", "name": "Obsidian", "cat": "Productivity", "kind": "key", "what": "Read and add to your vault",
-            "fields": [{"key": "folder", "label": "Vault folder in Google Drive", "placeholder": "Obsidian Vault"}], "check": _ob_check,
+def _r_obsidian_status(req, start):
+    from .app import respond_json
+    lv = _local_vault_dir()
+    return respond_json(start, {
+        "linked": lv is not None,
+        "path": str(lv) if lv else "",
+        "name": lv.name if lv else "",
+        "default_path": str(DEFAULT_LOCAL_VAULT),
+        "memory_file": str(lv / "Memory" / "Theta Memory.md") if lv else "",
+        "obsidian_installed": bool(shutil.which("obsidian")),
+        "vaults": _discover_local_vaults(),
+    })
+
+
+def _r_obsidian_link(req, start):
+    from .app import HTTPError, respond_json
+    if req.method != "POST":
+        raise HTTPError(405, "method not allowed")
+    b = req.json() or {}
+    res = link_local_vault(b.get("path"), sync_memory=True)
+    return respond_json(start, res)
+
+
+def _r_obsidian_sync(req, start):
+    from .app import HTTPError, respond_json
+    if req.method != "POST":
+        raise HTTPError(405, "method not allowed")
+    from . import memory
+    return respond_json(start, memory.sync_to_obsidian(include_summaries=True))
+
+
+def _r_obsidian_open(req, start):
+    from .app import HTTPError, respond_json
+    if req.method != "POST":
+        raise HTTPError(405, "method not allowed")
+    lv = _local_vault_dir()
+    if not lv:
+        return respond_json(start, {"ok": False, "error": "No local Obsidian vault linked yet."}, 400)
+    b = req.json() or {}
+    target = (lv / "Memory" / "Theta Memory.md") if b.get("memory", True) else lv
+    uri = "obsidian://open?path=" + urllib.parse.quote(str(target), safe="")
+    opener = shutil.which("xdg-open")
+    if opener:
+        subprocess.Popen([opener, uri], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return respond_json(start, {"ok": True, "uri": uri})
+    return respond_json(start, {"ok": False, "error": "xdg-open not available", "uri": uri}, 500)
+
+
+def _r_obsidian_reindex(req, start):
+    from .app import HTTPError, respond_json
+    if req.method != "POST":
+        raise HTTPError(405, "method not allowed")
+    from . import vault_rag
+    return respond_json(start, vault_rag.reindex(max_new_embeds=200))
+
+
+ROUTES = {
+    "/api/obsidian/status": _r_obsidian_status,
+    "/api/obsidian/link": _r_obsidian_link,
+    "/api/obsidian/sync": _r_obsidian_sync,
+    "/api/obsidian/open": _r_obsidian_open,
+    "/api/obsidian/reindex": _r_obsidian_reindex,
+}
+
+
+C.register({"id": "obsidian", "name": "Obsidian", "cat": "Productivity", "kind": "key", "what": "Read, write & sync Memory to your vault",
+            "fields": [{"key": "folder", "label": "Local vault folder (or Drive folder)", "placeholder": "~/Documents/Theta Vault"}], "check": _ob_check,
             "link": "https://obsidian.md",
-            "how": "Theta reads your vault from Google Drive. Keep the vault in a Drive folder (Google Drive for desktop, or a "
-                   "sync plugin like Remotely Save), connect Google Drive, and type the folder's name here."})
+            "how": "On your PC, enter any local folder path (like ~/Documents/Theta Vault) and Theta links it directly — no Google Drive needed — and syncs your Memory two-way into Memory/Theta Memory.md."})
 
 _S = {"type": "string"}
 TOOLS = [

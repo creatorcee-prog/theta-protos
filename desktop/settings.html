@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Theta — API Keys &amp; Local Config</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f1115;
+      --panel: #171a21;
+      --border: #2a2f3a;
+      --text: #e6e8ec;
+      --muted: #9aa2b1;
+      --accent: #6e8efb;
+      --accent-hover: #839efc;
+      --ok: #3ecf8e;
+      --err: #ff6b6b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px 24px 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 18px;
+      font-weight: 600;
+    }
+    .subtitle {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .section {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+    .section h2 {
+      margin: 0 0 10px;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    .field {
+      margin-bottom: 11px;
+    }
+    .field:last-child { margin-bottom: 0; }
+    label {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 4px;
+      font-weight: 500;
+      font-size: 13px;
+    }
+    label span.hint {
+      color: var(--muted);
+      font-weight: 400;
+      font-size: 11.5px;
+    }
+    .input-row {
+      display: flex;
+      gap: 6px;
+    }
+    input {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #0b0d11;
+      color: var(--text);
+      font-size: 13px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      outline: none;
+    }
+    input:focus {
+      border-color: var(--accent);
+    }
+    .toggle-btn {
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #1f242e;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .toggle-btn:hover { color: var(--text); }
+    .actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 16px;
+    }
+    .left-actions {
+      display: flex;
+      gap: 8px;
+    }
+    button.btn {
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #1f242e;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    button.btn:hover { background: #282f3c; }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #0b0d11;
+      font-weight: 600;
+    }
+    button.primary:hover { background: var(--accent-hover); }
+    button:disabled { opacity: 0.6; cursor: default; }
+    #status {
+      margin-top: 10px;
+      font-size: 12.5px;
+      min-height: 18px;
+      color: var(--muted);
+    }
+    #status.ok { color: var(--ok); }
+    #status.err { color: var(--err); }
+    .path-note {
+      margin-top: 4px;
+      font-size: 11.5px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <h1>Theta Local Configuration</h1>
+  <p class="subtitle">
+    Add at least one AI provider key (or a local Ollama/LM Studio URL) so Theta can reply.
+    Saved privately to your local config file — never uploaded anywhere.
+  </p>
+
+  <form id="configForm">
+    <div class="section">
+      <h2>Model Providers (add any you use)</h2>
+      <div class="field">
+        <label for="DEEPSEEK_API_KEY">DeepSeek API Key <span class="hint">DEEPSEEK_API_KEY</span></label>
+        <div class="input-row">
+          <input id="DEEPSEEK_API_KEY" type="password" autocomplete="off" placeholder="sk-..." />
+          <button type="button" class="toggle-btn" data-for="DEEPSEEK_API_KEY">Show</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="ANTHROPIC_API_KEY">Anthropic API Key <span class="hint">ANTHROPIC_API_KEY</span></label>
+        <div class="input-row">
+          <input id="ANTHROPIC_API_KEY" type="password" autocomplete="off" placeholder="sk-ant-..." />
+          <button type="button" class="toggle-btn" data-for="ANTHROPIC_API_KEY">Show</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="GEMINI_API_KEY">Gemini API Key <span class="hint">GEMINI_API_KEY</span></label>
+        <div class="input-row">
+          <input id="GEMINI_API_KEY" type="password" autocomplete="off" placeholder="AIza..." />
+          <button type="button" class="toggle-btn" data-for="GEMINI_API_KEY">Show</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="GROQ_API_KEY">Groq API Key <span class="hint">GROQ_API_KEY</span></label>
+        <div class="input-row">
+          <input id="GROQ_API_KEY" type="password" autocomplete="off" placeholder="gsk_..." />
+          <button type="button" class="toggle-btn" data-for="GROQ_API_KEY">Show</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="MINIMAX_API_KEY">MiniMax API Key <span class="hint">MINIMAX_API_KEY</span></label>
+        <div class="input-row">
+          <input id="MINIMAX_API_KEY" type="password" autocomplete="off" placeholder="eyJ... or sk-..." />
+          <button type="button" class="toggle-btn" data-for="MINIMAX_API_KEY">Show</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="MINIMAX_MODEL">MiniMax Model <span class="hint">optional — default MiniMax-M1</span></label>
+        <input id="MINIMAX_MODEL" type="text" placeholder="MiniMax-M1" />
+      </div>
+      <div class="field">
+        <label for="TAVILY_API_KEY">Tavily Search Key <span class="hint">optional — live web search</span></label>
+        <div class="input-row">
+          <input id="TAVILY_API_KEY" type="password" autocomplete="off" placeholder="tvly-..." />
+          <button type="button" class="toggle-btn" data-for="TAVILY_API_KEY">Show</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="GARAGE_GYM_SECRET">Garage Gym Secret <span class="hint">optional — links Health &amp; Coach James (HUB_SECRET)</span></label>
+        <div class="input-row">
+          <input id="GARAGE_GYM_SECRET" type="password" autocomplete="off" placeholder="Same as Garage Gym HUB_SECRET" />
+          <button type="button" class="toggle-btn" data-for="GARAGE_GYM_SECRET">Show</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>Local Model (Optional — Ollama / LM Studio)</h2>
+      <div class="field">
+        <label for="LOCAL_LLM_URL">OpenAI-Compatible URL <span class="hint">LOCAL_LLM_URL</span></label>
+        <input id="LOCAL_LLM_URL" type="text" placeholder="http://127.0.0.1:11434/v1" />
+      </div>
+      <div class="field">
+        <label for="LOCAL_LLM_MODEL">Local Model Name <span class="hint">LOCAL_LLM_MODEL</span></label>
+        <input id="LOCAL_LLM_MODEL" type="text" placeholder="llama3.2" />
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>Phone Calls &amp; Webhooks (Telnyx / Twilio)</h2>
+      <div class="field">
+        <label for="PROTOS_PUBLIC_URL">Public URL <span class="hint">required for call webhooks &amp; Google sign-in</span></label>
+        <input id="PROTOS_PUBLIC_URL" type="text" placeholder="https://cprism.tail7757f5.ts.net" />
+      </div>
+      <div class="field">
+        <label for="TELNYX_API_KEY">Telnyx API Key <span class="hint">TELNYX_API_KEY (recommended for live calls)</span></label>
+        <div class="input-row">
+          <input id="TELNYX_API_KEY" type="password" autocomplete="off" placeholder="KEY..." />
+          <button type="button" class="toggle-btn" data-for="TELNYX_API_KEY">Show</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="TELNYX_FROM">Telnyx Phone Number <span class="hint">TELNYX_FROM</span></label>
+        <input id="TELNYX_FROM" type="text" placeholder="+15551234567" />
+      </div>
+      <div class="field">
+        <label for="TELNYX_TEXML_APP_ID">Telnyx TeXML App ID <span class="hint">TELNYX_TEXML_APP_ID</span></label>
+        <input id="TELNYX_TEXML_APP_ID" type="text" placeholder="TeXML Application ID" />
+      </div>
+      <div class="field">
+        <label for="TELNYX_PUBLIC_KEY">Telnyx Public Key <span class="hint">TELNYX_PUBLIC_KEY (webhook signature check)</span></label>
+        <div class="input-row">
+          <input id="TELNYX_PUBLIC_KEY" type="password" autocomplete="off" placeholder="Ed25519 Public Key" />
+          <button type="button" class="toggle-btn" data-for="TELNYX_PUBLIC_KEY">Show</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="TELNYX_MESSAGING_PROFILE_ID">Telnyx Messaging Profile ID <span class="hint">optional — for SMS</span></label>
+        <input id="TELNYX_MESSAGING_PROFILE_ID" type="text" placeholder="Optional profile ID" />
+      </div>
+      <div class="field">
+        <label for="TWILIO_ACCOUNT_SID">Twilio Account SID <span class="hint">optional — only if using Twilio instead of Telnyx</span></label>
+        <input id="TWILIO_ACCOUNT_SID" type="text" placeholder="AC..." />
+      </div>
+      <div class="field">
+        <label for="TWILIO_AUTH_TOKEN">Twilio Auth Token <span class="hint">TWILIO_AUTH_TOKEN</span></label>
+        <div class="input-row">
+          <input id="TWILIO_AUTH_TOKEN" type="password" autocomplete="off" placeholder="Twilio auth token" />
+          <button type="button" class="toggle-btn" data-for="TWILIO_AUTH_TOKEN">Show</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="TWILIO_FROM">Twilio Phone Number <span class="hint">TWILIO_FROM</span></label>
+        <input id="TWILIO_FROM" type="text" placeholder="+15551234567" />
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>General</h2>
+      <div class="field">
+        <label for="PROTOS_TZ">Time Zone <span class="hint">PROTOS_TZ</span></label>
+        <input id="PROTOS_TZ" type="text" placeholder="America/Denver" />
+      </div>
+      <div class="field">
+        <label for="PROTOS_KEY">App Passcode <span class="hint">optional — leave blank for no login prompt locally</span></label>
+        <div class="input-row">
+          <input id="PROTOS_KEY" type="password" autocomplete="off" placeholder="(leave blank on localhost)" />
+          <button type="button" class="toggle-btn" data-for="PROTOS_KEY">Show</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <div class="left-actions">
+        <button type="button" class="btn" id="openEnvBtn">Edit Raw .env</button>
+        <button type="button" class="btn" id="openDataBtn">Open Data Folder</button>
+      </div>
+      <button type="submit" class="btn primary" id="saveBtn">Save &amp; Restart Theta</button>
+    </div>
+    <div id="status"></div>
+    <div id="envPath" class="path-note"></div>
+  </form>
+
+  <script>
+    const FIELDS = [
+      "DEEPSEEK_API_KEY",
+      "ANTHROPIC_API_KEY",
+      "GEMINI_API_KEY",
+      "GROQ_API_KEY",
+      "MINIMAX_API_KEY",
+      "MINIMAX_MODEL",
+      "TAVILY_API_KEY",
+      "GARAGE_GYM_SECRET",
+      "LOCAL_LLM_URL",
+      "LOCAL_LLM_MODEL",
+      "PROTOS_PUBLIC_URL",
+      "TELNYX_API_KEY",
+      "TELNYX_FROM",
+      "TELNYX_TEXML_APP_ID",
+      "TELNYX_PUBLIC_KEY",
+      "TELNYX_MESSAGING_PROFILE_ID",
+      "TWILIO_ACCOUNT_SID",
+      "TWILIO_AUTH_TOKEN",
+      "TWILIO_FROM",
+      "PROTOS_TZ",
+      "PROTOS_KEY",
+    ];
+
+    const statusEl = document.getElementById("status");
+    const envPathEl = document.getElementById("envPath");
+    const saveBtn = document.getElementById("saveBtn");
+
+    document.querySelectorAll(".toggle-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const input = document.getElementById(btn.dataset.for);
+        if (input.type === "password") {
+          input.type = "text";
+          btn.textContent = "Hide";
+        } else {
+          input.type = "password";
+          btn.textContent = "Show";
+        }
+      });
+    });
+
+    async function init() {
+      const data = await window.thetaSettings.load();
+      envPathEl.textContent = "Config file: " + data.envPath;
+      for (const key of FIELDS) {
+        const el = document.getElementById(key);
+        if (el) el.value = data.values[key] || "";
+      }
+    }
+
+    document.getElementById("configForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      saveBtn.disabled = true;
+      statusEl.className = "";
+      statusEl.textContent = "Saving and restarting local Theta server...";
+      const values = {};
+      for (const key of FIELDS) {
+        values[key] = document.getElementById(key).value.trim();
+      }
+      try {
+        const res = await window.thetaSettings.save(values);
+        if (res.ok) {
+          statusEl.className = "ok";
+          statusEl.textContent = "Saved! Theta backend restarted.";
+        } else {
+          statusEl.className = "err";
+          statusEl.textContent = res.error || "Failed to restart backend.";
+        }
+      } catch (err) {
+        statusEl.className = "err";
+        statusEl.textContent = String(err);
+      } finally {
+        saveBtn.disabled = false;
+      }
+    });
+
+    document.getElementById("openEnvBtn").addEventListener("click", () => {
+      window.thetaSettings.openEnvFile();
+    });
+
+    document.getElementById("openDataBtn").addEventListener("click", () => {
+      window.thetaSettings.openDataDir();
+    });
+
+    init();
+  </script>
+</body>
+</html>

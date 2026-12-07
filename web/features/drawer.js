@@ -257,7 +257,7 @@ html.drawer-open #drawer { transform: none; visibility: visible; transition: tra
     return b;
   }
   T.drawerButton = drawerButton;
-  T.drawer = {open: openDrawer, close: closeDrawer, toggle: toggleDrawer};
+  T.drawer = {open: openDrawer, close: closeDrawer, toggle: toggleDrawer, refresh: loadRecent};
   // Home's topbar and the chat header: the = button goes first in each, on its own in a group
   // (the old left buttons it grouped with — #home-me, #chat-back — are gone; the top bars are
   // symmetrical now, = left and + right on Home, = / Theta / ... in chat). Sheet headers get
@@ -276,6 +276,7 @@ html.drawer-open #drawer { transform: none; visibility: visible; transition: tra
   // ---- search: Home's composer (the old #home-search input is hidden since the shell refactor;
   // the pill composer is the search entry point now: focus it so the user can type right away)
   searchBtn.addEventListener("click", () => {
+    if (T.openSearch) { closeDrawer(); T.openSearch(); return; }
     navigate("home").then(() => {
       const s = $("home-text");
       if (s) { s.focus({preventScroll: true}); try { s.setSelectionRange(s.value.length, s.value.length); } catch (err) {} }
@@ -368,8 +369,13 @@ html.drawer-open #drawer { transform: none; visibility: visible; transition: tra
     if (b && b.getAttribute("aria-selected") !== "true") b.click();
   }
   function openTarget(page) {
-    if (page === "home") { // no < back button any more: history back when the chat is on top of it
-      if ($("chat") && !$("chat").hidden && history.state && history.state.v === "chat") history.back();
+    if (page === "home") { // always cleanly reveal Home (close open sheets or pop chat on mobile)
+      const openSheets = document.querySelectorAll(".sheet.full:not([hidden])");
+      if (openSheets.length) {
+        if (history.state && history.state.sheet) history.replaceState({v: "home"}, "", location.href);
+        openSheets.forEach(s => { s.hidden = true; });
+      }
+      if (!DESK.matches && $("chat") && !$("chat").hidden && history.state && history.state.v === "chat") history.back();
     }
     else if (page === "chat") T.agents.open("theta"); // always the Primary Chat (a no-op when already there)
     else if (page === "workspaces") { T.open("projects"); selectProjectsTab("Workspaces"); }

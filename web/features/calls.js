@@ -365,4 +365,138 @@
     if (!sheet.hidden) load();
   }
   window.addEventListener("theta:dev", () => { if (state && Object.keys(state).length) fill(); });
+
+  // ---- Live "On a call" floating indicator (desktop + mobile) ---------------
+  const callCss = document.createElement("style");
+  callCss.textContent = `
+#live-call-pill {
+  position: fixed; top: calc(env(safe-area-inset-top, 0px) + 12px); left: 50%; transform: translateX(-50%);
+  z-index: 900; display: inline-flex; align-items: center; gap: 9px;
+  padding: 7px 14px 7px 11px; border-radius: 999px; border: 1px solid rgba(52, 199, 89, .45);
+  background: rgba(16, 28, 20, .92); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  color: #e9fff0; font: 600 13px/1.2 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  box-shadow: 0 8px 24px rgba(0,0,0,.55), 0 0 0 1px rgba(52,199,89,.16); cursor: pointer;
+  max-width: min(92vw, 420px); transition: opacity .2s ease, transform .2s ease;
+}
+#live-call-pill[hidden] { display: none; }
+#live-call-pill:hover { background: rgba(22, 42, 28, .96); }
+.lcp-dot { width: 9px; height: 9px; border-radius: 50%; background: #34c759; flex: none;
+  box-shadow: 0 0 10px rgba(52,199,89,.95); animation: lcpPulse 1.3s ease-in-out infinite; }
+.lcp-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lcp-dur { font-variant-numeric: tabular-nums; color: #7ef29a; flex: none; font-size: 12px; }
+@keyframes lcpPulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.35); opacity: .55; } }
+#live-call-drawer {
+  position: fixed; top: calc(env(safe-area-inset-top, 0px) + 52px); left: 50%; transform: translateX(-50%);
+  z-index: 901; width: min(94vw, 390px); border-radius: 18px; padding: 14px;
+  background: rgba(14, 16, 18, .96); border: 1px solid rgba(52, 199, 89, .35);
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  box-shadow: 0 18px 48px rgba(0,0,0,.72); display: flex; flex-direction: column; gap: 10px;
+}
+#live-call-drawer[hidden] { display: none; }
+.lcd-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.lcd-title { font-weight: 700; font-size: 14px; color: #fff; }
+.lcd-sub { font-size: 12px; color: var(--muted); }
+.lcd-log { max-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 8px;
+  border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.07); font-size: 12.5px; }
+.lcd-turn { line-height: 1.35; color: var(--text); }
+.lcd-turn b { color: #7ef29a; margin-right: 5px; }
+.lcd-turn.them b { color: #7ac7ff; }
+.lcd-wh { display: flex; gap: 6px; }
+.lcd-wh input { flex: 1; min-width: 0; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.07);
+  color: #fff; padding: 8px 12px; font: inherit; font-size: 13px; }
+.lcd-wh button { border: 0; border-radius: 999px; padding: 8px 13px; background: var(--accent); color: #062430; font-weight: 600; font-size: 12.5px; cursor: pointer; }
+.lcd-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.lcd-hang { border: 0; border-radius: 999px; padding: 7px 14px; background: #ff453a; color: #fff; font-weight: 600; font-size: 12.5px; cursor: pointer; }
+.lcd-hist { border: 0; background: none; color: var(--muted); font-size: 12px; cursor: pointer; text-decoration: underline; }
+`;
+  document.head.append(callCss);
+
+  const livePill = el("button"); livePill.id = "live-call-pill"; livePill.type = "button"; livePill.hidden = true;
+  const liveDot = el("span", "lcp-dot"), liveTxt = el("span", "lcp-txt"), liveDur = el("span", "lcp-dur");
+  livePill.append(liveDot, liveTxt, liveDur);
+  document.body.append(livePill);
+
+  const drawer = el("div"); drawer.id = "live-call-drawer"; drawer.hidden = true;
+  const dTop = el("div", "lcd-top"), dHead = el("div"), dTitle = el("div", "lcd-title"), dSub = el("div", "lcd-sub");
+  const dClose = el("button", "lcd-hist", "Hide"); dClose.type = "button"; dClose.style.textDecoration = "none";
+  dHead.append(dTitle, dSub); dTop.append(dHead, dClose);
+  const dLog = el("div", "lcd-log");
+  const dWh = el("form", "lcd-wh"), dInp = el("input"), dSend = el("button", null, "Whisper");
+  dInp.placeholder = "Whisper to Theta (e.g. ask for 7:30)…"; dSend.type = "submit";
+  dWh.append(dInp, dSend);
+  const dFoot = el("div", "lcd-foot"), dHang = el("button", "lcd-hang", "Hang Up Now"), dHist = el("button", "lcd-hist", "Call history");
+  dHang.type = dHist.type = "button";
+  dFoot.append(dHist, dHang);
+  drawer.append(dTop, dLog, dWh, dFoot);
+  document.body.append(drawer);
+
+  livePill.addEventListener("click", () => { drawer.hidden = !drawer.hidden; if (!drawer.hidden) paintDrawer(); });
+  dClose.addEventListener("click", () => { drawer.hidden = true; });
+  dHist.addEventListener("click", () => { drawer.hidden = true; T.open("calls"); });
+  dWh.addEventListener("submit", async e => {
+    e.preventDefault();
+    const txt = dInp.value.trim();
+    if (!txt || !activeCall) return;
+    try {
+      await T.post("/api/calls/whisper", {id: activeCall.id, text: txt});
+      dInp.value = "";
+      T.toast("Whisper queued for Theta's next reply.");
+    } catch (err) { T.toast("Couldn't send whisper.", 3000); }
+  });
+  dHang.addEventListener("click", async () => {
+    if (!activeCall) return;
+    dHang.disabled = true;
+    try {
+      await T.post("/api/calls/hangup", {id: activeCall.id});
+      T.toast("Call ended.");
+      activeCall = null; drawer.hidden = true; paintLivePill();
+    } catch (err) { T.toast("Couldn't hang up.", 3000); }
+    finally { dHang.disabled = false; }
+  });
+
+  let activeCall = null, tickTimer = null;
+  const fmtElapsed = sec => { sec = Math.max(0, Math.floor(sec || 0)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`; };
+  function paintDrawer() {
+    if (!activeCall) { drawer.hidden = true; return; }
+    const st = activeCall.state === "live" ? "Live call" : "Dialing";
+    dTitle.textContent = `${st}: ${activeCall.who || activeCall.to || "Unknown"}`;
+    dSub.textContent = [activeCall.to, activeCall.purpose].filter(Boolean).join(" · ");
+    const turns = Array.isArray(activeCall.turns) ? activeCall.turns : [];
+    if (!turns.length) {
+      dLog.replaceChildren(el("div", "lcd-sub", "Waiting for conversation…"));
+    } else {
+      dLog.replaceChildren(...turns.map(t => {
+        const row = el("div", "lcd-turn" + (t.who === "theta" ? "" : " them"));
+        row.append(el("b", null, t.who === "theta" ? "Theta:" : "Them:"), document.createTextNode(t.text || ""));
+        return row;
+      }));
+      dLog.scrollTop = dLog.scrollHeight;
+    }
+  }
+  function paintLivePill() {
+    if (!activeCall) { livePill.hidden = true; drawer.hidden = true; return; }
+    const st = activeCall.state === "live" ? "On a call with" : "Calling";
+    const who = activeCall.who || activeCall.to || "someone";
+    liveTxt.textContent = `${st} ${who}`;
+    const base = Number(activeCall.answered_at || activeCall.started_at || 0);
+    const sec = base ? (Date.now() / 1000 - base) : (activeCall.elapsed_s || 0);
+    liveDur.textContent = fmtElapsed(sec);
+    livePill.title = activeCall.purpose ? `${st} ${who} (${activeCall.to}) — ${activeCall.purpose}` : `${st} ${who} (${activeCall.to})`;
+    livePill.hidden = false;
+    if (!drawer.hidden) paintDrawer();
+  }
+  async function pollActiveCalls() {
+    if (T.state.demo || document.hidden) return;
+    try {
+      const r = await T.api("/api/calls/active");
+      const list = (r && Array.isArray(r.calls)) ? r.calls : [];
+      activeCall = list[0] || null;
+      paintLivePill();
+      if (activeCall && !tickTimer) tickTimer = setInterval(paintLivePill, 1000);
+      if (!activeCall && tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+    } catch (e) { /* offline */ }
+  }
+  setTimeout(pollActiveCalls, 1200);
+  setInterval(pollActiveCalls, 3000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) pollActiveCalls(); });
 })();

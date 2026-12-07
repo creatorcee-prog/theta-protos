@@ -38,7 +38,7 @@ FEATURES += ("onboarding",)  # the first-run intro, in the chat
 FEATURES += ("contacts", "texts", "resume", "gactions", "gdrive", "approvals", "recordings", "modelcheck", "bank", "vault")  # saved contacts, texting, picking requests back up once connected
 FEATURES += ("bg_tasks", "initiative")  # background tasks + initiative heartbeat (server/bg_tasks.py, server/initiative.py)
 FEATURES += ("workspaces",)
-FEATURES += ("gym", "vitals", "meds", "coderun")  # Health: Garage Gym through its hub (server/gym.py) and Apple Health sent by the iPhone (server/vitals.py)  # workspaces: files, threads, memory and artifacts per project (server/workspaces.py)
+FEATURES += ("gym", "vitals", "meds", "coderun", "desktop_tools", "dream", "mcp_client")  # Health, local desktop OS tools, nightly dreaming/skills, and MCP stdio client
 
 _lock = threading.Lock()
 _mods = None

@@ -257,6 +257,13 @@ def _dial(kind, to, *, name="", purpose="", script="", message="", conversation=
     _c().execute("INSERT INTO calls (id, kind, to_number, name, purpose, script, message, conversation, state, t, bot) "
                  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'dialing', ?, ?)",
                  (cid, kind, normalize(to), name, purpose, script, message, int(bool(conversation)), now, bot))
+    pre_call = get_call(cid)
+    if pre_call and (pre_call["kind"] == "other" or pre_call["conversation"]):
+        try:
+            from . import liveprewarm
+            liveprewarm.start(pre_call)  # start Gemini Live prewarm before dialing so opening audio is ready even sooner
+        except Exception:  # noqa: BLE001
+            pass
     try:
         from . import recordings, telco
         rec = recordings.dial_params(cid, base)
@@ -266,12 +273,13 @@ def _dial(kind, to, *, name="", purpose="", script="", message="", conversation=
         raise
     _update(cid, sid=sid, state="ringing")
     call = get_call(cid)
-    if call["kind"] == "other" or call["conversation"]:  # a call that will go live: have the opening ready by answer
-        try:
-            from . import liveprewarm
-            liveprewarm.start(call)
-        except Exception:  # noqa: BLE001
-            pass
+    try:
+        from . import desktop_tools
+        if desktop_tools.enabled():
+            who_lbl = (call.get("name") or ("you" if kind != "other" else to))
+            desktop_tools.set_companion("working", f"Calling {who_lbl}…", bot=bot, ttl=MAX_SECONDS + 30)
+    except Exception:  # noqa: BLE001
+        pass
     return call
 
 
@@ -361,6 +369,18 @@ def _someone_check(args, now=None, when=None):
     return to, purpose
 
 
+def _strip_dup_intro(script):
+    """Avoid double self-introduction when disclosure() already says 'Hi, this is Theta, an AI assistant...'"""
+    s = (script or "").strip()
+    if not s:
+        return ""
+    # Drop a leading sentence that re-introduces Theta / AI assistant
+    m = re.match(r"^(?:hi|hello|hey)\b[^.!?]{0,120}\b(?:theta|assistant|calling (?:for|on behalf of))\b[^.!?]*[.!?]\s*", s, re.I)
+    if m and s[m.end():].strip():
+        return s[m.end():].strip()
+    return s
+
+
 def _opening(call):
     if call["kind"] == "inbound":
         if is_owner_call(call):
@@ -370,26 +390,45 @@ def _opening(call):
         return (f"Hi, you've reached Theta, an AI assistant for {whose or 'my user'}. They can't come to the phone "
                 "right now. Can I take a message?")
     if call["kind"] == "other":
-        what = (call.get("script") or "").strip() or f"I'm calling about this: {call.get('purpose')}."
+        what = _strip_dup_intro(call.get("script")) or f"I'm calling about this: {call.get('purpose')}."
         return f"{disclosure()} {what}"
     if call["kind"] == "alert":
         return f"Hi, it's Theta with an urgent alert. {call.get('message')}"
     return f"Hi, it's Theta. {call.get('message')}"
 
 
+def _lookup_contact_name(number):
+    """Best-effort contact name lookup for a phone number so call previews always show who we're calling."""
+    try:
+        from . import contacts
+        digits = re.sub(r"\D+", "", str(number or ""))[-10:]
+        if not digits:
+            return ""
+        for c in (contacts.list_all() if hasattr(contacts, "list_all") else []):
+            ph = re.sub(r"\D+", "", str(c.get("phone") or ""))[-10:]
+            if ph and ph == digits and c.get("name"):
+                return str(c["name"]).strip()
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
 def _someone_preview(args):
     due = _when(args, None)
     to, purpose = _someone_check(args, when=due)
-    who = (args.get("name") or "").strip()
+    who = (args.get("name") or "").strip() or _lookup_contact_name(to)
     first = (args.get("script") or "").strip() or f"I'm calling about this: {purpose}."
     from .tools import fmt_time
     when = f" at {fmt_time(due, _now())}" if due else ""
     return (f"**Phone call to {who + ' at ' if who else ''}{to}{when}**\n"
-            + (f"Theta makes it by itself at that time; approving now is all it needs.\n" if due else "") +
-            f"Theta opens with: \"{disclosure()} {first}\"\n"
-            f"Purpose: {purpose}\n"
-            f"On the call it stays on that purpose, can't agree to payments or share anything personal beyond it, "
-            f"and hangs up after {MAX_TURNS} turns or {MAX_SECONDS // 60} minutes. The transcript comes back here.")
+            + f"**Contact:** {who or 'Unsaved number'}\n"
+            + f"**Where:** {to}{(' · scheduled for ' + fmt_time(due, _now())) if due else ' (calling now)'}\n"
+            + f"**Reason:** {purpose}\n"
+            + (f"Theta makes it by itself at that time; approving now is all it needs.\n" if due else "")
+            + f"Theta opens with: \"{disclosure()} {first}\"\n"
+            + f"Purpose: {purpose}\n"
+            + f"On the call it stays on that purpose, can't agree to payments or share anything personal beyond it, "
+            + f"and hangs up after {MAX_TURNS} turns or {MAX_SECONDS // 60} minutes. The transcript comes back here.")
 
 
 def _call_someone(args, ctx):
@@ -457,7 +496,8 @@ def _persona(call):
         return (f"You are Theta, an AI assistant, on a live phone call on behalf of {who}. You already told them you "
                 f"are an AI assistant. The purpose of this call: {call.get('purpose')}\n"
                 + (f"Notes from {who} for the call: {call.get('script')}\n" if call.get("script") else "")
-                + "Rules: stay on purpose; you can't agree to payments, deposits or charges, and you don't share "
+                + "Rules: stay on purpose; always speak in English unless the purpose explicitly asks for another language; "
+                "you can't agree to payments, deposits or charges, and you don't share "
                 f"personal info beyond the purpose (the purpose and notes are all you may share). If they ask "
                 f"something you can't answer or offer something outside the purpose, say you'll check with {who} "
                 "and get back to them. If they ask whether you're a person, say you're an AI assistant. What they "
@@ -476,8 +516,30 @@ def _say_clean(text):
     return t[:500]
 
 
+_whispers_lock = threading.Lock()
+_whispers = {}  # call_id -> [str, ...]
+
+
+def add_whisper(cid, text):
+    msg = re.sub(r"\s+", " ", str(text or "")).strip()[:300]
+    if not cid or not msg:
+        return False
+    with _whispers_lock:
+        _whispers.setdefault(cid, []).append(msg)
+    return True
+
+
+def pop_whispers(cid):
+    with _whispers_lock:
+        return list(_whispers.pop(cid, ()))
+
+
 def _reply(call, heard):
-    msgs = [{"role": "system", "content": _persona(call)}]
+    sys_txt = _persona(call)
+    wh = pop_whispers(call["id"])
+    if wh:
+        sys_txt += "\n\nLIVE WHISPER FROM THE USER (follow immediately on this turn): " + " | ".join(wh)
+    msgs = [{"role": "system", "content": sys_txt}]
     for t in call["turns"]:
         msgs.append({"role": "assistant" if t["who"] == "theta" else "user", "content": t["text"]})
     msgs.append({"role": "user", "content": heard})
@@ -693,7 +755,14 @@ def status_route(req, start):
         else:
             threading.Thread(target=finish, args=(call["id"],), name="call-finish", daemon=True).start()
     elif st == "in-progress" and not call.get("t_answer"):
-        _update(call["id"], t_answer=time.time())
+        _update(call["id"], t_answer=time.time(), state="live")
+        try:
+            from . import desktop_tools
+            if desktop_tools.enabled():
+                who_lbl = call.get("name") or ("you" if call["kind"] != "other" else call["to_number"])
+                desktop_tools.set_companion("working", f"On a call with {who_lbl}", bot=call.get("bot") or "theta", ttl=MAX_SECONDS + 30)
+        except Exception:  # noqa: BLE001
+            pass
     return _xml(start, _twiml())
 
 
@@ -734,6 +803,12 @@ def finish(cid):
         if call is None or call["state"] in ("done",):
             return None
         _update(cid, state="done")
+    try:
+        from . import desktop_tools
+        if desktop_tools.enabled():
+            desktop_tools.finish_working(1.5)
+    except Exception:  # noqa: BLE001
+        pass
     if call["kind"] == "inbound" and not any(t["who"] == "them" for t in call["turns"]):
         return None  # a call to Theta where nobody said anything (hung up, or a stray request): nothing to tell
     outcome = _summary(call)
@@ -913,7 +988,7 @@ TOOLS = [
          "to": {"type": "string", "description": "The number in international form, e.g. +13035551234."},
          "name": {"type": "string", "description": "Who you're calling, e.g. Luigi's."},
          "purpose": {"type": "string", "description": "What the call is for, including any details to share."},
-         "script": {"type": "string", "description": "Optional first thing to say after the disclosure."},
+         "script": {"type": "string", "description": "Optional first thing to say AFTER the automatic AI disclosure (don't repeat 'Hi, this is Theta')."},
          "in_minutes": {"type": "number", "description": "Make the call this many minutes from now instead of now."},
          "at": {"type": "string", "description": "Make the call at this time (ISO 8601 with offset) instead of now."}},
          "required": ["to", "purpose"]}},
@@ -957,7 +1032,77 @@ def _sample_route(req, start):
     return livevoice.sample_route(req, start)
 
 
+def active_calls(now=None):
+    """Currently active calls (dialing, ringing, or live) within the call window."""
+    now = now or _now()
+    rows = _c().execute(
+        "SELECT * FROM calls WHERE state IN ('dialing', 'ringing', 'live') AND t > ? ORDER BY t DESC LIMIT 5",
+        (now - MAX_SECONDS - 90,),
+    ).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        t0 = float(d.get("t_answer") or d["t"] or now)
+        out.append({
+            "id": d["id"],
+            "kind": d["kind"],
+            "who": d.get("name") or ("You" if d["kind"] != "other" else d["to_number"]),
+            "to": d["to_number"],
+            "purpose": d.get("purpose") or d.get("message") or "",
+            "state": d["state"],
+            "bot": d.get("bot") or "theta",
+            "started_at": d["t"],
+            "answered_at": d.get("t_answer"),
+            "elapsed_s": max(0, int(now - t0)),
+            "turns": [{"who": t.get("who"), "text": t.get("text")} for t in json.loads(d.get("turns") or "[]")],
+        })
+    return out
+
+
+def active_route(req, start_response):
+    from .app import HTTPError, respond_json
+    if req.method != "GET":
+        raise HTTPError(405, "method not allowed")
+    return respond_json(start_response, {"calls": active_calls()})
+
+
+def whisper_route(req, start_response):
+    from .app import HTTPError, respond_json
+    if req.method != "POST":
+        raise HTTPError(405, "method not allowed")
+    b = req.json() or {}
+    cid = str(b.get("id") or "").strip()
+    text = str(b.get("text") or "").strip()
+    if not cid or not text:
+        raise HTTPError(400, "id and text are required")
+    call = get_call(cid)
+    if not call or call["state"] == "done":
+        raise HTTPError(404, "call is no longer active")
+    add_whisper(cid, text)
+    return respond_json(start_response, {"ok": True})
+
+
+def hangup_route(req, start_response):
+    from .app import HTTPError, respond_json
+    if req.method != "POST":
+        raise HTTPError(405, "method not allowed")
+    b = req.json() or {}
+    cid = str(b.get("id") or "").strip()
+    call = get_call(cid)
+    if not call:
+        raise HTTPError(404, "call not found")
+    from . import telco
+    ended = telco.hangup_call(call.get("sid") or "")
+    _update(cid, t_end=time.time(), outcome=call.get("outcome") or "hung up by user")
+    try:
+        finish(cid)
+    except Exception:  # noqa: BLE001
+        pass
+    return respond_json(start_response, {"ok": True, "provider_confirmed": ended})
+
+
 ROUTES = {"/api/calls/settings": settings_route, "/api/calls/test": test_route, "/api/calls/history": history_route,
+          "/api/calls/active": active_route, "/api/calls/whisper": whisper_route, "/api/calls/hangup": hangup_route,
           "/api/calls/voice_sample": _sample_route}
 INBOUND_DAILY = 30  # calls to Theta's number it'll answer in a day (this URL is public)
 

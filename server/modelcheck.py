@@ -13,7 +13,7 @@ import threading
 import time
 
 NAMES = {"deepseek": "DeepSeek", "anthropic": "Anthropic (Claude)", "gemini": "Google Gemini", "groq": "Groq",
-         "local": "Local model"}
+         "minimax": "MiniMax", "local": "Local model"}
 WHAT = {"quick": "everyday chat and tool use", "think": "decisions and planning", "code": "code and errors",
         "search": "live facts (with web results)", "vision": "photos you send", "local": "private, on your own box"}
 LIMIT = 25
@@ -65,7 +65,7 @@ def _get_json(url, headers):
 def listed(provider):
     """The model ids this key can use, from the provider's own list (empty if it can't be read)."""
     key = (os.environ.get({"deepseek": "DEEPSEEK_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY",
-                           "groq": "GROQ_API_KEY"}.get(provider, "") or "") or "").strip()
+                           "groq": "GROQ_API_KEY", "minimax": "MINIMAX_API_KEY"}.get(provider, "") or "") or "").strip()
     if not key:
         return []
     try:
@@ -76,7 +76,9 @@ def listed(provider):
         if provider == "anthropic":
             j = _get_json("https://api.anthropic.com/v1/models?limit=100", {"x-api-key": key, "anthropic-version": "2023-06-01"})
             return [m["id"] for m in j.get("data") or []]
-        base = {"deepseek": "https://api.deepseek.com/models", "groq": "https://api.groq.com/openai/v1/models"}[provider]
+        mm_base = (os.environ.get("MINIMAX_BASE_URL") or "https://api.minimax.io/v1").strip().rstrip("/")
+        base = {"deepseek": "https://api.deepseek.com/models", "groq": "https://api.groq.com/openai/v1/models",
+                "minimax": mm_base + "/models"}[provider]
         j = _get_json(base, {"Authorization": "Bearer " + key})
         return [m["id"] for m in j.get("data") or []]
     except Exception:  # noqa: BLE001

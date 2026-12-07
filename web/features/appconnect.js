@@ -168,12 +168,27 @@
 .ax-ic { flex: none; width: 40px; height: 40px; border-radius: 12px; background: rgba(255,255,255,.08);
   border: 1px solid rgba(255,255,255,.08); color: var(--text); display: grid; place-items: center;
   font-size: var(--fs-lg); font-weight: 700; }
+.ax-ic.brand-logo { background: #fff; border-color: rgba(255,255,255,.14); }
+.ax-ic.brand-logo svg { width: 22px; height: 22px; display: block; }
+.ax-ic.tint-sms { background: rgba(52,199,89,.18); border-color: rgba(52,199,89,.35); color: #4cd964; }
+.ax-ic.tint-bank { background: rgba(255,213,74,.16); border-color: rgba(255,213,74,.32); color: #ffd54a; }
+.ax-ic.tint-browser { background: rgba(79,211,255,.16); border-color: rgba(79,211,255,.32); color: #4fd3ff; }
+.ax-ic.tint-vantage { background: rgba(167,139,250,.18); border-color: rgba(167,139,250,.35); color: #b79cff; }
+.ax-ic.tint-search { background: rgba(91,124,255,.18); border-color: rgba(91,124,255,.35); color: #7c9bff; }
 .ax-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .ax-dot.on { background: var(--good); box-shadow: 0 0 8px rgba(76,208,125,.9); }
 .ax-stat { flex: none; font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); }
 .ax-stat.on { color: var(--good); }
 .ax-connect { flex: none; border: 0; border-radius: 999px; padding: 7px 14px; background: var(--fill); color: var(--text);
   font: inherit; font-size: var(--fs-sm); font-weight: 600; }
+.ax-kind { flex: none; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px;
+  background: rgba(255,255,255,.07); color: var(--text-2); border: 1px solid rgba(255,255,255,.08); }
+.ax-kind.browser { background: rgba(79,211,255,.12); color: #7cdfff; border-color: rgba(79,211,255,.24); }
+.ax-kind.oauth { background: rgba(167,139,250,.12); color: #c4b5fd; border-color: rgba(167,139,250,.24); }
+.ax-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.ax-fbtn { border: 1px solid rgba(255,255,255,.1); border-radius: 999px; padding: 6px 12px; background: rgba(255,255,255,.04);
+  color: var(--text-2); font: 600 12.5px/1.2 inherit; cursor: pointer; }
+.ax-fbtn.on { background: var(--text); color: var(--bg); border-color: var(--text); }
 .ax-chev, .st-chev { flex: none; color: var(--muted); font-size: 20px; }
 `;
   document.head.append(style);
@@ -233,9 +248,24 @@
     todoist: "i-stop", obsidian: "i-book", bank: "i-db", phone: "i-phone",
     sms: "chat", "1password": "i-shield", bitwarden: "i-shield", browser: "i-link", giphy: "i-gif",
   };
+  const LOGO_ALIAS = { google: "gmail", email: "gmail", twilio: "phone", telnyx: "phone", calls: "phone" };
+  const TINT_CLASS = { sms: "tint-sms", bank: "tint-bank", browser: "tint-browser", vantage: "tint-vantage", search: "tint-search" };
   function appIcon(c) {
-    const ic = el("div", "ax-ic app-ico");
-    ic.append(iconSvg(APP_ICON[c.id] || "i-link"));
+    const id = (c && c.id) || "";
+    const logos = window.ThetaLogos || {};
+    const logo = logos[id] || logos[LOGO_ALIAS[id]];
+    if (logo) {
+      const ic = el("div", "ax-ic app-ico brand-logo");
+      const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true");
+      p.setAttribute("d", logo[1]); p.setAttribute("fill", "#" + logo[0]);
+      s.append(p); ic.append(s);
+      return ic;
+    }
+    const tint = TINT_CLASS[id] ? " " + TINT_CLASS[id] : "";
+    const ic = el("div", "ax-ic app-ico" + tint);
+    ic.append(iconSvg(APP_ICON[id] || "i-link"));
     return ic;
   }
   // Short subtitles, condensed from each app's own server `what` (server/app*.py,
@@ -308,6 +338,15 @@
     const panel = el("div", "ax-detail"); panel.dataset.app = c.id; row.after(panel);
     window.ThetaApps.open(c, panel);
   }
+  const BROWSER_APPS = new Set(["uber", "doordash", "instacart", "airbnb", "venmo", "paypal", "netflix", "amazon", "reddit", "evernote"]);
+  const appKindTag = c => {
+    if (c.kind === "browser" || BROWSER_APPS.has(c.id)) return ["Browser", "browser"];
+    if (c.kind === "oauth" || c.cat === "Google" || c.connect_url) return ["OAuth", "oauth"];
+    if (c.id === "obsidian") return ["Local Vault", "browser"];
+    if (c.setup || c.kind === "key") return ["API Key", ""];
+    return null;
+  };
+  let appsFilter = "all";
   function appRow(c) {
     const r = el("button", "ax-row"); r.type = "button"; r.dataset.app = c.id;
     r.setAttribute("aria-label", `${c.name}: ${c.connected ? "Connected" : c.soon ? "Coming soon" : "Connect"}`);
@@ -321,6 +360,8 @@
     } else if (c.soon) {
       r.append(el("span", "ax-dot"), el("span", "ax-stat", "Soon"));
     } else {
+      const tag = appKindTag(c);
+      if (tag) r.append(el("span", "ax-kind" + (tag[1] ? " " + tag[1] : ""), tag[0]));
       r.append(el("span", "ax-connect", "Connect"));
     }
     r.addEventListener("click", () => openApp(c));
@@ -339,20 +380,41 @@
     } catch (e) { all = []; }
     if (my !== appsSeq || !box.isConnected) return;
     if (appsPill) appsPill.textContent = all.filter(c => c.connected).length + " connected";
-    box.replaceChildren();
-    const group = (title, items) => {
-      if (!items.length) return;
-      box.append(el("div", "ax-sec", title));
-      const g = el("div", "ax-group");
-      for (const c of items) g.append(appRow(c));
-      box.append(g);
+    const drawList = () => {
+      box.replaceChildren();
+      const fbar = el("div", "ax-filters");
+      const filters = [
+        ["all", `All (${all.length})`],
+        ["connected", `Connected (${all.filter(c => c.connected).length})`],
+        ["browser", "Browser Sign-In"],
+        ["setup", "Needs Setup"],
+      ];
+      for (const [fid, flbl] of filters) {
+        const b = el("button", "ax-fbtn" + (appsFilter === fid ? " on" : ""), flbl); b.type = "button";
+        b.addEventListener("click", () => { appsFilter = fid; drawList(); });
+        fbar.append(b);
+      }
+      box.append(fbar);
+      const match = c => {
+        if (appsFilter === "connected") return !!c.connected;
+        if (appsFilter === "browser") return c.kind === "browser" || BROWSER_APPS.has(c.id);
+        if (appsFilter === "setup") return !c.connected && !c.soon;
+        return true;
+      };
+      const items = all.filter(match);
+      const group = (title, rows) => {
+        if (!rows.length) return;
+        box.append(el("div", "ax-sec", title));
+        const g = el("div", "ax-group");
+        for (const c of rows) g.append(appRow(c));
+        box.append(g);
+      };
+      group("Connected", items.filter(c => c.connected));
+      group("Integrations", items.filter(c => !isSystem(c) && !c.connected));
+      group("System connectivity", items.filter(c => isSystem(c) && !c.connected));
+      if (!items.length) box.append(el("p", "ax-note", "No apps in this filter."));
     };
-    // Connected apps pin to the top, under their own header; the two groups below
-    // list only what still needs connecting.
-    group("Connected", all.filter(c => c.connected));
-    group("Integrations", all.filter(c => !isSystem(c) && !c.connected));
-    group("System connectivity", all.filter(c => isSystem(c) && !c.connected));
-    if (!all.length) box.append(el("p", "ax-note", "No apps listed yet."));
+    drawList();
   }
   window.addEventListener("protos:connections", () => { if (!appsSh.root.hidden) renderApps(); });
 
@@ -477,6 +539,7 @@
       demo ? Promise.reject(new Error("demo")) : T.api("/api/approvals/policy"),
       demo ? Promise.reject(new Error("demo")) : T.api("/api/account"),
       demo ? Promise.reject(new Error("demo")) : T.api("/api/connections"),
+      demo ? Promise.reject(new Error("demo")) : T.api("/api/desktop/ollama"),
     ]);
     if (!box.isConnected) return;
     const val = r => r.status === "fulfilled" ? r.value : null;
@@ -484,7 +547,7 @@
     if (fetchedSettings) T.state.settings = Object.assign(T.state.settings || {}, fetchedSettings);
     const settings = T.state.settings || {};
     const look = val(settled[1]), models = val(settled[2]), policy = val(settled[3]);
-    const account = val(settled[4]), conns = val(settled[5]);
+    const account = val(settled[4]), conns = val(settled[5]), ollama = val(settled[6]);
     let cap = Number(settings.subagent_daily_usd ?? 0.25);
     if (!Number.isFinite(cap)) cap = 0.25;
     // the live values, each from its real source ("" = no single live value: the
@@ -508,38 +571,113 @@
       if (capValEl) capValEl.textContent = fmtCap(v);
       if (runnerSync) runnerSync(v);
     };
+    const sections = [];
     const group = (title, rows) => {
-      box.append(el("div", "st-sec", title));
+      const sec = el("div", "st-sec", title);
       const g = el("div", "st-group");
       for (const r of rows) g.append(r);
-      box.append(g);
+      box.append(sec, g);
+      sections.push({sec, g, rows});
     };
     box.replaceChildren();
-    const capRow = infoRow("Worker Cap", "Daily budget for background workers; set it under Workers below", "cap", fmtCap(cap));
-    capValEl = capRow.querySelector(".ios-val");
+
+    // Live Settings search bar (filters top-level rows + deep-links into individual setting tabs)
+    const DEEP_SETTINGS = [
+      {title: "Primary Model & Routing", sub: "Models · Active model tiers and provider check", tab: "models", icon: "model", kw: "primary model routing deepseek anthropic gemini groq minimax check"},
+      {title: "Local Models (Ollama)", sub: "Ollama · Download & manage local GPU models", tab: "__ollama__", icon: "model", kw: "ollama local model gpu qwen gemma llama download pull"},
+      {title: "API Keys & Local Config", sub: "Desktop · DeepSeek, Anthropic, Gemini, MiniMax, Tavily, Garage Gym", tab: "__api__", icon: "model", kw: "api key minimax deepseek anthropic gemini groq tavily ollama local llm garage gym secret"},
+      {title: "Worker Cap & Daily Budget", sub: "Workers · Daily spending limit for background workers", tab: "__workers__", icon: "cap", kw: "worker cap budget daily limit spending"},
+      {title: "HDR & Glow", sub: "General & Look · Richer color and HDR on this device", tab: "general", icon: "look", kw: "hdr color glow display look"},
+      {title: "Developer details", sub: "General & Look · Model names, server variables, token use", tab: "general", icon: "model", kw: "dev developer debug env variables"},
+      {title: "Show token use", sub: "General & Look · Token counts and cost line under replies", tab: "general", icon: "usage", kw: "tokens cost usage price"},
+      {title: "Agent names on Home", sub: "General & Look · Show each agent's name under its Matrix dot", tab: "general", icon: "look", kw: "home matrix dots names crew"},
+      {title: "Quiet hours", sub: "Notifications · Hold orange alerts overnight", tab: "notifications", icon: "notifications", kw: "quiet sleep night do not disturb"},
+      {title: "Proactive messages & Look ahead", sub: "Notifications · Briefs, initiative check-ins, push", tab: "notifications", icon: "notifications", kw: "proactive lookahead initiative push briefs"},
+      {title: "Backup & Restore (.db)", sub: "Data, Usage & Backups · Download or restore Theta's database", tab: "data", icon: "data", kw: "backup restore database db export import drive"},
+      {title: "Passkeys & Security", sub: "Approval Gates & Security · Sign-in passkeys and approval rules", tab: "security", icon: "gates", kw: "passkey webauthn auth login lock approval"},
+      {title: "Time zone & Phone number", sub: "Profile · Name, nickname, timezone, phone", tab: "profile", icon: "profile", kw: "timezone tz time zone phone email name"},
+      {title: "Tone, Warmth & Emoji", sub: "Personalization · How Theta talks to you", tab: "personalize", icon: "personalize", kw: "tone warmth enthusiasm emoji style instructions"},
+    ];
+    const searchWrap = el("div", "st-search-wrap");
+    searchWrap.style.cssText = "position:sticky;top:0;z-index:4;padding:2px 0 12px;background:var(--bg,#000);";
+    const searchPill = el("div", "st-search");
+    searchPill.style.cssText = "display:flex;align-items:center;gap:8px;height:40px;padding:0 14px;border-radius:999px;background:var(--card,#1c1c1e);border:1px solid rgba(255,255,255,.1);";
+    const sIco = iconSvg("i-search"); sIco.style.cssText = "width:16px;height:16px;color:var(--muted);flex:none;";
+    const sInp = el("input"); sInp.type = "search"; sInp.placeholder = "Search settings...";
+    sInp.setAttribute("aria-label", "Search settings");
+    sInp.style.cssText = "flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--text);font-size:14px;";
+    searchPill.append(sIco, sInp);
+    searchWrap.append(searchPill);
+    const deepSec = el("div", "st-sec", "Matching Settings"); deepSec.hidden = true;
+    const deepGroup = el("div", "st-group"); deepGroup.hidden = true;
+    const emptyMsg = el("p", "ax-note", "No matching settings."); emptyMsg.hidden = true;
+    box.append(searchWrap, deepSec, deepGroup, emptyMsg);
+
+    const capRow = el("button", "st-row ios-row"); capRow.type = "button";
+    const capTxt = el("div", "st-txt");
+    capTxt.append(el("b", null, "Worker Cap"), el("span", null, "Daily budget for background workers"));
+    capValEl = el("span", "ios-val", fmtCap(cap));
+    capRow.append(rowIcon("cap"), capTxt, capValEl, el("span", "st-chev", "›"));
+    capRow.addEventListener("click", () => T.open("workers"));
+
     const runner = runnerRow(cap, setCap);
     runnerSync = v => runner.sync(v);
-    group("Appearance", [
-      navRow("Look", "Theta's color", "general", "look", lookVal),
-      infoRow("Text Size", "Follows your device's text size", "textsize", "System"),
-    ]);
-    group("Intelligence", [
-      navRow("Primary Model", "Which model answers, and Check", "general", "model", modelVal),
-      capRow,
-    ]);
-    group("Autonomy & Privacy", [
+
+    // 1. Intelligence & Models
+    const intelRows = [
+      navRow("Models", "Primary model routing, tiers and provider check", "models", "model", modelVal),
+    ];
+    if (ollama && ollama.installed) {
+      const olVal = ollama.running
+        ? (ollama.models && ollama.models.length ? `${ollama.models.length} ready` : "Running")
+        : "Stopped";
+      const olRow = el("button", "st-row ios-row"); olRow.type = "button";
+      const ot = el("div", "st-txt");
+      ot.append(el("b", null, "Local Models (Ollama)"), el("span", null, "Managed by Theta · Download & run private AI on your GPU"));
+      olRow.append(rowIcon("model"), ot, el("span", "ios-val", olVal), el("span", "st-chev", "›"));
+      olRow.addEventListener("click", () => T.open("ollama-mgr"));
+      intelRows.push(olRow);
+    }
+    if (window.thetaDesktop && window.thetaDesktop.openApiConfig) {
+      const apiRow = el("button", "st-row ios-row"); apiRow.type = "button";
+      const at = el("div", "st-txt");
+      at.append(el("b", null, "AI Providers & Keys"), el("span", null, "DeepSeek, Anthropic, Gemini, MiniMax, Tavily & Garage Gym"));
+      apiRow.append(rowIcon("model"), at, el("span", "st-chev", "›"));
+      apiRow.addEventListener("click", () => window.thetaDesktop.openApiConfig());
+      intelRows.push(apiRow);
+    }
+    group("Intelligence & Models", intelRows);
+
+    // 2. Autonomy & Safety
+    group("Autonomy & Safety", [
       runner.row,
-      navRow("Approval Gates", "Ask first, or just do it", "security", "gates", gatesVal),
-      navRow("Data & Usage", "Cost, storage and backups", "data", "data", ""),
+      capRow,
+      navRow("Approval Gates & Security", "Ask first rules, passkeys and sign-in", "security", "gates", gatesVal),
     ]);
-    group("More Settings", [
-      navRow("Profile", "Name, photo, how Theta talks to you", "profile", "profile", profileVal),
-      navRow("Personalization", "Your instructions and preferences", "personalize", "personalize", ""),
-      navRow("Places", "Home, work and the places you go", "places", "places", ""),
+
+    // 3. You & Theta
+    group("You & Theta", [
+      navRow("Profile", "Name, photo, phone and time zone", "profile", "profile", profileVal),
+      navRow("Personalization", "Tone, instructions and preferences", "personalize", "personalize", ""),
       navRow("Memory", "What Theta remembers about you", "memory", "memory", ""),
-      navRow("Chips", "Shortcuts and skills", "chips", "chips", ""),
-      navRow("Notifications", "Push and quiet hours", "notifications", "notifications", notifVal),
-      navRow("Apps", "Connected apps and services", "connections", "apps", appsVal),
+      navRow("Places", "Home, work and places you go", "places", "places", ""),
+      navRow("Chips & Skills", "Shortcuts and reusable skills", "chips", "chips", ""),
+    ]);
+
+    // 4. App & Display
+    const appsRow = el("button", "st-row ios-row"); appsRow.type = "button";
+    const apTxt = el("div", "st-txt");
+    apTxt.append(el("b", null, "Connected Apps"), el("span", null, "Google, Calendar, Gmail and integrations"));
+    appsRow.append(rowIcon("apps"), apTxt);
+    if (appsVal) appsRow.append(el("span", "ios-val", appsVal));
+    appsRow.append(el("span", "st-chev", "›"));
+    appsRow.addEventListener("click", () => T.open("apps"));
+
+    group("App & Display", [
+      navRow("General & Look", "Theme color, HDR, developer details and feedback", "general", "look", lookVal),
+      navRow("Notifications", "Push alerts, proactive check-ins and quiet hours", "notifications", "notifications", notifVal),
+      appsRow,
+      navRow("Data, Usage & Backups", "Token cost, local storage and .db backups", "data", "data", ""),
     ]);
     // Account: Log out (it lived on the old Settings list, retired Dec 2)
     const out = el("button", "st-row ios-row st-danger"); out.type = "button";
@@ -547,5 +685,227 @@
     out.append(rowIcon("logout"), ot);
     out.addEventListener("click", () => T.logout && T.logout());
     group("Account", [out]);
+
+    function filterSettings() {
+      const q = sInp.value.trim().toLowerCase();
+      let visibleCount = 0;
+      for (const s of sections) {
+        let secHits = 0;
+        for (const r of s.rows) {
+          const hit = !q || (r.textContent || "").toLowerCase().includes(q);
+          r.hidden = !hit;
+          if (hit) { secHits++; visibleCount++; }
+        }
+        s.sec.hidden = secHits === 0;
+        s.g.hidden = secHits === 0;
+      }
+      deepGroup.replaceChildren();
+      if (q) {
+        const hits = DEEP_SETTINGS.filter(d => (d.title + " " + d.sub + " " + d.kw).toLowerCase().includes(q));
+        for (const d of hits) {
+          if (d.tab === "__api__") {
+            const btn = el("button", "st-row ios-row"); btn.type = "button";
+            const t = el("div", "st-txt"); t.append(el("b", null, d.title), el("span", null, d.sub));
+            btn.append(rowIcon(d.icon), t, el("span", "st-chev", "›"));
+            btn.addEventListener("click", () => {
+              if (window.thetaDesktop && window.thetaDesktop.openApiConfig) window.thetaDesktop.openApiConfig();
+              else T.open("settings", "models");
+            });
+            deepGroup.append(btn);
+          } else if (d.tab === "__ollama__") {
+            const btn = el("button", "st-row ios-row"); btn.type = "button";
+            const t = el("div", "st-txt"); t.append(el("b", null, d.title), el("span", null, d.sub));
+            btn.append(rowIcon(d.icon), t, el("span", "st-chev", "›"));
+            btn.addEventListener("click", () => T.open("ollama-mgr"));
+            deepGroup.append(btn);
+          } else if (d.tab === "__workers__") {
+            const btn = el("button", "st-row ios-row"); btn.type = "button";
+            const t = el("div", "st-txt"); t.append(el("b", null, d.title), el("span", null, d.sub));
+            btn.append(rowIcon(d.icon), t, el("span", "st-chev", "›"));
+            btn.addEventListener("click", () => T.open("workers"));
+            deepGroup.append(btn);
+          } else {
+            deepGroup.append(navRow(d.title, d.sub, d.tab, d.icon, ""));
+          }
+          visibleCount++;
+        }
+        deepSec.hidden = hits.length === 0;
+        deepGroup.hidden = hits.length === 0;
+      } else {
+        deepSec.hidden = true;
+        deepGroup.hidden = true;
+      }
+      emptyMsg.hidden = visibleCount > 0;
+    }
+    sInp.addEventListener("input", filterSettings);
+  }
+
+  // ---- Built-in Local Models (Ollama) Manager Sheet -------------------------
+  const RECOMMENDED_OLLAMA = [
+    ["qwen3:14b", "Best all-round local agent (~9.5 GB)"],
+    ["qwen3:8b", "Fast lightweight subagent (~5.5 GB)"],
+    ["gemma3:12b", "Natural writing & vision (~8 GB)"],
+    ["qwen2.5-coder:14b", "Local coding & shell specialist (~9.5 GB)"],
+  ];
+  let olPoll = null;
+  const olSh = T.sheet("ollama-mgr", "Local Models (Ollama)", () => renderOllama());
+  async function renderOllama() {
+    if (olPoll) { clearInterval(olPoll); olPoll = null; }
+    const box = el("div", "st");
+    box.append(el("p", "ax-note", "Checking local Ollama..."));
+    olSh.body.replaceChildren(box);
+    let st;
+    try { st = await T.api("/api/desktop/ollama"); }
+    catch { box.replaceChildren(el("p", "ax-note", "Could not reach local Ollama API.")); return; }
+    if (!box.isConnected) return;
+    box.replaceChildren();
+
+    // Status card
+    box.append(el("div", "st-sec", "Local Engine"));
+    const sg = el("div", "st-group");
+    const sr = el("div", "st-row ios-row static");
+    const stxt = el("div", "st-txt");
+    stxt.append(
+      el("b", null, st.running ? "Ollama is running" : (st.installed ? "Ollama is stopped" : "Ollama not installed")),
+      el("span", null, st.running ? `Managed automatically by Theta at ${st.url}` : "Theta can start Ollama automatically on your GPU.")
+    );
+    sr.append(rowIcon("model"), stxt);
+    if (st.installed && !st.running) {
+      const startB = el("button", "btn-white", "Start"); startB.type = "button";
+      startB.addEventListener("click", async () => {
+        startB.disabled = true; startB.textContent = "Starting...";
+        try { await T.post("/api/desktop/ollama/start", {}); renderOllama(); }
+        catch { T.toast("Could not start Ollama."); startB.disabled = false; startB.textContent = "Start"; }
+      });
+      sr.append(startB);
+    } else if (st.running) {
+      sr.append(el("span", "ios-val", "Online"));
+    }
+    sg.append(sr);
+    box.append(sg);
+
+    // Active download banner
+    if (st.pulling && (st.pulling.active || st.pulling.error)) {
+      box.append(el("div", "st-sec", "Download"));
+      const pg = el("div", "st-group");
+      const pr = el("div", "st-row ios-row static");
+      const pt = el("div", "st-txt");
+      pt.append(
+        el("b", null, st.pulling.active ? `Downloading ${st.pulling.model} (${st.pulling.pct}%)` : `Download error: ${st.pulling.model}`),
+        el("span", null, st.pulling.error || st.pulling.status || "Working...")
+      );
+      pr.append(rowIcon("data"), pt);
+      pg.append(pr);
+      box.append(pg);
+      if (st.pulling.active) olPoll = setInterval(() => { if (olSh.root.hidden) { clearInterval(olPoll); olPoll = null; } else renderOllama(); }, 2000);
+    }
+
+    // Installed models
+    box.append(el("div", "st-sec", `Installed Models (${(st.models || []).length})`));
+    const mg = el("div", "st-group");
+    if (st.models && st.models.length) {
+      for (const m of st.models) {
+        const mr = el("div", "st-row ios-row static");
+        const mt = el("div", "st-txt");
+        mt.append(el("b", null, m.name), el("span", null, "Ready for any local-only agent"));
+        mr.append(rowIcon("model"), mt, el("span", "ios-val", m.size_gb ? `${m.size_gb} GB` : ""));
+        mg.append(mr);
+      }
+    } else {
+      const mr = el("div", "st-row ios-row static");
+      const mt = el("div", "st-txt");
+      mt.append(el("b", null, "No local models downloaded yet"), el("span", null, "Pick a recommended model below to download it straight to your PC."));
+      mr.append(rowIcon("model"), mt);
+      mg.append(mr);
+    }
+    box.append(mg);
+
+    // Recommended 1-click downloads
+    const haveSet = new Set((st.models || []).map(m => m.name));
+    box.append(el("div", "st-sec", "Recommended for Your GPU"));
+    const rg = el("div", "st-group");
+    for (const [name, desc] of RECOMMENDED_OLLAMA) {
+      const rr = el("div", "st-row ios-row static");
+      const rt = el("div", "st-txt");
+      rt.append(el("b", null, name), el("span", null, desc));
+      rr.append(rowIcon("model"), rt);
+      if (haveSet.has(name) || haveSet.has(name + ":latest")) {
+        rr.append(el("span", "ios-val", "Installed"));
+      } else {
+        const dl = el("button", "btn-dark", "Download"); dl.type = "button";
+        dl.disabled = Boolean(st.pulling && st.pulling.active);
+        dl.addEventListener("click", async () => {
+          try { await T.post("/api/desktop/ollama/pull", {model: name}); T.toast(`Downloading ${name}...`); renderOllama(); }
+          catch (e) { T.toast(e.message || "Download failed."); }
+        });
+        rr.append(dl);
+      }
+      rg.append(rr);
+    }
+    box.append(rg);
+
+    // Custom pull input
+    box.append(el("div", "st-sec", "Download Any Ollama Model"));
+    const cg = el("div", "st-group");
+    const cf = el("form", "st-row ios-row static");
+    cf.style.gap = "8px";
+    const cinp = el("input"); cinp.type = "text"; cinp.placeholder = "e.g. llama3.2, qwen3:30b-a3b";
+    cinp.style.cssText = "flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--text);font-size:14px;";
+    const cbtn = el("button", "btn-white", "Pull"); cbtn.type = "submit";
+    cbtn.disabled = Boolean(st.pulling && st.pulling.active);
+    cf.append(cinp, cbtn);
+    cf.addEventListener("submit", async e => {
+      e.preventDefault();
+      const nm = cinp.value.trim(); if (!nm) return;
+      try { await T.post("/api/desktop/ollama/pull", {model: nm}); T.toast(`Downloading ${nm}...`); renderOllama(); }
+      catch (err) { T.toast(err.message || "Download failed."); }
+    });
+    cg.append(cf);
+    box.append(cg);
+
+    // Search Hugging Face (GGUF) and pull directly via Ollama hf.co/<owner>/<repo>:Q4_K_M
+    box.append(el("div", "st-sec", "Search Hugging Face (GGUF)"));
+    const hfg = el("div", "st-group");
+    const hff = el("form", "st-row ios-row static");
+    hff.style.gap = "8px";
+    const hfinp = el("input"); hfinp.type = "text"; hfinp.placeholder = "Search Hugging Face GGUF (e.g. ui-tars, qwen3, llama)";
+    hfinp.style.cssText = "flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--text);font-size:14px;";
+    const hfbtn = el("button", "btn-dark", "Search HF"); hfbtn.type = "submit";
+    hff.append(hfinp, hfbtn);
+    const hfRes = el("div");
+    hff.addEventListener("submit", async e => {
+      e.preventDefault();
+      const q = hfinp.value.trim(); if (!q) return;
+      hfbtn.disabled = true; hfbtn.textContent = "Searching…";
+      hfRes.replaceChildren();
+      try {
+        const j = await T.api("/api/desktop/huggingface?q=" + encodeURIComponent(q));
+        const list = (j && Array.isArray(j.models)) ? j.models : [];
+        if (!list.length) {
+          hfRes.append(el("p", "ax-note", "No GGUF models found on Hugging Face for that query."));
+        } else {
+          for (const m of list) {
+            const r = el("div", "st-row ios-row static");
+            const t = el("div", "st-txt");
+            const dlTxt = m.downloads >= 1000 ? `${Math.round(m.downloads / 1000)}k downloads` : `${m.downloads} downloads`;
+            t.append(el("b", null, m.id), el("span", null, `${dlTxt} · ★ ${m.likes} · ${m.pull_id}`));
+            const pbtn = el("button", "btn-dark", "Pull"); pbtn.type = "button";
+            pbtn.disabled = Boolean(st.pulling && st.pulling.active);
+            pbtn.addEventListener("click", async () => {
+              try { await T.post("/api/desktop/ollama/pull", {model: m.pull_id}); T.toast(`Downloading ${m.pull_id}...`); renderOllama(); }
+              catch (err) { T.toast(err.message || "Download failed."); }
+            });
+            r.append(rowIcon("model"), t, pbtn);
+            hfRes.append(r);
+          }
+        }
+      } catch (err) {
+        hfRes.append(el("p", "ax-note", "Couldn't reach Hugging Face right now."));
+      } finally {
+        hfbtn.disabled = false; hfbtn.textContent = "Search HF";
+      }
+    });
+    hfg.append(hff, hfRes);
+    box.append(hfg);
   }
 })();

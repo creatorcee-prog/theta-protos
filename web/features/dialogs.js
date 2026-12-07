@@ -26,11 +26,14 @@
   const visible = e => !e.hidden && e.getClientRects().length > 0;
   const focusables = e => [...e.querySelectorAll(FOCUSABLE)].filter(x => x.offsetParent !== null && !x.closest("[hidden]"));
 
+  const DESK_SPLIT = matchMedia("(min-width: 1000px) and (min-height: 520px)");
   function setInert() {  // the chat menu isn't modal (a tap outside closes it), so it never makes anything inert
     const modal = [...open].reverse().find(o => o.el.id !== "menu");
     const top = modal ? modal.el : null;
+    const keepChatLive = !!(top && DESK_SPLIT.matches && top.classList.contains("sheet") && top.classList.contains("full"));
     for (const c of app.children) {
       if (c.id === "scrim" || c.classList.contains("toast")) continue;
+      if (keepChatLive && c.id === "chat") { c.inert = false; continue; }
       c.inert = !!top && !(c === top || c.contains(top));
     }
   }
@@ -90,7 +93,13 @@
     if (!modal) return;
     requestAnimationFrame(() => {
       const a = document.activeElement, e = modal.el;
-      if (e.hidden || (a && a !== document.body && e.contains(a) && !a.closest("[hidden]") && a.offsetParent !== null)) return;
+      if (e.hidden) return;
+      // On desktop split view, #chat and desktop chrome stay live alongside full sheets: never steal focus from them
+      const keepChatLive = DESK_SPLIT.matches && e.classList.contains("sheet") && e.classList.contains("full");
+      if (keepChatLive && a && a !== document.body && !a.closest("[hidden]") && a.offsetParent !== null) {
+        if (a.closest("#chat, #ds-modular, #ds-rail, #ds-titlebar, #ds-search-modal")) return;
+      }
+      if (a && a !== document.body && e.contains(a) && !a.closest("[hidden]") && a.offsetParent !== null) return;
       const f = focusables(e)[0];
       if (f) f.focus(focusOpt());
     });
@@ -106,6 +115,8 @@
       ev.preventDefault(); close(top); return;
     }
     if (ev.key === "Tab" && top.id !== "menu") {  // keep Tab inside the top overlay
+      const keepChatLive = DESK_SPLIT.matches && top.classList.contains("sheet") && top.classList.contains("full");
+      if (keepChatLive && document.activeElement && document.activeElement.closest("#chat, #ds-modular, #ds-rail")) return;
       const f = focusables(top); if (!f.length) return;
       const i = f.indexOf(document.activeElement);
       if (ev.shiftKey && (i <= 0)) { ev.preventDefault(); f[f.length - 1].focus(); }

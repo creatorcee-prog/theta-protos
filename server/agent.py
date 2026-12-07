@@ -197,31 +197,101 @@ COMPACT_AT = 90_000   # chars of tool output in a turn before older results are 
 KEEP_RECENT = 4       # tool results always kept whole (the newest)
 
 
-def _compact(msgs):
+def _compact(msgs, aggressive=False):
     """Context engineering: once a long turn's tool output piles up, older results shrink to their opening (the
-    model already acted on them); the newest KEEP_RECENT stay whole."""
+    model already acted on them); the newest KEEP_RECENT stay whole. When aggressive=True (after a context-length
+    error), also trim older images and shrink tool outputs more tightly."""
     tool_msgs = [m for m in msgs if m.get("role") == "tool"]
-    if sum(len(str(m.get("content") or "")) for m in tool_msgs) < COMPACT_AT:
+    if not aggressive and sum(len(str(m.get("content") or "")) for m in tool_msgs) < COMPACT_AT:
         return
-    for m in tool_msgs[:-KEEP_RECENT]:
+    keep = 2 if aggressive else KEEP_RECENT
+    limit = 320 if aggressive else 900
+    head = 260 if aggressive else 700
+    for m in tool_msgs[:-keep]:
         c = str(m.get("content") or "")
-        if len(c) > 900 and not c.endswith("(trimmed)"):
-            m["content"] = c[:700] + "\n…(older result trimmed to save room; call the tool again if you need it)"
+        if len(c) > limit and not c.endswith("(trimmed)"):
+            m["content"] = c[:head] + "\n…(older result trimmed to save room; call the tool again if you need it)"
+    if aggressive:
+        # Keep only the newest screenshot/image message so vision loops stay compact
+        img_msgs = [m for m in msgs if m.get("role") == "user" and m.get("images")]
+        for m in img_msgs[:-1]:
+            m.pop("images", None)
+            m["content"] = (str(m.get("content") or "") + " [earlier screenshot omitted to save context]").strip()
+
+
+_TRANSIENT_ERR = re.compile(r"(?i)(timed?\s*out|timeout|rate[\s_-]*limit|overloaded|temporarily|connection\s+(reset|refused|aborted|closed)|bad gateway|service unavailable|gateway timeout|credit balance is too low|insufficient[_ ]quota|billing)")
+_LOCAL_VISION_RE = re.compile(r"(?i)(gemma3|qwen3\.8|qwen3\.5|qwen2\.5vl|qwen.*vl|llava|minicpm|moondream|pixtral|ui-tars|vision)")
+
+
+def _local_vision_describe(urls, note):
+    """When a text-only local model (e.g. gpt-oss:20b, qwen3:14b) captures a screenshot, use an installed
+    local Ollama vision model (preferring gemma3:12b for speed) to describe the screen + 0..1000 positions."""
+    try:
+        from . import desktop_tools
+        if not desktop_tools._ollama_running():
+            return ""
+        installed = [m.get("name") or "" for m in desktop_tools._ollama_models()]
+        vmodel = next((m for m in installed if "gemma3" in m.lower()), None) or next(
+            (m for m in installed if _LOCAL_VISION_RE.search(m)), None
+        )
+        if not vmodel:
+            return ""
+        prompt = (
+            "Describe this desktop screenshot concisely for a computer-use agent. "
+            "State what app/dialog is visible, where key buttons/canvas are on the 0..1000 grid (if grid is shown), "
+            "where the mouse cursor is, and whether any drawing/changes appear on screen.\n" + (note or "")
+        )
+        res = models.call("local", vmodel, [{"role": "user", "content": prompt, "images": urls[:1]}],
+                          max_tokens=350, timeout=25)
+        return (res.get("text") or "").strip()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+_CONTEXT_ERR = re.compile(r"(?i)(context[\s_-]*length|maximum context|too many tokens|token limit|payload too large|request too large|context window)")
+_NO_VISION_ERR = re.compile(r"(?i)(does not support multimodal|does not support images|multimodal data provided|image input not supported)")
+
+
+def _is_transient_model_error(e):
+    status = getattr(e, "status", None)
+    if status in (408, 429, 500, 502, 503, 504):
+        return True
+    return bool(_TRANSIENT_ERR.search(str(e)))
+
+
+def _is_context_model_error(e):
+    return getattr(e, "status", None) == 413 or bool(_CONTEXT_ERR.search(str(e)))
 
 
 def _after_step(results, calls, msgs, fails, info, route, cands, ci, emit):
-    """Watch for a stuck turn: the same calls again, or steps where every tool failed. After two, tell the model to
-    change approach (not retry), and move to a stronger model when one is set up (once per turn)."""
+    """Watch for a stuck turn: the same calls again, steps where every tool failed, or the same tool failing
+    repeatedly. Tell the model to change approach (not retry), and move to a stronger model when one is set up."""
     info.setdefault("ok_tools", [])
+    by_tool = fails.setdefault("by_tool", {})
+    nudged_tools = fails.setdefault("nudged_tools", set())
+    tool_nudges = []
     for c, ok, text in results:
+        name = c["name"]
         if ok:
-            info["ok_tools"].append(c["name"])
+            info["ok_tools"].append(name)
+            by_tool[name] = 0
         else:
-            fails["errors"].append({"name": c["name"], "args": c.get("args") or {}, "error": str(text)[:200]})
+            fails["errors"].append({"name": name, "args": c.get("args") or {}, "error": str(text)[:200]})
+            by_tool[name] = by_tool.get(name, 0) + 1
+            if by_tool[name] >= 2 and name not in nudged_tools:
+                nudged_tools.add(name)
+                tool_nudges.append((name, str(text)[:180]))
     sig = [(c["name"], str(sorted((c.get("args") or {}).items()))) for c in calls]
     stuck = all(not ok for _c, ok, _t in results) or sig == fails["last"]
     fails["last"] = sig
     fails["streak"] = fails["streak"] + 1 if stuck else 0
+    if tool_nudges and fails["streak"] < 2:
+        summary = "; ".join(f"{n} ({err})" for n, err in tool_nudges[:2])
+        msgs.append({"role": "user", "content": (
+            f"[harness] Tool failure pattern detected: {summary}. "
+            "Don't repeat the same failing call. Diagnose why it failed (check inputs, permissions, or state first) "
+            "and try a different tool or strategy, or explain the blocker clearly to the user."
+        )})
     if fails["streak"] < 2:
         return
     fails["streak"] = 0
@@ -297,11 +367,17 @@ def _run_tools(calls, ctx, emit, info, deadline):
         t.start()
         # a tool may ask for longer than the default (research runs several lookups; images take a while)
         threads.append((i, c, t, (tool or {}).get("timeout") or TOOL_SECONDS))
+    stopped = ctx.get("stopped") if isinstance(ctx, dict) and callable(ctx.get("stopped")) else (lambda: False)
     for i, c, t, limit in threads:
-        t.join(max(0.0, min(time.monotonic() + limit, deadline + 5) - time.monotonic()))
+        end_at = min(time.monotonic() + limit, deadline + 5)
+        while t.is_alive() and time.monotonic() < end_at:
+            if stopped():
+                break
+            t.join(min(0.25, max(0.0, end_at - time.monotonic())))
         if results[i] is None:
-            results[i] = (c, False, f"Error: {c['name']} took longer than {limit} s and was abandoned "
-                                    "(it may still finish). Answer without it or try once more.")
+            results[i] = (c, False, "Stopped by user." if stopped() else (
+                f"Error: {c['name']} took longer than {limit} s and was abandoned "
+                "(it may still finish). Answer without it or try once more."))
         emit("tool", {"id": c["id"], "name": c["name"], "state": "done", "ok": bool(results[i][1])})
     return results
 
@@ -527,6 +603,23 @@ def run(route, messages, emit, info=None, ctx=None, on_tool_start=None, max_step
     deadline = time.monotonic() + turn_seconds
     cands = list(getattr(route, "candidates", ()) or [(route.provider, route.model)])
     cands = [c for c in cands if models.supports_tools(c[0])] or cands
+    # Local Ollama models (14B-27B) degrade and overflow context when sent 45+ tool schemas.
+    # Keep a razor-sharp ~12-tool subset for local turns (other tools remain available via load_tools).
+    if cands and cands[0][0] == "local" and len(active) > 14 and not ctx.get("all_tools"):
+        _local_keep = [
+            "pc_run", "pc_open", "pc_windows", "pc_focus_window", "pc_ui_tree",
+            "pc_screenshot", "pc_act", "pc_mouse_stroke", "pc_get_attention",
+            "obsidian_search", "memory_edit", "web_search", "load_tools",
+        ]
+        recent = list(ctx.get("recent_tools") or ())
+        compact = []
+        for n in _local_keep + recent:
+            if n in active and n not in compact:
+                compact.append(n)
+            if len(compact) >= 14:
+                break
+        if compact:
+            active[:] = compact
     ci = 0
     cleaner = persona.Cleaner()
     state = {"sep": False, "hold": "", "held": on_note is not None, "notes": 0, "seen_notes": set(), "rolling": 0, "summing": False, "over": False}
@@ -593,14 +686,64 @@ def run(route, messages, emit, info=None, ctx=None, on_tool_start=None, max_step
             info["stopped"] = True
             break
         mark = len(cleaner.full)  # what this step streams, so a tool step's words can be taken back below
+        step_phase = {"r": False, "w": False}
+        est_chars = sum(len(str(m.get("content") or "")) for m in msgs) + len(json.dumps(specs))
+        est_k = max(0.1, round(est_chars / 4000.0, 1))
+        step_lbl = (
+            f"Reading prompt (~{est_k}k tok) on {model}"
+            if info["steps"] == 0 else
+            f"Reviewing results on {model} (step {info['steps'] + 1})"
+        )
+        emit("activity", {"id": f"step-{info['steps']}", "text": step_lbl, "state": "start", "kind": "think"})
+
+        def _on_reasoning(_chunk, _m=model, _st=info["steps"]):
+            if not step_phase["r"]:
+                step_phase["r"] = True
+                emit("activity", {"id": f"reason-{_st}", "text": f"Reasoning on {_m}", "state": "start", "kind": "think"})
+
+        def _on_text(chunk, _m=model, _st=info["steps"]):
+            if chunk and not step_phase["w"]:
+                step_phase["w"] = True
+                emit("activity", {"id": f"write-{_st}", "text": f"Writing reply ({_m})", "state": "start", "kind": "think"})
+            on_text(chunk)
+
+        models.set_reasoning_hook(_on_reasoning)
         try:
-            res = models.call(provider, model, msgs, specs, max_tokens, on_text=on_text,
+            res = models.call(provider, model, msgs, specs, max_tokens, on_text=_on_text,
                               tool_choice="none" if final else "auto", timeout=remaining)
         except Stopped:
             info["stopped"] = True
             break
         except models.ModelError as e:
             clean_slate = not info["emitted"] and not info["side_effects"] and not info["approvals"]
+            step_untouched = (len(cleaner.full) == mark)
+            if step_untouched and state["hold"]:
+                state["hold"] = ""
+            # 1. Context-length overflow: aggressively compact history and retry once
+            if step_untouched and _is_context_model_error(e) and not fails.get("compacted_retry"):
+                fails["compacted_retry"] = True
+                _compact(msgs, aggressive=True)
+                continue
+            # 1b. Text-only model received an image: strip images and retry cleanly
+            if step_untouched and _NO_VISION_ERR.search(str(e)) and not fails.get("stripped_vision_retry"):
+                fails["stripped_vision_retry"] = True
+                for m in msgs:
+                    if m.get("images"):
+                        m.pop("images", None)
+                continue
+            # 2. Transient HTTP/network/rate-limit error: one quick retry, then mid-turn fallback
+            if step_untouched and _is_transient_model_error(e):
+                rkey = (info["steps"], ci)
+                if fails.get("transient_retry") != rkey and (deadline - time.monotonic()) > 12:
+                    fails["transient_retry"] = rkey
+                    time.sleep(0.8)
+                    continue
+                if ci + 1 < len(cands):
+                    ci += 1
+                    emit("route", {"model": cands[ci][1], "provider": cands[ci][0], "tier": route.tier,
+                                   "why": f"{route.why}; mid-turn fallback after transient error: {str(e)[:140]}"[:200]})
+                    continue
+            # 3. Clean-slate fallback for any error before text or side effects
             if clean_slate and ci + 1 < len(cands):
                 ci += 1
                 emit("route", {"model": cands[ci][1], "provider": cands[ci][0], "tier": route.tier,
@@ -681,7 +824,42 @@ def run(route, messages, emit, info=None, ctx=None, on_tool_start=None, max_step
         for c, ok, text in results:
             msgs.append({"role": "tool", "tool_call_id": c["id"], "name": c["name"],
                          "content": tools.wrap(c["name"], text, ok)})
+        # Vision-in-the-loop: if a tool (e.g. pc_screenshot) captured images, attach them for visual inspection
+        # and ensure a vision-capable model handles the next step.
+        vis = ctx.pop("_vision_images", None) if isinstance(ctx, dict) else None
+        if vis:
+            # Drop older screenshot payloads so we only send the latest screen(s) to save tokens
+            for old_m in msgs:
+                if old_m.get("role") == "user" and old_m.get("_tool_vision") and old_m.get("images"):
+                    old_m.pop("images", None)
+            notes_txt = "\n".join(v.get("note") or "Screenshot" for v in vis if isinstance(v, dict))
+            urls = [v["url"] for v in vis if isinstance(v, dict) and v.get("url")]
+            if urls:
+                cur_prov, cur_mod = cands[ci]
+                if cur_prov == "local" and not _LOCAL_VISION_RE.search(cur_mod or ""):
+                    # Text-only local model (e.g. gpt-oss:20b, qwen3:14b): describe screenshot via local vision model
+                    desc = _local_vision_describe(urls, notes_txt)
+                    body_txt = f"[Visual tool output]\n{notes_txt}" + (f"\n[Local vision summary]\n{desc}" if desc else "")
+                    msgs.append({"role": "user", "content": body_txt, "_tool_vision": True})
+                else:
+                    msgs.append({"role": "user", "content": f"[Visual tool output]\n{notes_txt}", "images": urls, "_tool_vision": True})
+                    if cur_prov not in ("gemini", "anthropic", "local"):
+                        try:
+                            from . import router
+                            vcands = [c for c in router.candidates("vision") if models.supports_tools(c[0])]
+                            if vcands:
+                                cands = vcands + [c for c in cands if c not in vcands]
+                                ci = 0
+                                emit("route", {"model": cands[0][1], "provider": cands[0][0], "tier": "vision",
+                                               "why": "switched to vision model to inspect screenshot"})
+                        except Exception:  # noqa: BLE001
+                            pass
         _after_step(results, calls, msgs, fails, info, route, cands, ci, emit)
+        try:
+            from . import hooks
+            hooks.run_after_step(results, msgs, fails, ctx)
+        except Exception:  # noqa: BLE001
+            pass
         if fails.get("switch") is not None:
             cands, ci = fails.pop("switch")
         save = ctx.get("checkpoint")

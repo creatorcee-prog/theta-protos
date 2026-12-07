@@ -108,7 +108,10 @@ def _instruction(call):
     else:
         job = (f"You're Theta, {who}'s own AI assistant, on a call with them. You called to tell them: {call.get('message')}"
                "\nYou can't do things during the call; offer to sort anything else out in the chat afterwards.")
-    return (job + "\n\n" + _VOICE_STYLE + f"\n\nThe very first thing you say, before anything else and even if they speak "
+    return (job + "\n\n" + _VOICE_STYLE
+            + "\n\nLanguage: Always speak and respond in English unless the call's purpose explicitly asks for another language. "
+            "Phone audio can be noisy or muffled and sometimes mis-heard as another language — stay in English, and if you didn't catch what they said, ask them to repeat it in English."
+            + f"\n\nThe very first thing you say, before anything else and even if they speak "
             f"first, is exactly this, word for word: \"{opening}\" Say it warmly, not like a recording. After that, don't "
             "repeat it. They can talk over you at any time; when they do, stop and listen. Your one tool is press_keys, "
             "for automated phone menus (\"press 1 for delivery\"): when a recording asks for a key, press it, then wait for "

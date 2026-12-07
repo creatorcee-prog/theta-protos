@@ -901,9 +901,9 @@
   }
 
   // ---------------------------------------------------------------- inbox: new messages, incl. Theta texting first
-  async function poll() {
+  async function poll(force) {
     if (S.streaming) { S.pollAfter = true; return; } // checked again as soon as the reply is in
-    if (!S.authed || !S.ready || document.visibilityState !== "visible") return;
+    if (!S.authed || !S.ready || (!force && document.visibilityState !== "visible")) return;
     try {
       // the cursor moves only with what the inbox (or history) returned: a proactive text stored while a reply was
       // streaming has a lower id than that reply, and must not be skipped
@@ -1012,8 +1012,10 @@
       pend.setAttribute("aria-label", liveText);
       drawLive(); follow(false);
     };
-    // a status line within a second, always: the server's own activity ("Searching the web…") replaces it when it comes
-    const thinkT = setTimeout(() => { if (!live && !shown && !reply) setLive({text: "Thinking"}); }, 700);
+    // a status line within a second, always: the server's own activity ("Reading prompt (~1.2k tok) on ...") replaces it when it comes
+    const thinkT = setTimeout(() => {
+      if (!live && !shown && !reply) setLive({text: route && route.model ? `Connecting to ${route.model}` : "Connecting to model"});
+    }, 700);
     let read = false, readAt = 0;
     const markRead = () => { if (read) return; read = true; readAt = performance.now(); if (userMsg) receipt(row, "read"); };
 
@@ -1043,12 +1045,15 @@
     };
     try {
       if (imgs.length) await prepImages(imgs);
-      const body = editId != null ? {bot: BOT, id: editId, text} : Object.assign({bot: BOT, text, client_id: cid}, opts.show ? {show: opts.show} : {},
+      const body = editId != null ? {bot: BOT, id: editId, text} : Object.assign({bot: BOT, text, client_id: cid},
+        thinkVal ? {think: thinkVal} : {},
+        opts.show ? {show: opts.show} : {},
         Array.isArray(opts.files) && opts.files.length ? {files: opts.files.map(f => f.id)} : {});
       // the vision model gets each picture as a data: URL (what the server's chat reads)
       if (imgs.length) body.images = imgs.map(i => i.data).filter(Boolean);
+      activeAbort = new AbortController(); userStopped = false;
       const r = await http(editId != null ? "/api/messages/edit" : "/api/chat", {method: "POST", headers: {"content-type": "application/json", accept: "text/event-stream"},
-        body: JSON.stringify(body)});
+        body: JSON.stringify(body), signal: activeAbort.signal});
       if (r.status === 401) { needLogin(); throw new AuthError("sign in"); }
       if (r.status === 409 && editId != null) throw Object.assign(new Error("Only your latest message can be edited."), {status: 409, edit409: true});
       if (!r.ok || !r.body) throw Object.assign(new Error(`HTTP ${r.status}`), {status: r.status});
@@ -1123,6 +1128,12 @@
       if (shown) { shown.classList.remove("streaming"); if (!buf) shown._row.remove(); }
       setStatus("idle"); receipt(null);
       if (e instanceof AuthError) return null;
+      if (userStopped || (e && e.name === "AbortError")) {
+        userStopped = false;
+        row.querySelectorAll(".msg").forEach(b => b.classList.remove("pending"));
+        setTimeout(poll, 350);
+        return null;
+      }
       haptic("warning");
       if (e.edit409) { // a newer message came in (another device): put the old words back
         if (before) { const nr = item(before); row.replaceWith(nr); } else ub.classList.remove("pending");
@@ -1134,8 +1145,9 @@
         text: e.message && !/^HTTP|fetch|network/i.test(e.message) ? e.message : "The message didn't go through. Nothing was lost.",
         actions: [["Dismiss", () => dock("retry", null)], ["Try again", () => { if (editId == null) { row.replaceWith(); regroup(); } dock("retry", null); send(text, Object.assign({}, opts, editId == null ? {cid} : {})); }, true]]});
       return null;
-    } finally { S.streaming = false; busy(false); Theta.emit("turn-end", {bot: BOT}); if (S.pollAfter) { S.pollAfter = false; setTimeout(poll, 300); } sendLater(); }
+    } finally { activeAbort = null; S.streaming = false; busy(false); Theta.emit("turn-end", {bot: BOT}); if (S.pollAfter) { S.pollAfter = false; setTimeout(poll, 300); } sendLater(); }
   }
+  let activeAbort = null, userStopped = false;
   // "Send now" on a queued message: shown at once, and given to the running turn, which takes it into account at its
   // next step. If nothing is running any more (a plain reply finishing), it queues and goes when that's done.
   async function steer(text, opts) {
@@ -1146,9 +1158,13 @@
         const row = item(j.user, {}); row.querySelectorAll(".msg").forEach(b => b.classList.add("msg-in"));
         const pend = thread.querySelector(".pending-row");
         thread.insertBefore(row, pend && pend.isConnected ? pend : null); regroup(); follow(true); haptic("light");
+        toast("Sent to " + agentName() + " mid-turn.");
         return j.user;
       }
-    } catch (e) {}
+      toast(agentName() + " is wrapping up — sending right after.");
+    } catch (e) {
+      toast("Couldn't send mid-turn; queued for right after.");
+    }
     enqueue(text, Object.assign({}, opts, {now: false}));
     return null;
   }
@@ -1244,6 +1260,28 @@
   // grows with what you type (up to about six lines); the send arrow shows when there's something to send, the
   // mic and voice button when there isn't. Long-press the arrow to send with an effect.
   const form = $("composer"), ta = $("c-text");
+  // Quick Thinking/Reasoning pill right inside the chat composer bar (click to cycle Auto -> Low -> Med -> High -> Off)
+  const THINK_CYCLE = [["auto", "Auto"], ["low", "Low"], ["medium", "Med"], ["high", "High"], ["off", "Off"]];
+  let thinkVal = store("theta:think:" + BOT) || "auto";
+  const thinkBtn = el("button", "c-think"); thinkBtn.type = "button";
+  thinkBtn.style.cssText = "flex:none;height:28px;padding:0 10px;border-radius:999px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:var(--text-2);font:600 11.5px/1 inherit;cursor:pointer;white-space:nowrap;align-self:center;";
+  const paintThink = () => {
+    const pair = THINK_CYCLE.find(x => x[0] === thinkVal) || THINK_CYCLE[0];
+    thinkBtn.textContent = "Think: " + pair[1];
+    thinkBtn.style.borderColor = thinkVal === "high" ? "rgba(79,211,255,.5)" : thinkVal === "off" ? "rgba(255,255,255,.08)" : "rgba(255,255,255,.14)";
+    thinkBtn.style.color = thinkVal === "high" ? "#7cdfff" : thinkVal === "off" ? "var(--muted)" : "var(--text)";
+    thinkBtn.title = "Click to adjust model thinking/reasoning effort for " + agentName();
+  };
+  thinkBtn.addEventListener("click", () => {
+    const idx = THINK_CYCLE.findIndex(x => x[0] === thinkVal);
+    thinkVal = THINK_CYCLE[(idx + 1) % THINK_CYCLE.length][0];
+    store("theta:think:" + BOT, thinkVal);
+    paintThink();
+    if (!S.demo) post("/api/bots/" + encodeURIComponent(BOT), {think_effort: thinkVal}).catch(() => {});
+  });
+  paintThink();
+  const sendEl = $("c-send");
+  if (sendEl && sendEl.parentNode) sendEl.parentNode.insertBefore(thinkBtn, sendEl);
   requestAnimationFrame(renderLater);  // messages still queued from before a reload
   const queue = []; // photos waiting in the composer: {blob, view, type}
   function sizeTa() {
@@ -1295,7 +1333,18 @@
   }
   async function stopTurn() {
     haptic("light");
-    try { await post("/api/chat/stop", {bot: BOT}); } catch (e) { if (!(e instanceof AuthError)) toast("Couldn't stop it. Try again."); }
+    userStopped = true;
+    toast("Stopping…", 1800);
+    const ac = activeAbort;
+    const cut = setTimeout(() => { try { if (ac) ac.abort(); } catch (e) {} }, 1200);
+    try {
+      const r = await post("/api/chat/stop", {bot: BOT});
+      if (r && !r.stopped && ac) { clearTimeout(cut); ac.abort(); }
+    } catch (e) {
+      clearTimeout(cut);
+      if (ac) { try { ac.abort(); } catch (_) {} }
+      if (!(e instanceof AuthError)) toast("Stopped.");
+    }
   }
   ta.addEventListener("input", () => { sizeTa(); if (orbs.head.state === "waiting") setStatus("idle"); });
   ta.addEventListener("keydown", e => {
@@ -1856,9 +1905,9 @@
 
   // ---------------------------------------------------------------- Settings: a list of pages (like iOS Settings)
   // "root" is the list; each row opens a page (tab-<id>). Features fill pages with Theta.settings(title, page).
-  const TABS = ["root", "profile", "personalize", "places", "memory", "chips", "agentwork", "notifications", "usage", "data", "security", "connections", "general"];
+  const TABS = ["root", "profile", "personalize", "places", "memory", "chips", "agentwork", "notifications", "usage", "data", "security", "connections", "models", "general"];
   const TAB_TITLE = {root: "Settings", profile: "Profile", personalize: "Personalization", places: "Places", memory: "Memory", chips: "Chips", agentwork: "Workers and routines",
-    notifications: "Notifications", usage: "Usage", data: "Data and storage", security: "Approval gates", connections: "Apps", general: "General"};
+    notifications: "Notifications", usage: "Usage", data: "Data, Usage & Backups", security: "Approval Gates & Security", connections: "Apps", models: "Models", general: "General & Look"};
   let settingsTab = "root";
   function setTab(tab) {
     if (!TABS.includes(tab)) tab = "root";
@@ -2236,6 +2285,7 @@
     on(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
     // tell features about something that isn't a stream event ("settings-page" when a Settings page opens)
     emit(ev, data) { for (const fn of (listeners[ev] || [])) { try { fn(data, {}); } catch (err) { console.error(err); } } },
+    poll(force) { return poll(force); },
     close() { if (history.state && history.state.sheet) history.back(); else render({v: view}); },
     // a full-screen sheet like Settings: returns {root, body, foot}; onOpen(root) runs each time it opens
     // an empty state, the same everywhere: an icon in a soft circle, a short title, a line of help, an optional button

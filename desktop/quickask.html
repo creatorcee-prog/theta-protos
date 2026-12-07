@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Ask Theta</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: transparent;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .shell {
+    display: flex; align-items: center; gap: 12px; height: 58px; padding: 0 10px 0 14px; margin: 9px;
+    border-radius: 999px;
+    background: rgba(14, 14, 16, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.82), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+  .matrix {
+    width: 28px; height: 28px; flex: none; display: grid; place-items: center;
+    border-radius: 50%; background: #000; border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .matrix svg { width: 18px; height: 18px; display: block; }
+  @keyframes dotPulse { 0%,100% { opacity: .45; } 50% { opacity: 1; } }
+  .d1 { animation: dotPulse 2.4s ease-in-out infinite; }
+  .d2 { animation: dotPulse 2.4s ease-in-out .6s infinite; }
+  .d3 { animation: dotPulse 2.4s ease-in-out 1.2s infinite; }
+  input {
+    flex: 1; min-width: 0; border: 0; outline: none; background: transparent;
+    color: #f5f5f7; font: 400 16px/1.25 inherit; letter-spacing: -0.01em;
+  }
+  input::placeholder { color: rgba(235, 235, 245, 0.42); }
+  .send {
+    width: 36px; height: 36px; border-radius: 50%; border: 0; flex: none;
+    display: grid; place-items: center; cursor: pointer;
+    background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.4);
+    transition: background .15s ease, color .15s ease, transform .12s ease;
+  }
+  .send.ready { background: #0a84ff; color: #fff; }
+  .send.ready:hover { background: #1e90ff; }
+  .send:active { transform: scale(.93); }
+  .send svg { width: 18px; height: 18px; }
+</style>
+</head>
+<body>
+  <div class="shell">
+    <div class="matrix" aria-hidden="true">
+      <svg viewBox="0 0 24 24">
+        <circle cx="7" cy="7" r="1.7" fill="#4fd3ff" class="d1"/>
+        <circle cx="12" cy="7" r="1.9" fill="#9ce7ff" class="d2"/>
+        <circle cx="17" cy="7" r="1.7" fill="#4fd3ff" class="d3"/>
+        <circle cx="7" cy="12" r="1.9" fill="#9ce7ff" class="d2"/>
+        <circle cx="12" cy="12" r="2.2" fill="#ffffff"/>
+        <circle cx="17" cy="12" r="1.9" fill="#9ce7ff" class="d1"/>
+        <circle cx="7" cy="17" r="1.7" fill="#4fd3ff" class="d3"/>
+        <circle cx="12" cy="17" r="1.9" fill="#9ce7ff" class="d1"/>
+        <circle cx="17" cy="17" r="1.7" fill="#4fd3ff" class="d2"/>
+      </svg>
+    </div>
+    <input id="q" type="text" placeholder="Message Theta" autofocus />
+    <button id="go" class="send" type="button" aria-label="Send">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 19V5M5 12l7-7 7 7"/>
+      </svg>
+    </button>
+  </div>
+<script>
+  const inp = document.getElementById("q");
+  const go = document.getElementById("go");
+  const syncBtn = () => go.classList.toggle("ready", !!inp.value.trim());
+  function sendNow() {
+    const t = inp.value.trim();
+    if (!t) return;
+    inp.value = ""; syncBtn();
+    window.thetaQuickAsk.submit(t);
+  }
+  window.addEventListener("focus", () => { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); syncBtn(); });
+  inp.addEventListener("input", syncBtn);
+  inp.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); window.thetaQuickAsk.close(); }
+    if (e.key === "Enter") { e.preventDefault(); sendNow(); }
+  });
+  go.addEventListener("click", sendNow);
+  if (window.thetaQuickAsk && window.thetaQuickAsk.onPrefill) {
+    window.thetaQuickAsk.onPrefill((txt) => {
+      inp.value = txt || "";
+      syncBtn();
+      inp.focus();
+      inp.setSelectionRange(inp.value.length, inp.value.length);
+    });
+  }
+</script>
+</body>
+</html>

@@ -127,8 +127,10 @@ def place_call(to, cid, base, record_params):
     """Dial `to`; Telnyx/Twilio then fetch the call's markup from base/api/calls/twiml/<cid>. Returns the call sid."""
     from . import calls
     common = {"To": to, "From": from_number(), "Url": f"{base}/api/calls/twiml/{cid}",
-              "StatusCallback": f"{base}/api/calls/status/{cid}", "MachineDetection": "DetectMessageEnd",
+              "StatusCallback": f"{base}/api/calls/status/{cid}",
               "TimeLimit": calls.MAX_SECONDS + 30, "Timeout": 30}
+    if os.environ.get("CALL_AMD", "1").strip().lower() not in ("0", "false", "no", "off"):
+        common["MachineDetection"] = "DetectMessageEnd"
     if provider() == "telnyx":
         body = dict(common, UrlMethod="POST", StatusCallbackMethod="POST", StatusCallbackEvent="answered completed")
         for k, v in (record_params or {}).items():
@@ -141,6 +143,25 @@ def place_call(to, cid, base, record_params):
     params.update(record_params or {})
     res = calls._twilio("Calls.json", params)
     return str(res.get("sid") or "")
+
+
+def hangup_call(call_sid):
+    """End an active call immediately via Telnyx TeXML or Twilio REST API."""
+    from . import calls
+    if not call_sid:
+        return False
+    try:
+        if provider() == "telnyx":
+            acct = _account_sid()
+            if not acct:
+                return False
+            _telnyx("POST", f"/texml/Accounts/{acct}/Calls/{urllib.parse.quote(call_sid)}.json",
+                    {"Status": "completed"}, form=True)
+            return True
+        calls._twilio(f"Calls/{call_sid}.json", {"Status": "completed"})
+        return True
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def stop_recording(call_sid):
