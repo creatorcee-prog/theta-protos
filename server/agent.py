@@ -277,6 +277,7 @@ def _after_step(results, calls, msgs, fails, info, route, cands, ci, emit):
             by_tool[name] = 0
         else:
             fails["errors"].append({"name": name, "args": c.get("args") or {}, "error": str(text)[:200]})
+            info["tool_errors"] = fails["errors"]
             by_tool[name] = by_tool.get(name, 0) + 1
             if by_tool[name] >= 2 and name not in nudged_tools:
                 nudged_tools.add(name)

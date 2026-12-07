@@ -569,7 +569,14 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
         emit("delta", {"text": out})
         silent = False
     if not out and not silent:
-        out = "Done." if info.get("tools") and not info.get("error") else "Sorry, that didn't work. Try again?"
+        terrs = info.get("tool_errors") or []
+        if terrs:
+            last_e = str((terrs[-1] or {}).get("error") or "").strip()[:140]
+            out = f"Couldn't finish that: {last_e}" if last_e else "Couldn't finish that — one of the steps failed."
+        elif info.get("ok_tools") and not info.get("error"):
+            out = "Done."
+        else:
+            out = "Sorry, that didn't work. Try again?"
         emit("delta", {"text": out})
     # Auto-signal the floating Matrix Dot Companion when a multi-step task or approval finishes while Theta isn't focused
     try:
