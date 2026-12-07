@@ -450,7 +450,8 @@ html.ds-frameless #app {
     const g = railMatrix.getContext("2d");
     if (g && window.ThetaMatrix) {
       g.clearRect(0, 0, 52, 52);
-      window.ThetaMatrix.mini(g, 26, 26, 22, (ms || 0) / 1000, { state: "idle", hue: 195, alpha: 1 });
+      const railHue = (window.ThetaOrb && window.ThetaOrb.look && window.ThetaOrb.look.hue) || 195;
+      window.ThetaMatrix.mini(g, 26, 26, 22, (ms || 0) / 1000, { state: "idle", hue: railHue, alpha: 1 });
     }
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) requestAnimationFrame(drawRailMatrix);
   })(2000);

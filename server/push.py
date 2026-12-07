@@ -338,7 +338,7 @@ def _desktop_notify(title, body):
         return False
 
 
-def notify(title, body, url="/", urgent=False, now=None):
+def notify(title, body, url="/", urgent=False, now=None, desktop=True):
     """Push to every subscribed device; returns how many got it. Non-urgent pushes wait out quiet hours (0).
     Quietly does nothing (0) until keys, the library and a subscription exist; the reason is in settings
     "push_error". Dead subscriptions (404/410) are dropped."""
@@ -349,7 +349,7 @@ def notify(title, body, url="/", urgent=False, now=None):
         if m:  # held, not dropped: it goes out when quiet hours end (flush_held)
             _hold(int(m.group(1)))
         return 0
-    desktop_sent = _desktop_notify(title, body)
+    desktop_sent = _desktop_notify(title, body) if desktop else False
     why = problem()
     if why:
         _db().set_setting("push_error", why)

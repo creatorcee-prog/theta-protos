@@ -1203,3 +1203,5 @@ select, .ag-f select, .ag-f input, .ag-f textarea, .st-row select, .st-row input
   background: var(--qm-surface) !important;
   border-color: var(--qm-line) !important;
 }
+/* Send arrow points to 3 o'clock (right) */
+.c-btn.send .ic-up, .hc-send .hc-up { transform: rotate(90deg); }

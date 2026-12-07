@@ -150,17 +150,17 @@
     function draw(ms) {
       raf = 0; if (dead) return;
       // 30 frames a second is plenty: the port lights change about 14 times a second
-      if (!RM.matches && ms - lastDraw < 30) { raf = requestAnimationFrame(draw); return; } lastDraw = ms;
+      if (ms - lastDraw < 30) { raf = requestAnimationFrame(draw); return; } lastDraw = ms;
       if (!cv.isConnected) { destroy(); return; }
       const dpr = Math.min(2, devicePixelRatio || 1), G = geom(); if (!G.W || !G.H) { raf = requestAnimationFrame(draw); return; }
       if (cv.width !== Math.round(G.W * dpr) || cv.height !== Math.round(G.H * dpr)) { cv.width = Math.round(G.W * dpr); cv.height = Math.round(G.H * dpr); }
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, G.W, G.H);
-      const T = RM.matches ? 2 : ms / 1000;
+      const T = ms / 1000;
       const k = Math.max(.6, Math.min(G.W / 300, G.H / 196));  // Home's grid is about 300 x 196: dots scale with the canvas
       // a step hops along its route as a run of blinks, one dot after the next
       const hop = new Map();
       for (const p of packets) {
-        p.t += RM.matches ? 1 : 1 / 60; const head = p.t * 9, n = p.pts.length;
+        p.t += 1 / 60; const head = p.t * 9, n = p.pts.length;
         p.pts.forEach((c, i) => { const d = head - i; if (d >= 0 && d < .9) hop.set(c, p.hue); });
         if (head >= n - 1 && !p.done) { p.done = true; flashes.set(p.pts[n - 1], {t: T, hue: p.hue}); }
       }
@@ -238,12 +238,12 @@
       // the chosen dot: a thin ring, so you can see which one the tooltip is about
       if (tipCell) { const [x, y] = at(tipCell, G); g.strokeStyle = hsl(tipCell.hue, 90, 75, .7); g.lineWidth = 1.2; g.beginPath(); g.arc(x, y, 7.5 * k, 0, TAU); g.stroke();
         if (performance.now() - tipT > 5000) hideTip(); }
-      if (!RM.matches) raf = requestAnimationFrame(draw);
+      if (!dead) raf = requestAnimationFrame(draw);
     }
     function destroy() { dead = true; cv.removeEventListener("pointerdown", onDown); cv.removeEventListener("click", onClick, true); hideTip(); }
     raf = requestAnimationFrame(draw);
     const kick = () => { if (!raf && !dead) raf = requestAnimationFrame(draw); };
-    const now = () => (RM.matches ? 2 : performance.now() / 1000);
+    const now = () => performance.now() / 1000;
     return {update: (a, j) => { update(a, j); kick(); }, step: j => { step(j); kick(); }, destroy, layout: () => cells,
       // Theta sends something out (a reply, an email): rings of blinks run out from the middle; receiving runs them in
       send: (hue = 205) => { waves.push({t0: now(), out: true, hue}); kick(); },

@@ -269,7 +269,7 @@ def _pc_get_attention(args, ctx):
             subs = _db.push_subs()
             who = title or (bot.capitalize() if bot != "theta" else "Theta")
             if subs:
-                sent = push.notify(who, msg, url="/", urgent=True)
+                sent = push.notify(who, msg, url="/", urgent=True, desktop=False)
                 phone_note = f" and sent a push notification to {len(subs)} subscribed phone/device(s) (delivered={sent})"
             else:
                 phone_note = " (no iPhone push subscription is registered yet — ask the user to open Theta on their iPhone → Settings → Notifications → Turn on)"
