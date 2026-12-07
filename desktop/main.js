@@ -712,7 +712,7 @@ function sizeCompanionForState() {
   if (!companionWindow || companionWindow.isDestroyed()) return;
   const wa = screen.getPrimaryDisplay().workArea;
   if (companionReplyOpen) {
-    companionWindow.setBounds({ x: wa.x + wa.width - 420 - 16, y: wa.y + wa.height - 270 - 16, width: 420, height: 270 });
+    companionWindow.setBounds({ x: wa.x + wa.width - 420 - 16, y: wa.y + wa.height - 320 - 16, width: 420, height: 320 });
     companionWindow.setIgnoreMouseEvents(false);
   } else if (companionChatOpen || companionHoverOpen) {
     companionWindow.setBounds({ x: wa.x + wa.width - 420 - 16, y: wa.y + wa.height - 84 - 16, width: 420, height: 84 });
@@ -734,7 +734,7 @@ function startCompanionHoverWatch() {
     const petCx = wa.x + wa.width - 16 - 42;
     const petCy = wa.y + wa.height - 16 - 42;
     const nearPet = Math.hypot(pt.x - petCx, pt.y - petCy) <= 95;
-    const h = companionReplyOpen ? 270 : 84;
+    const h = companionReplyOpen ? 320 : 84;
     const pillX = wa.x + wa.width - 420 - 16;
     const pillY = wa.y + wa.height - h - 16;
     const inExpanded = pt.x >= pillX - 14 && pt.x <= wa.x + wa.width && pt.y >= pillY - 14 && pt.y <= wa.y + wa.height;
@@ -796,8 +796,8 @@ function glideCompanionTo(tx, ty, tw, th, durationMs = 280) {
 function positionCompanionCorner(animate = false, hasBubble = companionHasBubble) {
   if (!companionWindow || companionWindow.isDestroyed() || companionChatOpen) return;
   const wa = screen.getPrimaryDisplay().workArea;
-  const w = hasBubble ? 340 : 84;
-  const h = hasBubble ? 116 : 84;
+  const w = hasBubble ? 420 : 84;
+  const h = hasBubble ? 140 : 84;
   const tx = wa.x + wa.width - w - 16;
   const ty = wa.y + wa.height - h - 16;
   if (animate) glideCompanionTo(tx, ty, w, h, 260);

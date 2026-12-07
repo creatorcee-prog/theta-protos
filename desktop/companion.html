@@ -20,13 +20,18 @@
     .wrap.cursor-mode {
       align-items: center; justify-content: center; padding: 0;
     }
+    .pet-stack {
+      display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+      width: 320px; flex: none;
+      pointer-events: none;
+    }
     .bubble {
       display: none;
-      max-width: 245px;
+      width: 320px;
       background: #0a0a0c;
       border: 1px solid rgba(255, 255, 255, 0.14);
       border-radius: 18px;
-      padding: 9px 12px;
+      padding: 10px 13px;
       color: #f2f2f2;
       box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
       pointer-events: auto;
@@ -43,15 +48,11 @@
       display: grid; place-items: center; font-size: 11px; flex: none;
     }
     .bubble-x:hover { background: rgba(255, 255, 255, 0.18); color: #fff; }
-    .pet-stack {
-      display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
-      pointer-events: none;
-    }
     .pet-reply {
       display: none;
-      flex-direction: column; gap: 5px;
-      width: 320px; max-height: 176px;
-      padding: 10px 12px 11px 14px;
+      flex-direction: column; gap: 6px;
+      width: 320px; max-height: 224px;
+      padding: 10px 12px 11px 13px;
       border-radius: 18px;
       background: #0a0a0c;
       border: 1px solid rgba(255, 255, 255, 0.11);
@@ -62,7 +63,7 @@
     }
     .pet-reply.show { display: flex; }
     .pet-reply-head {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none;
     }
     .pet-reply-who {
       font-size: 11px; font-weight: 600; letter-spacing: 0.03em; color: rgba(235, 235, 245, 0.52);
@@ -73,14 +74,22 @@
     }
     .pet-reply.busy .pet-reply-who .dot { display: inline-block; animation: pulse 1s ease-in-out infinite; }
     .pet-reply-body {
-      font-size: 13.5px; line-height: 1.42; color: #f2f2f4;
-      white-space: pre-wrap; word-break: break-word;
-      overflow-y: auto; user-select: text;
+      display: flex; flex-direction: column; gap: 8px;
+      font-size: 13px; line-height: 1.42; color: #f2f2f4;
+      overflow-y: auto; user-select: text; padding-right: 2px;
       scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
     }
-    .pet-reply.busy .pet-reply-body:empty::before {
-      content: "Thinking…"; color: rgba(235, 235, 245, 0.45);
+    .pm-u {
+      align-self: flex-end; max-width: 86%;
+      padding: 6px 11px; border-radius: 14px 14px 4px 14px;
+      background: #141418; border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #f2f2f4; white-space: pre-wrap; word-break: break-word;
     }
+    .pm-a {
+      align-self: flex-start; max-width: 94%;
+      color: rgba(242, 242, 244, 0.92); white-space: pre-wrap; word-break: break-word;
+    }
+    .pm-a:empty::before { content: "Thinking…"; color: rgba(235, 235, 245, 0.45); }
     .quick-pill {
       display: flex; align-items: center; gap: 8px;
       height: 44px; width: 320px; padding: 0 6px 0 14px;
@@ -138,6 +147,13 @@
 <body>
   <div id="wrap" class="wrap">
     <div class="pet-stack">
+      <div id="bubble" class="bubble" title="Click to open Theta">
+        <div class="bubble-body">
+          <div id="who" class="bubble-who">Theta</div>
+          <div id="msg" class="bubble-msg"></div>
+        </div>
+        <button id="dismiss" class="bubble-x" title="Dismiss">✕</button>
+      </div>
       <div id="petReply" class="pet-reply">
         <div class="pet-reply-head">
           <div class="pet-reply-who"><span class="dot"></span><span id="petReplyWho">Theta</span></div>
@@ -153,13 +169,6 @@
           </svg>
         </button>
       </div>
-    </div>
-    <div id="bubble" class="bubble" title="Click to open Theta">
-      <div class="bubble-body">
-        <div id="who" class="bubble-who">Theta</div>
-        <div id="msg" class="bubble-msg"></div>
-      </div>
-      <button id="dismiss" class="bubble-x" title="Dismiss">✕</button>
     </div>
     <div id="pet" class="pet" title="Click to chat with Theta (double-click to open app)">
       <canvas id="cv" width="168" height="168"></canvas>
@@ -183,10 +192,12 @@
     const cv = document.getElementById("cv");
     const g = cv.getContext("2d");
 
+    let activeReplyEl = null;
     petReplyX.addEventListener("click", (e) => {
       e.stopPropagation();
       petReply.classList.remove("show", "busy");
-      petReplyBody.textContent = "";
+      petReplyBody.replaceChildren();
+      activeReplyEl = null;
       window.thetaCompanion.clearReply();
     });
     petReply.addEventListener("dblclick", () => {
@@ -214,10 +225,21 @@
       if (!txt) return;
       quickInput.value = "";
       syncQuickBtn();
+      bubble.classList.remove("show");
       petReplyWho.textContent = "Theta";
-      petReplyBody.textContent = "";
+      const uEl = document.createElement("div");
+      uEl.className = "pm-u";
+      uEl.textContent = txt;
+      const aEl = document.createElement("div");
+      aEl.className = "pm-a";
+      aEl.textContent = "";
+      petReplyBody.append(uEl, aEl);
+      while (petReplyBody.children.length > 10) petReplyBody.firstChild.remove();
+      activeReplyEl = aEl;
       petReply.classList.add("show", "busy");
+      petReplyBody.scrollTop = petReplyBody.scrollHeight;
       window.thetaCompanion.sendChat(txt);
+      setTimeout(() => quickInput.focus(), 20);
     }
     quickInput.addEventListener("input", syncQuickBtn);
     quickPill.addEventListener("mousedown", (e) => {
@@ -299,7 +321,8 @@
       window.thetaCompanion.onReply((data) => {
         if (!data || data.clear) {
           petReply.classList.remove("show", "busy");
-          petReplyBody.textContent = "";
+          petReplyBody.replaceChildren();
+          activeReplyEl = null;
           return;
         }
         bubble.classList.remove("show");
@@ -307,7 +330,12 @@
         petReply.classList.toggle("busy", Boolean(data.busy));
         petReplyWho.textContent = data.status ? `Theta · ${data.status}` : "Theta";
         if (typeof data.text === "string") {
-          petReplyBody.textContent = data.text;
+          if (!activeReplyEl) {
+            activeReplyEl = document.createElement("div");
+            activeReplyEl.className = "pm-a";
+            petReplyBody.append(activeReplyEl);
+          }
+          activeReplyEl.textContent = data.text;
           petReplyBody.scrollTop = petReplyBody.scrollHeight;
         }
       });
