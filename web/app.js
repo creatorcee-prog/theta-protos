@@ -838,15 +838,21 @@
   // the header, the box and the header globe take on the open agent (Theta's own name and look come from Settings)
   // an agent's globes wear its own look (server/agents.py: color, look.style, look.dot); Theta's use the global one
   function agentLook() {
-    const a = agentOf(BOT), own = a && a.id !== "theta";
-    return {color: own && a.color ? a.color : undefined, style: own && a.look ? a.look.style : undefined, shape: own && a.look ? a.look.dot : undefined};
+    const a = agentOf(BOT);
+    return {color: a && a.color ? a.color : undefined, style: a && a.look ? a.look.style : undefined, shape: a && a.look ? a.look.dot : undefined};
   }
   function applyAgent() {
     const a = agentOf(BOT), name = agentName();
     const cn = document.querySelector("#chat-name span"); if (cn) cn.textContent = name;
     $("chat-name").setAttribute("aria-label", name);
     if (ta) { if (!form.classList.contains("has-suggest")) ta.placeholder = "Ask " + name; ta.setAttribute("aria-label", "Message " + name); }
-    Object.assign(orbs.head.opt, agentLook()); orbs.head._lk = null;
+    const lk = agentLook();
+    Object.assign(orbs.head.opt, lk); orbs.head._lk = null;
+    const th = agentOf("theta");
+    if (th && th.color) {
+      if (window.ThetaOrb && ThetaOrb.setColor) ThetaOrb.setColor(th.color);
+      orbs.home.opt.color = th.color; orbs.home._lk = null;
+    }
     document.documentElement.dataset.agent = BOT;
     Theta.emit("agents", {open: BOT});
   }

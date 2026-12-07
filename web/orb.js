@@ -57,11 +57,12 @@
       const cv = this.cv;
       if (!cv.isConnected) { this.destroy(); return; }
       if (cv.offsetParent === null && getComputedStyle(cv).position !== "fixed") return;
-      if (!this.visible || document.hidden || cv.closest("[inert]")) return;
+      if (document.hidden || cv.closest("[inert]")) return;
+      const r = cv.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return;
       const busy = this.state !== "idle" || this.rings.length || this.open || this.burst > 0.01 || this.level > 0.02;
       if (!busy) {
-        if (reduceQ.matches && this._restDrawn && this.W) return;
-        if (ms - (this._drawnAt || 0) < 1000 / 30 - 2) return;  // the pulse needs a frame now and then even at rest
+        if (ms - (this._drawnAt || 0) < 1000 / 30 - 2) return;  // smooth 30fps breathing at rest
       }
       this._restDrawn = !busy; this._drawnAt = ms;
       this._size();

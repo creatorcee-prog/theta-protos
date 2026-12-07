@@ -422,7 +422,81 @@
     else { try { paintList((await T.api("/api/account/drive-backups")).backups || []); } catch (e) {} }
   }
 
-  const PAGES = {profile: profilePage, personalize: personalizePage, memory: memoryPage, usage: usagePage, data: dataPage};
+  // ---- Quiet Matrix Theme Colors (Background + Main Button Color) ----
+  const BG_PRESETS = [
+    ["Pure Black", "#000000"],
+    ["Obsidian", "#07080b"],
+    ["Midnight", "#0c1018"],
+    ["Charcoal", "#121215"],
+  ];
+  const BTN_PRESETS = [
+    ["Matrix Cyan", "#4fd3ff"],
+    ["Crisp White", "#f3f3f6"],
+    ["Electric Blue", "#0a84ff"],
+    ["Emerald", "#3ddc84"],
+    ["Violet", "#a78bfa"],
+    ["Amber", "#ffb84d"],
+  ];
+  function btnContrast(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ""));
+    if (!m) return "#041016";
+    const n = parseInt(m[1], 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    return (0.299 * r + 0.587 * g + 0.114 * b) > 155 ? "#06080b" : "#ffffff";
+  }
+  function applyThemeColors() {
+    let bg = "#000000", btn = "#4fd3ff";
+    try { bg = localStorage.getItem("theta:qm_bg") || bg; btn = localStorage.getItem("theta:qm_btn") || btn; } catch (e) {}
+    const r = document.documentElement.style;
+    r.setProperty("--qm-bg", bg);
+    r.setProperty("--qm-btn", btn);
+    r.setProperty("--qm-btn-fg", btnContrast(btn));
+    return {bg, btn};
+  }
+  applyThemeColors();
+
+  function renderThemeColors(page) {
+    if (!page) return;
+    const cur = applyThemeColors();
+    const g = el("div", "group acc-form");
+    const makeRow = (title, sub, key, presets, val) => {
+      const r = el("div", "row-set"), t = el("div", "txt");
+      t.append(el("b", null, title), el("span", null, sub));
+      const right = el("div"); right.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;";
+      for (const [lbl, hex] of presets) {
+        const sw = el("button"); sw.type = "button"; sw.title = lbl; sw.setAttribute("aria-label", lbl);
+        sw.style.cssText = `width:22px;height:22px;border-radius:50%;background:${hex};border:2px solid ${val.toLowerCase() === hex.toLowerCase() ? "#fff" : "rgba(255,255,255,.22)"};cursor:pointer;padding:0;`;
+        sw.addEventListener("click", () => {
+          try { localStorage.setItem(key, hex); } catch (e) {}
+          applyThemeColors();
+          const existing = page.querySelector("[data-qm-theme]");
+          if (existing) existing.remove();
+          renderThemeColors(page);
+        });
+        right.append(sw);
+      }
+      const pick = el("input"); pick.type = "color"; pick.value = val; pick.title = "Custom color";
+      pick.style.cssText = "width:26px;height:26px;border:0;background:transparent;padding:0;cursor:pointer;";
+      pick.addEventListener("input", () => {
+        try { localStorage.setItem(key, pick.value); } catch (e) {}
+        applyThemeColors();
+      });
+      right.append(pick);
+      r.append(t, right); g.append(r);
+    };
+    makeRow("Background color", "Main OLED canvas behind Home, Chat, and pages", "theta:qm_bg", BG_PRESETS, cur.bg);
+    makeRow("Main button color", "Send button and primary action buttons", "theta:qm_btn", BTN_PRESETS, cur.btn);
+    const wrap = el("div"); wrap.dataset.qmTheme = "1";
+    wrap.append(el("h3", "sec", "Theme colors"), g);
+    page.append(wrap);
+  }
+
+  const PAGES = {
+    profile: profilePage,
+    personalize: () => { personalizePage(); renderThemeColors($("tab-personalize")); },
+    memory: memoryPage,
+    usage: usagePage,
+    data: dataPage,
+  };
   T.on("settings-page", async d => {
     if (!d) return;
     await load();

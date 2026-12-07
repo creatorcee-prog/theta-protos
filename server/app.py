@@ -1006,11 +1006,11 @@ def _deliver_reminder(job, now):
 
 
 def _cards_from_text(text, cards, tools_ran=False):
-    """Lists and tables in the reply become cards (code-made, every time): the block moves into the card. After a
-    tool turn a bulleted list is a report of what happened, so it stays text (no to-do checklist)."""
+    """Tables in the reply become cards; bulleted lists stay normal markdown lists inside the message
+    (checklists are only shown when explicitly requested via show_card)."""
     try:
         from . import cards as C
-        have = {c.get("type") for c in cards} | ({"checklist"} if tools_ran else set())
+        have = {c.get("type") for c in cards} | {"checklist"}
         made, rest = C.from_text(text, have=have)
     except Exception:  # noqa: BLE001
         return text, cards
