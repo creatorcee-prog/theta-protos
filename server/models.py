@@ -394,7 +394,11 @@ def _ollama_gen(provider, model, messages, max_tokens, tools=None, usage=None, t
         "model": model,
         "messages": _ollama_messages(messages),
         "stream": True,
-        "options": {"num_ctx": num_ctx, "num_predict": max(int(max_tokens), pred_floor)},
+        "options": {
+            "num_ctx": num_ctx,
+            "num_predict": max(int(max_tokens), pred_floor),
+            "num_thread": int(os.environ.get("OLLAMA_NUM_THREAD") or "6"),
+        },
     }
     if tools and tool_choice != "none":
         body["tools"] = _openai_tools(tools)
