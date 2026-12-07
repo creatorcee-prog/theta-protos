@@ -604,8 +604,13 @@ def run(route, messages, emit, info=None, ctx=None, on_tool_start=None, max_step
     deadline = time.monotonic() + turn_seconds
     cands = list(getattr(route, "candidates", ()) or [(route.provider, route.model)])
     cands = [c for c in cands if models.supports_tools(c[0])] or cands
-    # Local Ollama models (14B-27B) degrade and overflow context when sent 45+ tool schemas.
-    # Keep a razor-sharp ~12-tool subset for local turns (other tools remain available via load_tools).
+    # Local Ollama models (14B-35B) degrade and slow down on cold prefill when sent 20+ turns or 45+ tool schemas.
+    # Keep history to the last 10 messages and a razor-sharp ~12-tool subset (other tools remain via load_tools).
+    if cands and cands[0][0] == "local":
+        sys_m = [m for m in msgs if m.get("role") == "system"]
+        non_sys = [m for m in msgs if m.get("role") != "system"]
+        if len(non_sys) > 10:
+            msgs = sys_m + non_sys[-10:]
     if cands and cands[0][0] == "local" and len(active) > 14 and not ctx.get("all_tools"):
         _local_keep = [
             "pc_run", "pc_open", "pc_windows", "pc_focus_window", "pc_ui_tree",

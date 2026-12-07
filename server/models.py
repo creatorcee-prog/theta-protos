@@ -383,7 +383,10 @@ def _ollama_gen(provider, model, messages, max_tokens, tools=None, usage=None, t
     if base.endswith("/v1"):
         base = base[:-3]
     url = base + "/api/chat"
+    ml = str(model or "").lower()
     num_ctx = int(os.environ.get("OLLAMA_CONTEXT_LENGTH") or "24576")
+    if ml.startswith("qwen4"):
+        num_ctx = min(num_ctx, 16384)  # keep KV cache lean so more of 27GB Qwen4 fits on 16GB GPU VRAM
     eff = str(think or current_think() or "auto").strip().lower()
     # Local models cost $0: give thinking models generous output headroom so they never truncate mid-thought
     pred_floor = {"off": 3072, "low": 4096, "medium": 6144, "auto": 6144, "high": 8192}.get(eff, 6144)
@@ -395,12 +398,11 @@ def _ollama_gen(provider, model, messages, max_tokens, tools=None, usage=None, t
     }
     if tools and tool_choice != "none":
         body["tools"] = _openai_tools(tools)
-    ml = str(model or "").lower()
     if ml.startswith("gpt-oss"):
         body["think"] = {"off": "low", "low": "low", "medium": "medium", "high": "high"}.get(eff, "medium")
-    elif ml.startswith(("qwen3", "deepseek-r1")):
+    elif ml.startswith(("qwen3", "qwen4", "deepseek-r1")):
         body["think"] = (eff != "off")
-    resp = _post(provider, url, {}, body, timeout)
+    resp = _post(provider, url, {}, body, max(float(timeout or 0), 300.0))
     _set_usage(usage)
     calls = []
     try:
