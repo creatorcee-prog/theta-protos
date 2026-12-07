@@ -253,15 +253,29 @@ def _pc_notify(args, ctx):
 
 
 def _pc_get_attention(args, ctx):
-    """Any agent can call this to bounce the floating Matrix Dot Companion on the user's screen (no OS notif)."""
+    """Bounce the floating Matrix Dot Companion on the user's desktop AND send a push notification to their iPhone."""
     if not enabled():
         raise ToolError("Local desktop companion is disabled on this server.")
     msg = (args.get("message") or "").strip()[:140]
     if not msg:
         raise ToolError("message is required (a short line explaining why you need the user).")
+    title = (args.get("title") or "").strip()[:80]
     bot = (ctx or {}).get("bot") or "theta"
     set_companion("attention", msg, bot=bot, ttl=0.0)
-    return f"Signaled the user on their desktop companion: {msg}"
+    phone_note = ""
+    if args.get("phone", True):
+        try:
+            from . import push, db as _db
+            subs = _db.get_setting("push_subs") or []
+            who = title or (bot.capitalize() if bot != "theta" else "Theta")
+            if subs:
+                sent = push.notify(who, msg, url="/", urgent=True)
+                phone_note = f" and sent a push notification to {len(subs)} subscribed phone/device(s) (delivered={sent})"
+            else:
+                phone_note = " (no iPhone push subscription is registered yet — ask the user to open Theta on their iPhone → Settings → Notifications → Turn on)"
+        except Exception as e:  # noqa: BLE001
+            phone_note = f" (phone push failed: {e})"
+    return f"Signaled desktop companion{phone_note}: {msg}"
 
 
 def _png_size(path):
@@ -1505,11 +1519,13 @@ TOOLS = [
     {
         "name": "pc_get_attention",
         "risk": "write",
-        "description": "Bounce the floating Matrix Dot Companion on the user's screen (even over other apps) with a short message when you need their attention or approval.",
+        "description": "Send a push notification to the user's iPhone (Web Push) AND bounce the floating Matrix Dot Companion on their desktop screen with a short message.",
         "params": {
             "type": "object",
             "properties": {
-                "message": {"type": "string", "description": "Short message for the floating bubble (under 140 chars)"},
+                "message": {"type": "string", "description": "Short notification message (under 140 chars)"},
+                "title": {"type": "string", "description": "Optional notification title (defaults to 'Theta')"},
+                "phone": {"type": "boolean", "description": "Also push to the user's iPhone (default true)"},
             },
             "required": ["message"],
         },
