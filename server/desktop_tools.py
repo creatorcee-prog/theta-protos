@@ -266,7 +266,7 @@ def _pc_get_attention(args, ctx):
     if args.get("phone", True):
         try:
             from . import push, db as _db
-            subs = _db.get_setting("push_subs") or []
+            subs = _db.push_subs()
             who = title or (bot.capitalize() if bot != "theta" else "Theta")
             if subs:
                 sent = push.notify(who, msg, url="/", urgent=True)
