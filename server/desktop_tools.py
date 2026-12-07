@@ -1265,6 +1265,117 @@ def _pc_press_key(args, ctx):
     return f"Pressed {combo}." + _feedback_suffix(before_win)
 
 
+# ---- Live PC Screen Casting & Remote Takeover (for phone / web "Theta's screen") ----
+_live_cap_lock = threading.Lock()
+_LIVE_KEY_ALIAS = {
+    "Enter": "enter", "Tab": "tab", "Backspace": "backspace", "Delete": "delete",
+    "Escape": "esc", "ArrowUp": "up", "ArrowDown": "down", "ArrowLeft": "left",
+    "ArrowRight": "right", "PageUp": "pageup", "PageDown": "pagedown",
+    "Home": "home", "End": "end", "Space": "space",
+}
+
+
+def live_state():
+    """Fast non-blocking snapshot of local PC live-casting availability and status."""
+    if not enabled():
+        return {"active": False, "mode": "pc", "url": "", "title": "", "ts": None, "busy": False}
+    comp = get_companion()
+    busy = comp.get("state") == "working"
+    label = (comp.get("label") or "").strip()
+    title = label if (busy and label) else "Your PC desktop"
+    return {
+        "active": True,
+        "mode": "pc",
+        "url": "",
+        "title": title,
+        "label": label,
+        "ts": round(comp.get("updated_at") or time.time(), 3),
+        "busy": busy,
+    }
+
+
+def capture_live_jpeg(width=720, quality=58):
+    """Capture the live PC desktop (with cursor) as a scaled JPEG for streaming to the phone."""
+    if not enabled():
+        raise ToolError("Local PC screen casting is disabled on this server.")
+    spec = shutil.which("spectacle")
+    if not spec:
+        raise ToolError("spectacle screenshot tool is not installed.")
+    ff = shutil.which("ffmpeg")
+    with _live_cap_lock:
+        png_path = None
+        jpg_path = None
+        try:
+            with tempfile.NamedTemporaryFile(prefix="theta_live_", suffix=".png", delete=False) as tf:
+                png_path = tf.name
+            res = subprocess.run(
+                [spec, "-b", "-n", "-p", "-f", "-o", png_path],
+                capture_output=True, text=True, timeout=10,
+            )
+            if res.returncode != 0 or not os.path.exists(png_path) or os.path.getsize(png_path) == 0:
+                raise ToolError(f"PC screenshot failed (exit {res.returncode}): {(res.stderr or res.stdout)[:160]}")
+            raw_w, raw_h = _png_size(Path(png_path))
+            if raw_w and raw_h:
+                _last_screen_size[0], _last_screen_size[1] = raw_w, raw_h
+            out_w = min(int(width), raw_w) if raw_w else int(width)
+            out_h = round(raw_h * (out_w / raw_w)) if (raw_w and raw_h) else round(out_w * 9 / 16)
+            if ff:
+                with tempfile.NamedTemporaryFile(prefix="theta_live_", suffix=".jpg", delete=False) as jf:
+                    jpg_path = jf.name
+                qv = max(2, min(14, int(round(14 - (int(quality) / 100.0) * 11))))
+                r = subprocess.run(
+                    [ff, "-y", "-loglevel", "error", "-i", png_path,
+                     "-vf", f"scale='min({int(width)},iw)':-2", "-q:v", str(qv), jpg_path],
+                    capture_output=True, timeout=8,
+                )
+                if r.returncode == 0 and os.path.exists(jpg_path) and os.path.getsize(jpg_path) > 0:
+                    data = Path(jpg_path).read_bytes()
+                    return data, {"width": out_w, "height": out_h}
+            data = Path(png_path).read_bytes()
+            return data, {"width": raw_w or out_w, "height": raw_h or out_h}
+        finally:
+            for fp in (png_path, jpg_path):
+                if fp:
+                    try:
+                        os.unlink(fp)
+                    except OSError:
+                        pass
+
+
+def live_act(a):
+    """Execute a user remote-control action from the phone on the real PC desktop."""
+    if not enabled():
+        raise ToolError("Local PC remote control is disabled on this server.")
+    kind = a["type"]
+    if kind == "tap":
+        ax, ay = _ptr_move(a["x"] * 1000.0, a["y"] * 1000.0, norm=True)
+        set_companion("working", "Phone tap", x=ax, y=ay, ripple=True, ttl=1.5)
+        _ptr_click("left")
+    elif kind == "scroll":
+        raw = -int(round(a["dy"] * 6))
+        if raw == 0 and a["dy"] != 0:
+            raw = -1 if a["dy"] > 0 else 1
+        _ptr_scroll(max(-12, min(12, raw)))
+    elif kind == "type":
+        _ydotool(["type", "--", a["text"]])
+    elif kind == "key":
+        kname = _LIVE_KEY_ALIAS.get(a["key"])
+        code = _KEYMAP.get(kname or "")
+        if not code:
+            raise ToolError(f"Unsupported PC key: {a['key']}")
+        _ydotool(["key", f"{code}:1", f"{code}:0"])
+    elif kind == "back":
+        _ydotool(["key", f"{_KEYMAP['alt']}:1", f"{_KEYMAP['left']}:1", f"{_KEYMAP['left']}:0", f"{_KEYMAP['alt']}:0"])
+    elif kind == "reload":
+        _ydotool(["key", f"{_KEYMAP['ctrl']}:1", f"{_KEYMAP['r']}:1", f"{_KEYMAP['r']}:0", f"{_KEYMAP['ctrl']}:0"])
+    elif kind == "goto":
+        _pc_open({"target": a["url"]}, {"bot": "theta"})
+    else:
+        raise ToolError(f"Unsupported PC action: {kind}")
+    st = live_state()
+    return {"ok": True, "mode": "pc", "url": "", "title": st.get("title") or "Your PC desktop", "dialogs": []}
+
+
 # ---- HTTP Routes for Electron Matrix Dot Companion Overlay ------------------
 def _r_companion(req, start):
     from .app import respond_json

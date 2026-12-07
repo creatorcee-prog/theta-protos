@@ -12,10 +12,15 @@
   const T = window.Theta;
   if (!T) return;
   const {el} = T;
-  const EVERY = 333, PIP_EVERY = 500, STATE_EVERY = 2000;
+  const EVERY = 333, PC_EVERY = 650, PIP_EVERY = 500, PC_PIP_EVERY = 800, STATE_EVERY = 2000;
 
   const style = document.createElement("style");
   style.textContent = `
+.live-modes { display: flex; gap: 6px; margin: 2px 0 8px; }
+.live-modes[hidden] { display: none; }
+.live-modes button { flex: 1; padding: 7px 12px; border-radius: var(--r-pill); border: 1px solid var(--line);
+  background: var(--sunk); color: var(--muted); font-size: var(--fs-s); font-weight: 600; cursor: pointer; }
+.live-modes button.on { background: var(--fill); color: var(--text); border-color: var(--accent); }
 .live-banner { font-size: var(--fs-s); line-height: 1.35; color: var(--muted); background: var(--sunk); border: 1px solid var(--line);
   border-radius: var(--r-m); padding: 10px 12px; margin: 4px 0 10px; }
 .live-url { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
@@ -87,6 +92,10 @@
 
   // ---------------------------------------------------------------- the full screen (sheet)
   const {root, body} = T.sheet("live", "Theta's screen", () => start());
+  const modeBar = el("div", "live-modes"); modeBar.hidden = true;
+  const pcModeBtn = el("button", null, "Your PC"), brModeBtn = el("button", null, "Browser");
+  pcModeBtn.type = brModeBtn.type = "button";
+  modeBar.append(pcModeBtn, brModeBtn);
   const banner = el("div", "live-banner", "Theta's own browser. You're in control while this is open: tap, swipe and type. Theta picks up from wherever you leave it.");
   const urlForm = el("form", "live-url"), url = el("input");
   url.type = "url"; url.inputMode = "url"; url.placeholder = "No page open"; url.setAttribute("aria-label", "Page address");
@@ -94,38 +103,57 @@
   urlForm.append(url);
   const title = el("div", "live-title");
   const screen = el("div", "live-screen"), img = el("img"), empty = el("div", "live-empty", "Theta isn't using its browser right now.");
-  img.alt = "Theta's browser"; img.hidden = true; img.draggable = false;
+  img.alt = "Theta's screen"; img.hidden = true; img.draggable = false;
   screen.append(img, empty);
   const bar = el("form", "live-bar");
   const back = el("button", "btn-dark", "Back"), reload = el("button", "btn-dark", "Reload");
   back.type = reload.type = "button";
-  const keys = el("input", "live-keys"); keys.placeholder = "Type into the page"; keys.setAttribute("aria-label", "Type into the page");
+  const keys = el("input", "live-keys"); keys.placeholder = "Type into the screen"; keys.setAttribute("aria-label", "Type into the screen");
   keys.autocomplete = "off"; keys.enterKeyHint = "send";
-  const typeBtn = el("button", "btn-dark", "Type"), enter = el("button", "btn-dark", "Enter"), tab = el("button", "btn-dark", "Tab");
-  enter.type = tab.type = "button";
-  bar.append(back, reload, keys, typeBtn, tab, enter);
+  const typeBtn = el("button", "btn-dark", "Type"), enter = el("button", "btn-dark", "Enter"), tab = el("button", "btn-dark", "Tab"), esc = el("button", "btn-dark", "Esc");
+  enter.type = tab.type = esc.type = "button";
+  bar.append(back, reload, keys, typeBtn, tab, enter, esc);
   const note = el("div", "live-note"); note.setAttribute("role", "status");
-  body.append(banner, urlForm, title, screen, bar, note);
+  body.append(modeBar, banner, urlForm, title, screen, bar, note);
 
   let running = false, timer = 0, stateTimer = 0, objUrl = null, busy = false, demoShown = false, fallback = null;
+  let wantMode = "auto", activeMode = "browser", pcAvailable = false;
   const sheetVisible = () => !root.hidden && visibleDoc();
   const say = (t, bad) => { note.textContent = t || ""; note.classList.toggle("bad", !!bad); };
+  function applyModeUI(m) {
+    activeMode = m === "pc" ? "pc" : "browser";
+    const isPC = activeMode === "pc";
+    modeBar.hidden = !pcAvailable;
+    pcModeBtn.classList.toggle("on", isPC);
+    brModeBtn.classList.toggle("on", !isPC);
+    urlForm.hidden = isPC;
+    banner.textContent = isPC
+      ? "Your PC screen, live. Tap to click, swipe to scroll, or type to take over from your phone."
+      : "Theta's own browser. You're in control while this is open: tap, swipe and type. Theta picks up from wherever you leave it.";
+    keys.placeholder = isPC ? "Type on your PC" : "Type into the page";
+  }
   function showEmpty(on, text) {
     empty.hidden = !on; img.hidden = on && !fallback;
-    if (on) { empty.textContent = text || "Theta isn't using its browser right now."; if (fallback) { img.src = fallback.src; empty.textContent = "That page has closed. This is how it looked."; } }
+    if (on) {
+      empty.textContent = text || (activeMode === "pc" ? "Couldn't capture your PC screen right now." : "Theta isn't using its browser right now.");
+      if (fallback) { img.src = fallback.src; empty.textContent = activeMode === "pc" ? "Saved snapshot of your PC screen." : "That page has closed. This is how it looked."; }
+    }
   }
   function setState(s) {
+    if (s && typeof s.pc_available === "boolean") pcAvailable = s.pc_available;
+    if (s && s.mode) applyModeUI(s.mode);
     if (!s || !s.active) { showEmpty(true); return; }
-    if (document.activeElement !== url) url.value = s.url || "";
-    title.textContent = s.title || "";
+    if (activeMode !== "pc" && document.activeElement !== url) url.value = s.url || "";
+    title.textContent = s.title || (activeMode === "pc" ? "Your PC desktop" : "");
   }
+  function modeQuery(m) { const v = m || wantMode || "auto"; return v && v !== "auto" ? `&mode=${encodeURIComponent(v)}` : ""; }
   async function refreshState() {
-    try { const r = await T.http("/api/live", {cache: "no-store"}); if (r.ok) setState(await r.json()); } catch (e) {}
+    try { const r = await T.http(`/api/live?mode=${encodeURIComponent(wantMode || "auto")}`, {cache: "no-store"}); if (r.ok) setState(await r.json()); } catch (e) {}
   }
   async function frame() {
     if (!running || !sheetVisible()) { stop(); return; }
     try {
-      const r = await T.http(`/api/live/frame.jpg?w=${frameW(screen.clientWidth)}&ts=${Date.now()}`, {cache: "no-store"});
+      const r = await T.http(`/api/live/frame.jpg?w=${frameW(screen.clientWidth)}${modeQuery()}&ts=${Date.now()}`, {cache: "no-store"});
       if (r.status === 404) showEmpty(true);
       else if (r.status === 401) { stop(); say("Sign in again to see Theta's screen.", true); return; }
       else if (r.ok) {
@@ -134,8 +162,16 @@
         if (old) setTimeout(() => URL.revokeObjectURL(old), 1000); // after the new one has painted
       }
     } catch (e) {}
-    if (running) timer = setTimeout(frame, EVERY);
+    if (running) timer = setTimeout(frame, activeMode === "pc" ? PC_EVERY : EVERY);
   }
+  function switchMode(m) {
+    wantMode = m;
+    applyModeUI(m === "pc" ? "pc" : "browser");
+    clearTimeout(timer);
+    if (running) { refreshState(); frame(); }
+  }
+  pcModeBtn.addEventListener("click", () => switchMode("pc"));
+  brModeBtn.addEventListener("click", () => switchMode("browser"));
   function start() {
     say("");
     if (T.state.demo) {
@@ -155,7 +191,7 @@
     if (busy) return;
     busy = true;
     try {
-      const r = await T.http("/api/live/act", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)});
+      const r = await T.http(`/api/live/act?mode=${encodeURIComponent(activeMode || wantMode || "auto")}`, {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)});
       let j = {}; try { j = await r.json(); } catch (e) {}
       if (r.ok && j.ok) {
         say(""); setState(Object.assign({active: true}, j));
@@ -198,6 +234,7 @@
   reload.addEventListener("click", () => act({type: "reload"}, "reloads"));
   enter.addEventListener("click", () => act({type: "key", key: "Enter"}, "presses Enter"));
   tab.addEventListener("click", () => act({type: "key", key: "Tab"}, "moves to the next field"));
+  esc.addEventListener("click", () => act({type: "key", key: "Escape"}, "presses Escape"));
   bar.addEventListener("submit", e => { e.preventDefault(); const t = keys.value; if (!t) return; keys.value = ""; act({type: "type", text: t}, "types"); });
   urlForm.addEventListener("submit", e => { e.preventDefault(); const u = url.value.trim(); if (!u) return; url.blur(); act({type: "goto", url: u}, "opens the page"); });
   new MutationObserver(() => { if (root.hidden) stop(); else { start(); hidePip(true); } }).observe(root, {attributes: true, attributeFilter: ["hidden"]});
@@ -212,7 +249,7 @@
   const pmin = el("span", "lp-min", "–"); pmin.setAttribute("role", "button"); pmin.setAttribute("aria-label", "Minimize live preview");
   pimg.alt = ""; pip.append(pimg, ptag, phost, pmin);
   document.body.append(pip);
-  let pipOn = false, pipTimer = 0, pipUrl = null, pipEnd = 0;
+  let pipOn = false, pipTimer = 0, pipUrl = null, pipEnd = 0, pipMode = "auto";
   // drag it out of the way (it floats over the transcript's right half); a drag never opens the sheet, and the
   // corner toggle folds it down to just the LIVE tag (tap that to bring it back)
   let pipDrag = null;
@@ -237,6 +274,7 @@
   pip.addEventListener("click", () => {
     if (pip._dragged) { pip._dragged = false; return; }  // it was a drag, not a tap
     if (pip.classList.contains("mini")) { pip.classList.remove("mini"); return; }  // folded: first tap unfolds
+    wantMode = pipMode || "auto";
     hidePip(true); T.open("live");
   });
   async function pipFrame() {
@@ -244,7 +282,7 @@
     if (!pipOn) return;
     if (visibleDoc() && root.hidden) {
       try {
-        const r = await T.http(`/api/live/frame.jpg?w=360&ts=${Date.now()}`, {cache: "no-store"});
+        const r = await T.http(`/api/live/frame.jpg?w=360${modeQuery(pipMode)}&ts=${Date.now()}`, {cache: "no-store"});
         if (r.ok) {
           const next = URL.createObjectURL(await r.blob()), old = pipUrl;
           pipUrl = next; pimg.src = next; pip.hidden = false; requestAnimationFrame(() => pip.classList.remove("out"));
@@ -253,15 +291,20 @@
         }
       } catch (e) {}
     }
-    if (pipOn) pipTimer = setTimeout(pipFrame, PIP_EVERY);
+    if (pipOn) pipTimer = setTimeout(pipFrame, pipMode === "pc" ? PC_PIP_EVERY : PIP_EVERY);
   }
   let hostAt = 0;
   async function fetchHost() {
     if (Date.now() - hostAt < 1500) return; hostAt = Date.now();
-    try { const s = await T.api("/api/live"); phost.textContent = s.active ? host(s.url) : ""; } catch (e) {}
+    try {
+      const s = await T.api(`/api/live?mode=${encodeURIComponent(pipMode || "auto")}`);
+      phost.textContent = s.active ? (s.mode === "pc" ? (s.label || s.title || "Your PC") : host(s.url)) : "";
+    } catch (e) {}
   }
-  function showPip() {
+  function showPip(m) {
     if (T.state.demo || !root.hidden) return;
+    pipMode = m || "auto";
+    ptag.textContent = pipMode === "pc" ? "LIVE · PC" : "LIVE";
     clearTimeout(pipEnd);
     if (!pipOn) { pipOn = true; pip.classList.add("out"); pipFrame(); }
   }
@@ -270,21 +313,32 @@
     const go = () => { pip.classList.add("out"); setTimeout(() => { if (!pipOn) pip.hidden = true; }, 260); };
     if (now) go(); else pipEnd = setTimeout(go, 1200);
   }
-  T.on("tool", d => { if (d && /^browse_/.test(d.name || "") && d.state === "running") showPip(); });
+  T.on("tool", d => {
+    if (!d || d.state !== "running") return;
+    const n = String(d.name || "");
+    if (/^pc_/.test(n)) showPip("pc");
+    else if (/^browse_/.test(n)) showPip("browser");
+  });
   // the turn is over: the reply carries the last picture, so the floating one goes (it would cover the reply's cards)
   T.on("done", () => hidePip(true));
   T.on("error", () => hidePip(true));
 
-  // ---------------------------------------------------------------- where the browser ended up, on the reply
+  // ---------------------------------------------------------------- where the browser or PC ended up, on the reply
   T.decorate((m, row) => {
     const sc = m && m.role === "assistant" && m.meta && m.meta.screen;
     if (!sc || !/^[0-9a-f]{32}$/.test(String(sc.id || ""))) return;
+    const isPC = sc.mode === "pc";
     const b = el("button", "live-shot"); b.type = "button";
     const im = el("img"); im.alt = ""; im.loading = "lazy"; im.src = `/api/media/${sc.id}.png`;
-    const tx = el("div"); tx.append(el("b", null, "Theta's screen"), el("span", null, sc.title || host(sc.url) || "the page"), el("span", null, host(sc.url)));
+    const tx = el("div");
+    tx.append(
+      el("b", null, isPC ? "Your PC screen" : "Theta's screen"),
+      el("span", null, sc.title || (isPC ? "Tap to view live PC" : host(sc.url) || "the page")),
+      el("span", null, isPC ? "Tap to watch or control" : host(sc.url))
+    );
     b.append(im, tx);
-    b.setAttribute("aria-label", "Open Theta's screen: " + (sc.title || host(sc.url)));
-    b.addEventListener("click", () => { fallback = {src: im.src}; T.open("live"); });
+    b.setAttribute("aria-label", (isPC ? "Open live PC screen: " : "Open Theta's screen: ") + (sc.title || host(sc.url)));
+    b.addEventListener("click", () => { fallback = {src: im.src}; wantMode = isPC ? "pc" : "browser"; T.open("live"); });
     const stamp = row.querySelector(".stamp");
     row.insertBefore(b, stamp || null);
   });

@@ -14,7 +14,7 @@ import re
 import threading
 import urllib.parse
 
-KINDS = ("think", "search", "read", "write", "browse", "helpers", "call", "image", "send")
+KINDS = ("think", "search", "read", "write", "browse", "pc", "helpers", "call", "image", "send")
 MAX_TEXTS = 40
 
 _SECRETISH = re.compile(r"\b(?:sk|pk|rk|ghp|gho|xox[abp]|AIza|ya29|ops)[-_.A-Za-z0-9]{6,}|\b[A-Za-z0-9_\-+/=]{24,}"
@@ -206,6 +206,22 @@ def describe(name, args=None, ctx=None):
             return ("Removing the routine" if name == "routine_delete" else "Running the routine"), "write"
         if name in ("workflow_save", "workflow_run"):
             return (f"Saving {_q(a.get('name'))}" if name == "workflow_save" else f"Running {_q(a.get('name'))}"), "write"
+        if name.startswith("pc_"):
+            lbl = {
+                "pc_screenshot": "Looking at your PC screen",
+                "pc_mouse_click": "Clicking on your PC",
+                "pc_mouse_move": "Moving the cursor on your PC",
+                "pc_mouse_stroke": "Drawing on your PC",
+                "pc_mouse_scroll": "Scrolling on your PC",
+                "pc_type_text": "Typing on your PC",
+                "pc_press_key": "Pressing a key on your PC",
+                "pc_gui_batch": "Using your PC",
+                "pc_open": "Opening an app on your PC",
+                "pc_run": "Running a command on your PC",
+                "pc_window_list": "Checking open windows on your PC",
+                "pc_screen_state": "Checking your PC screen",
+            }.get(name, "Using your PC")
+            return lbl, "pc"
         if name == "browse_open":
             h = host(a.get("url"))
             return (f"Opening {h}" if h else "Opening the page"), "browse"

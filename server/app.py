@@ -611,10 +611,13 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
         rmeta["approvals"] = [a["id"] for a in approvals]
     if info.get("sources"):
         rmeta["sources"] = info["sources"]
-    if any(str(t).startswith("browse_") for t in info.get("tools") or []) and not tctx.get("last_page_dead"):
-        try:  # the last picture of Theta's screen, so the reply shows where the browser ended up
+    used_tools = info.get("tools") or []
+    used_browse = any(str(t).startswith("browse_") for t in used_tools) and not tctx.get("last_page_dead")
+    used_pc = any(str(t).startswith("pc_") for t in used_tools)
+    if used_browse or used_pc:
+        try:  # the last picture of Theta's browser or your PC screen, so the reply shows where it ended up
             from . import live
-            shot = live.snapshot(bot)
+            shot = live.snapshot(bot, mode="pc" if (used_pc and not used_browse) else "browser")
             if shot:
                 rmeta["screen"] = shot
         except Exception:  # noqa: BLE001

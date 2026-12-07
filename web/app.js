@@ -1013,7 +1013,7 @@
       if (d.text !== liveText) liveAt = performance.now();
       liveText = String(d.text); liveKind = d.kind || "";
       if (!live) { live = activityLine(liveText, userMsg, true); prow.append(live); liveTick = setInterval(drawLive, 1000); }
-      live.classList.remove("idle"); live.classList.toggle("browse", liveKind === "browse");
+      live.classList.remove("idle"); live.classList.toggle("browse", liveKind === "browse" || liveKind === "pc");
       live.setAttribute("aria-label", "Theta is " + liveText.charAt(0).toLowerCase() + liveText.slice(1));
       pend.setAttribute("aria-label", liveText);
       drawLive(); follow(false);
