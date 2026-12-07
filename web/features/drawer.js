@@ -54,7 +54,8 @@ html.drawer-open #drawer { transform: none; visibility: visible; transition: tra
 .drawer-icon-btn svg { width: 20px; height: 20px; }
 .drawer-icon-btn.on { color: var(--accent); border-color: rgba(79, 211, 255, .4); }
 .drawer-nav { display: grid; gap: 2px; }
-.drawer-row { display: flex; align-items: center; gap: 13px; min-height: 48px; padding: 6px 12px; width: 100%;
+.drawer-scroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding-right: 2px; }
+.drawer-row { display: flex; align-items: center; gap: 13px; min-height: 42px; padding: 5px 12px; width: 100%;
   text-align: left; border-radius: var(--r-m); color: var(--text-2); font-size: var(--fs-body); font-weight: 500;
   transition: background .2s var(--ease), color .2s var(--ease); }
 .drawer-row svg { width: 22px; height: 22px; }
@@ -68,7 +69,7 @@ html.drawer-open #drawer { transform: none; visibility: visible; transition: tra
 .drawer-agents .ag-chip .ag-dot { width: 20px; height: 20px; background: radial-gradient(circle at 35% 35%, var(--ag, var(--accent)), transparent 130%), var(--ag, var(--accent)); box-shadow: 0 0 10px color-mix(in srgb, var(--ag, var(--accent)) 55%, transparent); }
 .drawer-agents .ag-chip span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drawer-div { height: 1px; background: rgba(255, 255, 255, .08); margin: 14px 2px; flex: none; }
-.drawer-sec { flex: 1; min-height: 0; overflow-y: auto; padding: 0 2px; }
+.drawer-sec { padding: 0 2px; }
 .drawer-sec-t { margin: 0 12px 6px; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .06em;
   text-transform: uppercase; color: var(--muted); }
 .drawer-ws { display: grid; gap: 1px; min-height: 44px; padding: 7px 12px; width: 100%; text-align: left;
@@ -76,7 +77,8 @@ html.drawer-open #drawer { transform: none; visibility: visible; transition: tra
 .drawer-ws:active { background: rgba(255, 255, 255, .06); }
 .drawer-ws b { font-size: var(--fs-sm); font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drawer-ws small { font-size: var(--fs-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.drawer-foot { display: flex; align-items: center; gap: 10px; padding: 12px 2px 0; flex: none; }
+.drawer-foot { display: flex; align-items: center; gap: 10px; padding: 12px 2px 0; margin-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, .08); flex: none; background: #000; }
 /* the bottom Chat pill, slimmed to the same glass proportions as the rest of the #000000 UI:
    a quiet accent-tinted glass pill, not a solid glowing button */
 .drawer-chat { flex: 1; min-height: 44px; border-radius: var(--r-pill); display: flex; align-items: center; justify-content: center;
@@ -153,13 +155,14 @@ html.drawer-open #drawer { transform: none; visibility: visible; transition: tra
     b.addEventListener("click", () => navigate(id));
     nav.append(b); rows[id] = b;
   }
-  drawer.append(nav);
+  const scroll = el("div", "drawer-scroll");
+  scroll.append(nav);
   // ---- Agents: the other agents' chats + New agent, moved off Home so the opening screen stays
   // clean (agents.js still renders its Home row, but home.js hides it — this is the live list now).
-  const agSec = el("div", "drawer-sec"); agSec.style.flex = "none"; agSec.style.overflow = "visible";
+  const agSec = el("div", "drawer-sec"); agSec.style.marginTop = "12px";
   agSec.append(el("p", "drawer-sec-t", "Agents"));
   const agList = el("div", "drawer-agents"); agSec.append(agList);
-  drawer.append(agSec);
+  scroll.append(agSec);
   function renderAgents() {
     agList.replaceChildren();
     const list = (T.agents.list() || []).filter(a => a.id !== "theta"), cur = T.agents.current();
@@ -186,11 +189,12 @@ html.drawer-open #drawer { transform: none; visibility: visible; transition: tra
   renderAgents();
   T.on("agents", () => renderAgents());
   addEventListener("protos:inbox", () => renderAgents());
-  drawer.append(el("div", "drawer-div"));
+  scroll.append(el("div", "drawer-div"));
   const sec = el("div", "drawer-sec");
   sec.append(el("p", "drawer-sec-t", "Recent Workspaces"));
   const wsList = el("div", null); sec.append(wsList);
-  drawer.append(sec);
+  scroll.append(sec);
+  drawer.append(scroll);
   const foot = el("div", "drawer-foot");
   const chatBtn = el("button", "drawer-chat"); chatBtn.type = "button";
   chatBtn.append(icon(CHAT_ICON), document.createTextNode("Chat"));
