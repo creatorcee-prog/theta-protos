@@ -131,22 +131,22 @@ html.ds-frameless #app {
   .ds-hw-date { font-size: 13px; color: var(--muted); margin-top: 2px; }
   .ds-hw-wx {
     display: inline-flex; align-items: center; gap: 8px;
-    padding: 7px 13px; border-radius: 999px;
-    background: var(--card); border: 1px solid rgba(255,255,255,.08);
-    font-size: 13px; color: var(--text-2);
+    padding: 6px 13px; border-radius: 999px;
+    background: #0a0a0c; border: 1px solid rgba(255,255,255,.10);
+    font-size: 12.5px; color: var(--text-2);
   }
-  .ds-hw-wx b { color: var(--text); font-weight: 650; }
+  .ds-hw-wx b { color: var(--text); font-weight: 600; }
   .ds-hw-grid {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px; margin-bottom: 20px;
+    gap: 16px; margin-bottom: 20px;
   }
   .ds-hw-card {
-    background: var(--card); border: 1px solid rgba(255,255,255,.07);
-    border-radius: 18px; padding: 15px 16px; text-align: left; width: 100%;
+    background: transparent; border: 0; border-top: 1px solid rgba(255,255,255,.09);
+    border-radius: 0; padding: 14px 4px 10px; text-align: left; width: 100%;
     display: flex; flex-direction: column; gap: 6px;
-    transition: border-color .16s ease, background .16s ease, transform .14s ease;
+    transition: border-color .16s ease, opacity .16s ease;
   }
-  button.ds-hw-card:hover { border-color: rgba(79,211,255,.32); background: #212124; }
+  button.ds-hw-card:hover { border-top-color: rgba(79,211,255,.42); background: transparent; }
   .ds-hw-kicker {
     display: flex; align-items: center; justify-content: space-between;
     font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
@@ -171,12 +171,12 @@ html.ds-frameless #app {
     gap: 12px;
   }
   .ds-news-card {
-    background: var(--card); border: 1px solid rgba(255,255,255,.07);
+    background: #0a0a0c; border: 1px solid rgba(255,255,255,.09);
     border-radius: 16px; overflow: hidden; text-align: left; width: 100%;
     display: flex; flex-direction: column;
-    transition: border-color .16s ease, transform .14s ease;
+    transition: border-color .16s ease;
   }
-  .ds-news-card:hover { border-color: rgba(79,211,255,.35); transform: translateY(-1px); }
+  .ds-news-card:hover { border-color: rgba(79,211,255,.38); }
   .ds-news-img { width: 100%; height: 126px; object-fit: cover; background: #111113; display: block; }
   .ds-news-body { padding: 12px 13px 13px; display: flex; flex-direction: column; gap: 5px; flex: 1; }
   .ds-news-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
@@ -187,8 +187,8 @@ html.ds-frameless #app {
   }
   .ds-news-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
   .ds-news-fbtn {
-    padding: 4px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
-    background: var(--card); color: var(--muted); border: 1px solid rgba(255,255,255,.08);
+    padding: 4px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 500;
+    background: #0a0a0c; color: var(--muted); border: 1px solid rgba(255,255,255,.09);
     transition: background .14s, color .14s, border-color .14s;
   }
   .ds-news-fbtn:hover { color: var(--text); border-color: rgba(255,255,255,.18); }

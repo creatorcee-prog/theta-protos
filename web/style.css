@@ -1099,3 +1099,74 @@ html.p3 { --im-blue: color(display-p3 0.0392 0.5176 1); }
 #home .crew-tip i { grid-row: span 2; width: 9px; height: 9px; border-radius: 50%; }
 #home .crew-tip b { font-size: var(--fs-sm); color: var(--text); }
 #home .crew-tip span { font-size: var(--fs-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------------------------------------------------------------- Quiet Matrix (Pet-Pill OLED × Antigravity precision)
+   Flat #000 canvas, #0a0a0c hairline surfaces, whisper-quiet shadows, Matrix Dots as the sole glow.
+   All original icons, logos, and mobile PWA geometry stay 100% intact. */
+:root {
+  --qm-bg: #000000;
+  --qm-surface: #0a0a0c;
+  --qm-surface-2: #111114;
+  --qm-line: rgba(255, 255, 255, 0.09);
+  --qm-line-strong: rgba(255, 255, 255, 0.14);
+}
+.composer-wrap {
+  background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, .92) 38%, #000);
+}
+.composer, html.kb .composer {
+  background: var(--qm-surface) !important;
+  border: 1px solid var(--qm-line-strong) !important;
+  border-radius: 26px !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .42) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  padding: 6px 8px 6px 8px !important;
+}
+.composer .c-btn.plus, .composer .c-btn.mic {
+  background: rgba(255, 255, 255, .06) !important;
+  border: 1px solid rgba(255, 255, 255, .07);
+}
+.composer .c-btn.plus:hover, .composer .c-btn.mic:hover {
+  background: rgba(255, 255, 255, .11) !important;
+}
+.composer.has-text .c-btn.send,
+.composer.has-suggest:not(.has-text):not(.is-busy) .c-btn.send {
+  background: #0a84ff !important;
+  color: #fff !important;
+}
+.composer:not(.has-text):not(.has-suggest):not(.is-busy) .c-btn.send {
+  background: rgba(255, 255, 255, .10) !important;
+  color: rgba(255, 255, 255, .72) !important;
+}
+.msg.u {
+  background: var(--qm-surface-2) !important;
+  border: 1px solid var(--qm-line-strong);
+  color: var(--text) !important;
+}
+.msg.a {
+  background: var(--qm-surface) !important;
+  border: 1px solid var(--qm-line);
+}
+.msg pre {
+  background: #060608 !important;
+  border: 1px solid var(--qm-line);
+}
+.msg code {
+  background: #121216;
+  border: 1px solid rgba(255, 255, 255, .07);
+}
+.activity-line {
+  background: var(--qm-surface) !important;
+  border: 1px solid var(--qm-line) !important;
+  border-radius: 999px !important;
+  padding: 6px 12px !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .35);
+}
+.settings-body .group, .condensed .group, .sheet .group, .st-group, .sp-card, .nw-card, .set-me {
+  background: var(--qm-surface) !important;
+  border-color: var(--qm-line) !important;
+}
+.dock, .attach-chip {
+  background: var(--qm-surface) !important;
+  border-color: var(--qm-line) !important;
+}

@@ -442,7 +442,12 @@ def _ollama_gen(provider, model, messages, max_tokens, tools=None, usage=None, t
 def _openai_gen(provider, model, messages, max_tokens, tools=None, usage=None, tool_choice="auto", timeout=None, think="auto"):
     """Yields ("text", s), ("reasoning", s), finally ("tool_calls", [...]) if any."""
     url, key = _openai_endpoint(provider)
-    if provider == "local" and ":11434" in url:
+    if provider == "local" and str(model or "").startswith("ik:"):
+        ik_base = (os.environ.get("IK_LLAMA_URL") or "http://127.0.0.1:8090/v1").strip().rstrip("/")
+        url, key = ik_base + "/chat/completions", ""
+        model = str(model)[3:] or "qwen4-35b-a3b"
+        max_tokens = max(int(max_tokens or 1024), 4096)
+    elif provider == "local" and ":11434" in url:
         yield from _ollama_gen(provider, model, messages, max_tokens, tools=tools, usage=usage,
                                tool_choice=tool_choice, timeout=timeout, think=think)
         return

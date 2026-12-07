@@ -1258,10 +1258,30 @@ def _ollama_start():
     return False, "Ollama started but did not respond on 127.0.0.1:11434 yet."
 
 
+def _ik_llama_models():
+    ik_base = (os.environ.get("IK_LLAMA_URL") or "http://127.0.0.1:8090/v1").strip().rstrip("/")
+    try:
+        with urllib.request.urlopen(ik_base + "/models", timeout=0.6) as resp:
+            if resp.status != 200:
+                return []
+            j = json.loads(resp.read() or b"{}")
+            out = []
+            for m in j.get("data") or []:
+                mid = str(m.get("id") or "").strip()
+                if mid:
+                    # Clean basename if llama-server returns a path
+                    short = Path(mid).stem if "/" in mid else mid
+                    out.append({"name": f"ik:{short}", "size_gb": 0, "family": "ik_llama-vulkan"})
+            return out or [{"name": "ik:qwen4-35b-a3b", "size_gb": 0, "family": "ik_llama-vulkan"}]
+    except Exception:  # noqa: BLE001
+        return []
+
+
 def ollama_status():
     installed = bool(shutil.which("ollama"))
     running = _ollama_running() if installed else False
     models_list = _ollama_models() if running else []
+    models_list.extend(_ik_llama_models())
     with _ollama_lock:
         pull = dict(_ollama_pull)
     return {
