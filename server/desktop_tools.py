@@ -221,22 +221,91 @@ def _pc_write_file(args, ctx):
         finish_working()
 
 
+def _find_desktop_app(query):
+    """Search installed .desktop entries (user + system) by stem or Name= (case-insensitive)."""
+    q = re.sub(r"[^a-z0-9]+", "", str(query or "").lower())
+    if not q:
+        return None
+    dirs = [HOME / ".local/share/applications", Path("/usr/share/applications"), Path("/var/lib/flatpak/exports/share/applications")]
+    best = None
+    for d in dirs:
+        if not d.is_dir():
+            continue
+        try:
+            for p in d.glob("*.desktop"):
+                stem_norm = re.sub(r"[^a-z0-9]+", "", p.stem.lower())
+                if stem_norm == q:
+                    return p
+                try:
+                    txt = p.read_text(encoding="utf-8", errors="ignore")[:1500]
+                except OSError:
+                    continue
+                m = re.search(r"(?m)^Name=(.+)$", txt)
+                name_norm = re.sub(r"[^a-z0-9]+", "", (m.group(1) if m else "").lower())
+                if name_norm == q:
+                    return p
+                if best is None and (q in stem_norm or (name_norm and q in name_norm)):
+                    best = p
+        except OSError:
+            continue
+    return best
+
+
 def _pc_open(args, ctx):
     _require_primary(ctx)
     target = (args.get("target") or "").strip()
     if not target:
-        raise ToolError("target is required (a file path, folder path, or URL).")
-    if not re.match(r"^https?://", target, re.I):
-        target = str(_resolve(target))
-    set_companion("working", f"Opening {os.path.basename(target) or target[:36]}", (ctx or {}).get("bot"), ttl=8.0)
-    try:
-        opener = shutil.which("xdg-open")
-        if not opener:
-            raise ToolError("xdg-open is not installed on this system.")
-        subprocess.Popen([opener, target], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        return f"Opened on desktop: {target}"
-    finally:
-        finish_working()
+        raise ToolError("target is required (an app name, file path, folder path, or URL).")
+    bot = (ctx or {}).get("bot")
+    # 1. URLs (http, https, obsidian, steam, mailto, etc.)
+    if re.match(r"^[a-z][a-z0-9+.-]*://", target, re.I) or target.lower().startswith("mailto:"):
+        set_companion("working", f"Opening {target[:36]}", bot, ttl=8.0)
+        try:
+            opener = shutil.which("xdg-open")
+            if not opener:
+                raise ToolError("xdg-open is not installed on this system.")
+            subprocess.Popen([opener, target], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            return f"Opened URL on desktop: {target}"
+        finally:
+            finish_working()
+    # 2. Existing file or folder path
+    resolved = _resolve(target)
+    if resolved.exists():
+        set_companion("working", f"Opening {resolved.name or str(resolved)[:36]}", bot, ttl=8.0)
+        try:
+            opener = shutil.which("xdg-open")
+            if not opener:
+                raise ToolError("xdg-open is not installed on this system.")
+            subprocess.Popen([opener, str(resolved)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            return f"Opened on desktop: {resolved}"
+        finally:
+            finish_working()
+    # 3. Installed executable on $PATH (e.g. 'krita', 'firefox', 'obsidian', 'heroic')
+    if "/" not in target and not target.startswith("~"):
+        exe = shutil.which(target) or shutil.which(target.lower())
+        if exe:
+            set_companion("working", f"Launching {os.path.basename(exe)}", bot, ttl=8.0)
+            try:
+                subprocess.Popen([exe], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                return f"Launched app: {os.path.basename(exe)}"
+            finally:
+                finish_working()
+        # 4. Installed .desktop application entry (e.g. 'Heroic Games Launcher', 'Krita', 'Steam')
+        desktop_file = _find_desktop_app(target)
+        if desktop_file:
+            set_companion("working", f"Launching {desktop_file.stem}", bot, ttl=8.0)
+            try:
+                launcher = shutil.which("kioclient") or shutil.which("kioclient6")
+                if launcher:
+                    subprocess.Popen([launcher, "exec", str(desktop_file)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                elif shutil.which("gtk-launch"):
+                    subprocess.Popen([shutil.which("gtk-launch"), desktop_file.stem], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                else:
+                    subprocess.Popen([shutil.which("xdg-open") or "xdg-open", str(desktop_file)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                return f"Launched app: {desktop_file.stem}"
+            finally:
+                finish_working()
+    raise ToolError(f"Could not find a file, folder, or installed app named '{target}'. Check installed apps or pass an exact path/URL.")
 
 
 def _pc_notify(args, ctx):
