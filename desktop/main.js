@@ -804,17 +804,24 @@ function positionCompanionCorner(animate = false, hasBubble = companionHasBubble
   else companionWindow.setBounds({ x: tx, y: ty, width: w, height: h });
 }
 
+function companionAuthHeaders() {
+  const key = loadMergedEnv().PROTOS_KEY;
+  return key ? { "X-Protos-Key": key } : {};
+}
+
 function startCompanionPolling() {
   if (companionPollTimer) clearInterval(companionPollTimer);
+  const headers = companionAuthHeaders();
   companionPollTimer = setInterval(() => {
     if (!companionEnabled || !companionWindow || companionWindow.isDestroyed()) return;
-    const req = http.get(`http://127.0.0.1:${serverPort}/api/desktop/companion`, (res) => {
+    const req = http.get({ hostname: "127.0.0.1", port: serverPort, path: "/api/desktop/companion", headers }, (res) => {
+      if (res.statusCode !== 200) { res.resume(); return; }
       let body = "";
       res.on("data", (c) => { body += c; });
       res.on("end", () => {
         try {
           const data = JSON.parse(body);
-          if (!companionWindow || companionWindow.isDestroyed()) return;
+          if (!companionWindow || companionWindow.isDestroyed() || data.seq == null) return;
           if (data.seq !== lastCompanionSeq) {
             lastCompanionSeq = data.seq;
             const isCursor = data.state === "working" && data.x != null && data.y != null;
@@ -850,7 +857,7 @@ ipcMain.on("companion:focusMain", () => {
     mainWindow.show();
     mainWindow.focus();
   }
-  const req = http.request({ hostname: "127.0.0.1", port: serverPort, path: "/api/desktop/companion/dismiss", method: "POST" });
+  const req = http.request({ hostname: "127.0.0.1", port: serverPort, path: "/api/desktop/companion/dismiss", method: "POST", headers: companionAuthHeaders() });
   req.on("error", () => {});
   req.end();
 });
@@ -982,7 +989,7 @@ ipcMain.on("companion:sendChat", (_event, text) => {
   req.end();
 });
 ipcMain.on("companion:dismiss", () => {
-  const req = http.request({ hostname: "127.0.0.1", port: serverPort, path: "/api/desktop/companion/dismiss", method: "POST" });
+  const req = http.request({ hostname: "127.0.0.1", port: serverPort, path: "/api/desktop/companion/dismiss", method: "POST", headers: companionAuthHeaders() });
   req.on("error", () => {});
   req.end();
 });

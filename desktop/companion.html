@@ -23,16 +23,15 @@
     .bubble {
       display: none;
       max-width: 245px;
-      background: rgba(16, 16, 20, 0.92);
-      border: 1px solid rgba(79, 211, 255, 0.35);
-      border-radius: 16px;
+      background: #0a0a0c;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 18px;
       padding: 9px 12px;
       color: #f2f2f2;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
-      backdrop-filter: blur(18px);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
       pointer-events: auto;
       cursor: pointer;
-      animation: popIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      animation: popIn 0.18s ease;
     }
     .bubble.show { display: flex; align-items: flex-start; gap: 8px; }
     .bubble-body { flex: 1; min-width: 0; }
