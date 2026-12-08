@@ -1,81 +1,217 @@
-"""OpenClaw-style lifecycle hooks + Agent S GUI reflection for server/agent.py.
+"""Deterministic lifecycle hooks for Theta's agent harness.
 
-Lets features subscribe to `before_tool`, `after_tool`, and `after_step` without modifying agent.py.
-Includes a built-in GUI reflection hook that spots stagnant GUI click/key streaks and nudges Theta
-to inspect `pc_ui_tree` or pivot instead of repeating ineffective actions.
+Hooks run deterministic Python or user shell triggers at 4 lifecycle points
+with ZERO extra prompt tokens:
+
+  - UserPromptSubmit : right before a turn starts (can inject short extra context)
+  - PreToolUse       : right before a tool executes (can block with exit code 2 or {"block": true})
+  - PostToolUse      : right after a tool returns (output trimming for local LLMs, live UI sync)
+  - Stop             : right before the final assistant reply is saved (anti-hallucination guard, notifications)
+
+User hooks live in ~/.config/theta-protos/hooks.json (optional):
+  {
+    "PreToolUse": [{"name": "guard", "matcher": "^pc_run$", "command": "/path/to/script.sh", "timeout": 5}],
+    "PostToolUse": [],
+    "UserPromptSubmit": [],
+    "Stop": []
+  }
 """
 
-_before_tool = []
-_after_tool = []
-_after_step = []
+import json
+import os
+import re
+import subprocess
+import threading
+import time
+from pathlib import Path
 
-_GUI_TOOLS = {"pc_mouse_click", "pc_act", "pc_mouse_stroke", "pc_press_key", "pc_type_text"}
+CONFIG_PATH = Path(os.environ.get("PROTOS_HOOKS_FILE") or (Path.home() / ".config/theta-protos/hooks.json"))
+USER_AGENTS_MD = Path(os.environ.get("PROTOS_USER_AGENTS_MD") or (Path.home() / ".config/theta-protos/AGENTS.md"))
+
+EVENTS = ("UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop")
+LOCAL_TOOL_OUTPUT_MAX = 3600
+
+_stats_lock = threading.Lock()
+_stats = {ev: 0 for ev in EVENTS}
+_recent = []  # last 25 hook events for /api/hooks
+
+# Claims that strongly imply a concrete side-effect was just performed
+_ACTION_CLAIM_RX = re.compile(
+    r"\b("
+    r"i(?:'ve| have)?\s+(?:added|scheduled|created|deleted|removed|moved|updated|set|opened|launched|sent|saved|written|run|executed)\b[^.!?\n]{0,80}\b(?:calendar|event|reminder|firefox|chrome|app|file|email|text|command)"
+    r"|added\s+to\s+your\s+(?:theta\s+)?(?:in-app\s+)?calendar"
+    r"|firefox\s+opened\b"
+    r")",
+    re.I,
+)
+_WRITE_TOOL_PREFIXES = ("calendar_add", "calendar_move", "calendar_delete", "remind_me", "reminders",
+                        "pc_open", "pc_run", "pc_act", "pc_write_file", "pc_mouse_", "pc_type_", "pc_press_",
+                        "browse_open", "browse_act", "browse_batch", "icloud_event_add", "icloud_event_delete",
+                        "memory_edit", "plan_update", "routine_create", "obsidian_add")
 
 
-def on_before_tool(fn):
-    _before_tool.append(fn)
-    return fn
+def _record(event, name, detail=""):
+    with _stats_lock:
+        _stats[event] = _stats.get(event, 0) + 1
+        _recent.append({"t": round(time.time(), 1), "event": event, "hook": name, "detail": str(detail)[:120]})
+        if len(_recent) > 25:
+            del _recent[:-25]
 
 
-def on_after_tool(fn):
-    _after_tool.append(fn)
-    return fn
+def load_user_hooks():
+    """Load optional user hooks from ~/.config/theta-protos/hooks.json."""
+    if not CONFIG_PATH.exists():
+        return {}
+    try:
+        data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
 
 
-def on_after_step(fn):
-    _after_step.append(fn)
-    return fn
+def user_agents_note():
+    """Optional short user rules from ~/.config/theta-protos/AGENTS.md (capped to 1,200 chars)."""
+    if not USER_AGENTS_MD.exists():
+        return ""
+    try:
+        txt = USER_AGENTS_MD.read_text(encoding="utf-8").strip()
+        return txt[:1200] if txt else ""
+    except Exception:
+        return ""
 
 
-def run_before_tool(name, args, ctx):
-    for fn in list(_before_tool):
+def _run_shell_hooks(event, payload, tool_name=""):
+    """Execute any matching user shell hooks for `event`. Returns (blocked_reason, notes_list)."""
+    cfg = load_user_hooks()
+    entries = cfg.get(event) or []
+    if not isinstance(entries, list):
+        return None, []
+    notes = []
+    for h in entries:
+        if not isinstance(h, dict) or not h.get("command"):
+            continue
+        matcher = h.get("matcher")
+        if matcher and tool_name and not re.search(str(matcher), str(tool_name)):
+            continue
+        if matcher and not tool_name and event in ("PreToolUse", "PostToolUse"):
+            continue
+        name = str(h.get("name") or h.get("command"))[:48]
+        timeout = max(1, min(int(h.get("timeout") or 5), 20))
         try:
-            fn(name, args, ctx)
-        except Exception:  # noqa: BLE001
-            pass
+            res = subprocess.run(
+                str(h["command"]),
+                input=json.dumps(payload),
+                capture_output=True,
+                text=True,
+                shell=True,
+                timeout=timeout,
+            )
+            _record(event, name, f"exit={res.returncode}")
+            if res.returncode == 2 and event == "PreToolUse":
+                reason = (res.stderr or res.stdout or f"Blocked by hook '{name}'").strip()[:240]
+                return reason, notes
+            out = (res.stdout or "").strip()
+            if out.startswith("{"):
+                try:
+                    j = json.loads(out)
+                    if j.get("block") and event == "PreToolUse":
+                        return str(j.get("reason") or f"Blocked by hook '{name}'")[:240], notes
+                    if j.get("note"):
+                        notes.append(str(j["note"])[:400])
+                except ValueError:
+                    pass
+        except Exception as e:
+            _record(event, name, f"err={type(e).__name__}")
+    return None, notes
 
 
-def run_after_tool(name, args, ok, text, ctx):
-    for fn in list(_after_tool):
+def on_user_prompt(bot, text, provider=""):
+    """Run UserPromptSubmit hooks. Returns optional short context note to append."""
+    notes = []
+    extra_md = user_agents_note()
+    if extra_md:
+        notes.append("User AGENTS.md rules:\n" + extra_md)
+        _record("UserPromptSubmit", "user_agents_md", f"{len(extra_md)} chars")
+    _, shell_notes = _run_shell_hooks("UserPromptSubmit", {"event": "UserPromptSubmit", "bot": bot, "text": text, "provider": provider})
+    notes.extend(shell_notes)
+    return "\n\n".join(notes)
+
+
+def on_pre_tool(bot, tool_name, args, provider=""):
+    """Run PreToolUse hooks. Returns block reason string or None to allow."""
+    blocked, _ = _run_shell_hooks(
+        "PreToolUse",
+        {"event": "PreToolUse", "bot": bot, "tool": tool_name, "args": args, "provider": provider},
+        tool_name=tool_name,
+    )
+    return blocked
+
+
+def on_post_tool(bot, tool_name, args, output, provider=""):
+    """Run PostToolUse hooks: trim huge outputs for local models, broadcast live UI sync, run user hooks."""
+    out = str(output or "")
+    # Built-in 1: protect local 14B-30B models from context blowout on giant shell/web outputs
+    if provider == "local" and len(out) > LOCAL_TOOL_OUTPUT_MAX:
+        dropped = len(out) - (2600 + 600)
+        out = out[:2600] + f"\n\n[... trimmed {dropped:,} chars by PostToolUse hook to keep local context sharp ...]\n\n" + out[-600:]
+        _record("PostToolUse", "trim_local_output", f"{tool_name} -{dropped}c")
+    # Built-in 2: broadcast live cross-device sync after state-changing tools
+    if any(str(tool_name).startswith(p) for p in ("calendar_", "remind", "memory_", "plan_", "pc_")):
         try:
-            fn(name, args, ok, text, ctx)
-        except Exception:  # noqa: BLE001
+            from . import app
+            if hasattr(app, "broadcast_event"):
+                app.broadcast_event("sync", {"bot": bot, "reason": f"tool:{tool_name}"})
+                _record("PostToolUse", "sync_on_write", tool_name)
+        except Exception:
             pass
+    _, shell_notes = _run_shell_hooks(
+        "PostToolUse",
+        {"event": "PostToolUse", "bot": bot, "tool": tool_name, "args": args, "output": out[:2000], "provider": provider},
+        tool_name=tool_name,
+    )
+    if shell_notes:
+        out = out + "\n" + "\n".join(shell_notes)
+    return out
 
 
-def run_after_step(results, msgs, state, ctx):
-    """Run all after_step hooks. Hooks may return a non-empty guidance string to append as a harness note."""
-    for fn in list(_after_step):
-        try:
-            note = fn(results, msgs, state, ctx)
-            if isinstance(note, str) and note.strip():
-                msgs.append({"role": "user", "content": note.strip()})
-        except Exception:  # noqa: BLE001
-            pass
+def on_stop(bot, reply_text, tools_ran, provider=""):
+    """Run Stop hooks: built-in anti-hallucination guard + user Stop hooks. Returns final reply text."""
+    out = str(reply_text or "")
+    ran = list(tools_ran or ())
+    did_write = any(any(str(t).startswith(p) for p in _WRITE_TOOL_PREFIXES) for t in ran)
+    if not did_write and out and _ACTION_CLAIM_RX.search(out):
+        _record("Stop", "hallucination_guard", "flagged unverified action claim")
+        out = out.rstrip() + "\n\n*(Heads-up: no calendar/PC tool actually ran on this turn — tell me to retry if you want me to execute it.)*"
+    _, shell_notes = _run_shell_hooks(
+        "Stop",
+        {"event": "Stop", "bot": bot, "text": out[:2000], "tools_ran": ran, "provider": provider},
+    )
+    if shell_notes:
+        out = out.rstrip() + "\n\n" + "\n".join(shell_notes)
+    return out
 
 
-@on_after_step
-def _agent_s_gui_reflection(results, msgs, state, ctx):
-    """Agent S-style GUI reflection: if 3 consecutive GUI actions produce no focus/dialog change,
-    nudge Theta to read exact UI button coordinates with pc_ui_tree or pivot strategy."""
-    gui_res = [(c, ok, text) for c, ok, text in results if c.get("name") in _GUI_TOOLS]
-    if not gui_res:
-        state["gui_stagnant"] = 0
-        return None
-    if any("focus changed:" in str(text) for _c, _ok, text in gui_res):
-        state["gui_stagnant"] = 0
-        return None
-    # Count only if no screenshot or ui_tree was taken in the same step
-    if any(c.get("name") in ("pc_ui_tree", "pc_focus_window") for c, _ok, _t in results):
-        state["gui_stagnant"] = 0
-        return None
-    state["gui_stagnant"] = state.get("gui_stagnant", 0) + 1
-    if state["gui_stagnant"] >= 3 and not state.get("gui_reflected"):
-        state["gui_reflected"] = True
-        state["gui_stagnant"] = 0
-        return (
-            "[reflection] Several consecutive GUI actions ran without changing window/dialog focus. "
-            "Pause and verify: call pc_ui_tree to get exact native button coordinates, take a clean "
-            "pc_screenshot(mode='active', grid=false), or pivot to a keyboard shortcut / pc_run command."
-        )
-    return None
+def status():
+    cfg = load_user_hooks()
+    with _stats_lock:
+        counts = dict(_stats)
+        recent = list(_recent)
+    return {
+        "config_path": str(CONFIG_PATH),
+        "user_agents_md": str(USER_AGENTS_MD),
+        "user_agents_md_active": bool(user_agents_note()),
+        "builtins": ["trim_local_output (PostToolUse)", "sync_on_write (PostToolUse)", "hallucination_guard (Stop)"],
+        "user_hooks": {ev: [h.get("name") or h.get("command") for h in (cfg.get(ev) or []) if isinstance(h, dict)] for ev in EVENTS},
+        "counts": counts,
+        "recent": recent,
+    }
+
+
+def route_hooks(req, start):
+    from .app import HTTPError, respond_json
+    if req.method != "GET":
+        raise HTTPError(405, "method not allowed")
+    return respond_json(start, status())
+
+
+ROUTES = {"/api/hooks": route_hooks}

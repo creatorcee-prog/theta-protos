@@ -519,6 +519,13 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
         hn = scout.notes()
         if hn:
             ctxb = f"{ctxb}\n\n{hn}" if ctxb else hn
+    try:
+        from . import hooks
+        h_note = hooks.on_user_prompt(bot, text, provider=provider)
+        if h_note:
+            ctxb = f"{ctxb}\n\n{h_note}" if ctxb else h_note
+    except Exception:  # noqa: BLE001
+        pass
     msgs = resume or _build(history, text, bot, context=ctxb, lean=is_local)
     info = {"tainted": True} if tainted else {}  # an attached file is outside text: it can't make Theta send
     tctx = {"bot": bot, "user_id": user["id"], "recent_tools": runtime.recent_tools(history),
@@ -658,6 +665,11 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
     if info.get("error"):
         rmeta.update(partial=True, error="the model stopped mid-reply")
         log_row["error"] = info["error"]
+    try:
+        from . import hooks
+        out = hooks.on_stop(bot, out, info.get("tools") or [], provider=log_row.get("provider") or provider)
+    except Exception:  # noqa: BLE001
+        pass
     reply = db.add_message(bot, "assistant", out, rmeta)
     log_row.update(reply_id=reply["id"], chars_out=len(out), ok=not info.get("error"))
     emit("done", reply)
@@ -1727,6 +1739,9 @@ def api(req, start):
         return fn(req, start)
     if p == "/api/events" and m == "GET":
         return events_route(req, start)
+    if p == "/api/hooks" and m == "GET":
+        from . import hooks
+        return hooks.route_hooks(req, start)
     if p == "/api/transcribe" and m == "POST":
         return transcribe_route(req, start)
     if p == "/api/bots" or p.startswith("/api/bots/"):

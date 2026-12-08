@@ -363,7 +363,23 @@ def _run_tools(calls, ctx, emit, info, deadline):
             info["side_effects"] = True
 
         def work(i=i, c=c):
-            results[i] = (c,) + tuple(tools.execute(c["name"], c.get("args") or {}, ctx))
+            bot_id = (ctx or {}).get("bot") or "theta"
+            prov = info.get("provider") or ""
+            try:
+                from . import hooks
+                blocked = hooks.on_pre_tool(bot_id, c["name"], c.get("args") or {}, provider=prov)
+                if blocked:
+                    results[i] = (c, False, f"Blocked by hook: {blocked}")
+                    return
+            except Exception:  # noqa: BLE001
+                pass
+            ok, out_txt = tools.execute(c["name"], c.get("args") or {}, ctx)
+            try:
+                from . import hooks
+                out_txt = hooks.on_post_tool(bot_id, c["name"], c.get("args") or {}, out_txt, provider=prov)
+            except Exception:  # noqa: BLE001
+                pass
+            results[i] = (c, ok, out_txt)
         t = threading.Thread(target=work, name=f"tool-{name}", daemon=True)
         t.start()
         # a tool may ask for longer than the default (research runs several lookups; images take a while)
