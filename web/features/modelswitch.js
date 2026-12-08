@@ -37,18 +37,9 @@
 `;
   document.head.append(style);
 
-  const head = document.querySelector("#chat .chat-head");
-  const btn = $("chat-name");
-  if (!head || !btn) return;
-
-  // Option 1: Embed active model right inside the unified Theta header pill
-  const sub = el("span", "ms-sub");
-  const dot = el("span", "ms-dot");
-  const lbl = el("span", "ms-lbl", "Auto");
-  const chev = el("span", "ms-chev", "▾");
-  sub.append(document.createTextNode("· "), dot, lbl, chev);
-  btn.append(sub);
-  btn.setAttribute("aria-label", "Theta · Switch model");
+  const btn = $("c-model-think");
+  const lbl = $("c-mt-mod");
+  if (!btn || !lbl) return;
 
   const pop = el("div", "ms-pop");
   pop.hidden = true;
@@ -72,7 +63,6 @@
     const prov = (b && (b.model_provider || (b.local_only ? "local" : ""))) || "";
     const name = (b && (b.model_name || (b.local_only ? b.local_model : ""))) || "";
     lbl.textContent = shortName(prov, name);
-    dot.classList.toggle("local", prov === "local");
   }
 
   async function refreshBots() {
@@ -104,9 +94,10 @@
 
   async function openPop() {
     const r = btn.getBoundingClientRect();
-    pop.style.top = Math.min(window.innerHeight - 240, r.bottom + 8) + "px";
-    pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 290)) + "px";
+    pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 292)) + "px";
     pop.style.right = "auto";
+    pop.style.top = "auto";
+    pop.style.bottom = Math.max(12, window.innerHeight - r.top + 8) + "px";
     pop.replaceChildren(el("div", "ms-sec", "Loading models…"));
     pop.hidden = false;
 
@@ -122,6 +113,24 @@
     const curName = (cur && (cur.model_name || (cur.local_only ? cur.local_model : ""))) || "";
 
     pop.replaceChildren();
+    if (window.__thetaThink) {
+      pop.append(el("div", "ms-sec", "Thinking Effort"));
+      const row = el("div", null);
+      row.style.cssText = "display:flex;gap:4px;padding:2px 6px 6px;";
+      const curEff = window.__thetaThink.get();
+      for (const [val, text] of window.__thetaThink.cycle) {
+        const eb = el("button", "ms-item" + (val === curEff ? " on" : ""), text);
+        eb.type = "button";
+        eb.style.cssText = "flex:1;justify-content:center;padding:5px 4px;font-size:11.5px;";
+        eb.addEventListener("click", () => {
+          window.__thetaThink.set(val);
+          row.querySelectorAll("button").forEach(x => x.classList.remove("on"));
+          eb.classList.add("on");
+        });
+        row.append(eb);
+      }
+      pop.append(row);
+    }
     const addItem = (title, sub, prov, name) => {
       const b = el("button", "ms-item");
       b.type = "button";

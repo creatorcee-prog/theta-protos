@@ -1347,28 +1347,27 @@
   // grows with what you type (up to about six lines); the send arrow shows when there's something to send, the
   // mic and voice button when there isn't. Long-press the arrow to send with an effect.
   const form = $("composer"), ta = $("c-text");
-  // Quick Thinking/Reasoning pill inside Option 1's clean bottom-left composer toolbar
-  const THINK_CYCLE = [["auto", "Auto"], ["low", "Low"], ["medium", "Med"], ["high", "High"], ["off", "Off"]];
+  // Thinking effort state (rendered inline inside the combined Model + Effort selector in the composer)
+  const THINK_CYCLE = [["auto", "Auto"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["off", "Off"]];
   let thinkVal = store("theta:think:" + BOT) || "auto";
-  const thinkBtn = el("button", "c-think"); thinkBtn.type = "button";
   const paintThink = () => {
     const pair = THINK_CYCLE.find(x => x[0] === thinkVal) || THINK_CYCLE[0];
-    thinkBtn.textContent = "⚡ " + pair[1];
-    thinkBtn.classList.toggle("on", thinkVal === "high");
-    thinkBtn.classList.toggle("off", thinkVal === "off");
-    thinkBtn.title = "Click to adjust model thinking/reasoning effort for " + agentName();
+    const effEl = $("c-mt-eff");
+    if (effEl) effEl.textContent = pair[1];
   };
-  thinkBtn.addEventListener("click", () => {
-    const idx = THINK_CYCLE.findIndex(x => x[0] === thinkVal);
-    thinkVal = THINK_CYCLE[(idx + 1) % THINK_CYCLE.length][0];
-    store("theta:think:" + BOT, thinkVal);
-    paintThink();
-    if (!S.demo) post("/api/bots/" + encodeURIComponent(BOT), {think_effort: thinkVal}).catch(() => {});
-  });
+  window.__thetaThink = {
+    get: () => thinkVal,
+    set: (v) => {
+      thinkVal = v || "auto";
+      store("theta:think:" + BOT, thinkVal);
+      paintThink();
+      if (!S.demo) post("/api/bots/" + encodeURIComponent(BOT), {think_effort: thinkVal}).catch(() => {});
+    },
+    cycle: THINK_CYCLE,
+  };
   paintThink();
-  const cLeft = $("c-left");
-  if (cLeft) cLeft.append(thinkBtn);
-  else { const sendEl = $("c-send"); if (sendEl && sendEl.parentNode) sendEl.parentNode.insertBefore(thinkBtn, sendEl); }
+  const spaceBtn = $("c-space-btn");
+  if (spaceBtn) spaceBtn.addEventListener("click", () => { if (window.Theta && Theta.go) Theta.go("workspaces"); else go(Object.assign({}, cur(), {sheet: "projects"})); });
   requestAnimationFrame(renderLater);  // messages still queued from before a reload
   const queue = []; // photos waiting in the composer: {blob, view, type}
   function sizeTa() {
