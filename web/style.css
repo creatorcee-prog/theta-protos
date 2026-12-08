@@ -1282,8 +1282,12 @@ html, body, #app, #home, #chat, .sheet.full, .sheet.full > .sheet-body, .setting
   border-radius: 7px !important;
   font-size: 13px !important;
   font-weight: 500 !important;
-  line-height: 1 !important;
+  line-height: 1.35 !important;
   color: rgba(255, 255, 255, .82) !important;
+}
+#chat .c-mt-mod, #chat .c-mt-eff {
+  line-height: 1.35 !important;
+  padding: 1px 0 !important;
 }
 #chat .c-mt-ico {
   display: inline-flex !important;
@@ -1375,3 +1379,26 @@ select, .ag-f select, .ag-f input, .ag-f textarea, .st-row select, .st-row input
 }
 /* Send arrow points to 3 o'clock (right) */
 .c-btn.send .ic-up, .hc-send .hc-up { transform: rotate(90deg); }
+
+/* Razor-thin minimal line scrollbars across Chat, Home, Sheets & popovers */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, .18) transparent;
+}
+*::-webkit-scrollbar {
+  width: 3px;
+  height: 3px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, .18);
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, .36);
+}
+*::-webkit-scrollbar-button {
+  display: none;
+}
