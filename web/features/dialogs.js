@@ -27,16 +27,21 @@
   const focusables = e => [...e.querySelectorAll(FOCUSABLE)].filter(x => x.offsetParent !== null && !x.closest("[hidden]"));
 
   const DESK_SPLIT = matchMedia("(min-width: 1000px) and (min-height: 520px)");
+  const isCenterPane = el => !!(el && DESK_SPLIT.matches && el.classList.contains("sheet") && el.classList.contains("full"));
   function setInert() {  // the chat menu isn't modal (a tap outside closes it), so it never makes anything inert
+    for (let i = open.length - 1; i >= 0; i--) {
+      if (!open[i].el.isConnected || open[i].el.hidden) open.splice(i, 1);
+    }
     const modal = [...open].reverse().find(o => o.el.id !== "menu");
     const top = modal ? modal.el : null;
-    const keepChatLive = !!(top && DESK_SPLIT.matches && top.classList.contains("sheet") && top.classList.contains("full"));
+    const keepChatLive = isCenterPane(top);
     for (const c of app.children) {
       if (c.id === "scrim" || c.classList.contains("toast")) continue;
       if (keepChatLive && c.id === "chat") { c.inert = false; continue; }
       c.inert = !!top && !(c === top || c.contains(top));
     }
   }
+  DESK_SPLIT.addEventListener("change", setInert);
   function opened(e) {
     if (open.some(o => o.el === e)) return;
     // a sheet re-opened inside a drag fling's window: cancel the pending close
@@ -46,6 +51,7 @@
     setInert();
     requestAnimationFrame(() => {
       if (e.hidden || e.contains(document.activeElement)) return;
+      if (isCenterPane(e) && document.activeElement && document.activeElement.closest("#chat")) return;
       const first = e.id === "menu" ? e.querySelector("[role=menuitem]") : (e.querySelector("[autofocus]") || focusables(e)[0]);
       if (first) first.focus(focusOpt());
       else { if (!e.hasAttribute("tabindex")) e.tabIndex = -1; e.focus(focusOpt()); }
@@ -90,15 +96,10 @@
   // VoiceOver with it. Put it on the sheet's first control instead.
   function keepFocus() {
     const modal = [...open].reverse().find(o => o.el.id !== "menu");
-    if (!modal) return;
+    if (!modal || isCenterPane(modal.el)) return;
     requestAnimationFrame(() => {
       const a = document.activeElement, e = modal.el;
-      if (e.hidden) return;
-      // On desktop split view, #chat and desktop chrome stay live alongside full sheets: never steal focus from them
-      const keepChatLive = DESK_SPLIT.matches && e.classList.contains("sheet") && e.classList.contains("full");
-      if (keepChatLive && a && a !== document.body && !a.closest("[hidden]") && a.offsetParent !== null) {
-        if (a.closest("#chat, #ds-modular, #ds-rail, #ds-titlebar, #ds-search-modal")) return;
-      }
+      if (e.hidden || isCenterPane(e)) return;
       if (a && a !== document.body && e.contains(a) && !a.closest("[hidden]") && a.offsetParent !== null) return;
       const f = focusables(e)[0];
       if (f) f.focus(focusOpt());
@@ -112,11 +113,11 @@
     if (!top) return;
     if (ev.key === "Escape" && !ev.defaultPrevented) {
       if (document.getElementById("msgbar") && !document.getElementById("msgbar").hidden) return;  // its own handler
+      if (isCenterPane(top) && document.activeElement && document.activeElement.closest("#chat")) return;
       ev.preventDefault(); close(top); return;
     }
     if (ev.key === "Tab" && top.id !== "menu") {  // keep Tab inside the top overlay
-      const keepChatLive = DESK_SPLIT.matches && top.classList.contains("sheet") && top.classList.contains("full");
-      if (keepChatLive && document.activeElement && document.activeElement.closest("#chat, #ds-modular, #ds-rail")) return;
+      if (isCenterPane(top) && document.activeElement && document.activeElement.closest("#chat, #ds-modular, #ds-rail")) return;
       const f = focusables(top); if (!f.length) return;
       const i = f.indexOf(document.activeElement);
       if (ev.shiftKey && (i <= 0)) { ev.preventDefault(); f[f.length - 1].focus(); }

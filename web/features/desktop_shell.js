@@ -422,8 +422,11 @@ html.ds-frameless #app {
     root.classList.toggle("ds-chat-closed", !chatOpen);
     root.classList.toggle("ds-mod-open", modOpen);
     root.classList.toggle("ds-rail-wide", railExpanded);
-    root.style.setProperty("--ds-chat-w", chatOpen ? chatW + "px" : "0px");
-    root.style.setProperty("--ds-mod-w", modOpen ? modW + "px" : "0px");
+    const cw = chatOpen ? chatW : 0;
+    const mw = modOpen ? modW : 0;
+    root.style.setProperty("--ds-chat-w", cw + "px");
+    root.style.setProperty("--ds-mod-w", mw + "px");
+    root.style.setProperty("--ds-right", (cw + mw) + "px");
     if (chatRailBtn) chatRailBtn.classList.toggle("on", chatOpen);
     if (modRailBtn) modRailBtn.classList.toggle("on", modOpen);
     if (expandRailBtn) {

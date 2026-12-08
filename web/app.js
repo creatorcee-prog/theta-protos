@@ -365,7 +365,7 @@
     scroller.scrollTo({top: scroller.scrollHeight, behavior: smooth && !REDUCE.matches ? "smooth" : "auto"});
     jump.hidden = true; stick = true;
   }
-  function follow(smooth) { if (view !== "chat") return; if (stick) toBottom(smooth); else jump.hidden = false; }
+  function follow(smooth) { if (view !== "chat" && !WIDE.matches) return; if (stick) toBottom(smooth); else jump.hidden = false; }
   scroller.addEventListener("scroll", () => {
     if (performance.now() > autoScroll) { stick = distBottom() < 90; if (stick) jump.hidden = true; }
     if (scroller.scrollTop < 160) loadEarlier();
@@ -965,7 +965,7 @@
       if (opts.now && !imgs.length && !sendFiles.length) return steer(text, opts);
       enqueue(text, opts); return null;
     }
-    if (view !== "chat") go({v: "chat"});
+    if (!WIDE.matches && view !== "chat") go({v: "chat"});
     const w = thread.querySelector('[data-key="welcome"]'); if (w) w.remove();
     dock("retry", null);
     // "Try again" reuses the id: if the server did get the first send (the stream dropped mid-answer), it hands back
@@ -1811,7 +1811,7 @@
     } else bn.hidden = true;
   }
   function openChat(id) {
-    if (view !== "chat") go({v: "chat"});
+    if (!WIDE.matches && view !== "chat") go({v: "chat"});
     if (id != null) focusMsg(id);
   }
   async function focusMsg(id) {
