@@ -418,9 +418,8 @@ def _ollama_gen(provider, model, messages, max_tokens, tools=None, usage=None, t
                 if m.get("role") == "user":
                     last_user = str(m.get("content") or "").strip()
                     break
-            complex_rx = r"\b(code|debug|fix|build|plan|analy[sz]e|compare|explain|prove|calculate|solve|refactor|design|architect|step by step|think|reason|research|search|write a |script|function|error|bug)\b"
-            has_tools = bool(tools and tool_choice != "none")
-            is_complex = (len(last_user) > 160) or bool(re.search(complex_rx, last_user, re.I)) or (eff == "auto" and has_tools and len(last_user) > 45)
+            complex_rx = r"\b(code|debug|fix|build|plan|analy[sz]e|compare|explain|prove|calculate|solve|refactor|design|architect|step by step|think|reason|research|write a |script|function|error|bug)\b"
+            is_complex = (len(last_user) > 220) or bool(re.search(complex_rx, last_user, re.I))
             body["think"] = is_complex
     resp = _post(provider, url, {}, body, max(float(timeout or 0), 300.0))
     _set_usage(usage)

@@ -504,10 +504,42 @@ GROUPS = [(r"\b(e-?mails?|gmail|inbox|unsubscribe|newsletters?|drafts?|repl(y|ie
           (r"\b(chip|skill|playbook)\b", ("chip_save",))]
 
 
-def pick_tools(text, extra=()):
+LEAN_CORE = (
+    "web_search", "remind_me", "reminders", "calendar_list", "calendar_add", "calendar_move", "calendar_delete",
+    "memory_edit", "history_search", "weather", "load_tools",
+)
+
+
+def pick_tools(text, extra=(), lean=False):
     """The tool names a turn starts with: CORE, the groups its words call for, each feature's RELEVANT tools,
-    and `extra` (tools the last turns used)."""
+    and `extra` (tools the last turns used). When `lean=True` (local 14B-30B models), keeps a tight ~14-22 tool
+    set so the model stays fast and accurate instead of drowning in 70 schemas."""
     _ext()
+    if lean:
+        names = list(LEAN_CORE)
+        try:
+            from . import desktop_tools
+            if desktop_tools.enabled():
+                names += ("pc_open", "pc_run", "pc_screenshot", "pc_act", "pc_get_attention")
+        except Exception:  # noqa: BLE001
+            pass
+        t = str(text or "")
+        for rx, grp in GROUPS:
+            if re.search(rx, t, re.I):
+                names.extend(grp)
+        if re.search(r"\b(vault|obsidian|note|notes|markdown)\b", t, re.I):
+            names.extend(("obsidian_search", "obsidian_read", "obsidian_add"))
+        if re.search(r"\b(browse|scrape|website|webpage|fill out|sign in|login|book|reserve)\b", t, re.I):
+            names.extend(("browse_open", "browse_act", "browse_screenshot"))
+        if re.search(r"\b(file|folder|directory|read|write|clipboard|window|draw|paint|click|type)\b", t, re.I):
+            names.extend(("pc_list_dir", "pc_read_file", "pc_write_file", "pc_windows", "pc_focus_window", "pc_mouse_stroke"))
+        names.extend(extra or ())
+        seen, out = set(), []
+        for n in names:
+            if n in BY_NAME and n not in seen:
+                seen.add(n)
+                out.append(n)
+        return out
     names = list(CORE)
     # On local desktop (PROTOS_DESKTOP_TOOLS=1), advertise the best desktop & Obsidian tools up front
     # so agents never waste steps discovering them or forget pc_act / pc_mouse_stroke / pc_get_attention.

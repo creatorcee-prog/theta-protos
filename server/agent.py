@@ -583,7 +583,8 @@ def run(route, messages, emit, info=None, ctx=None, on_tool_start=None, max_step
     # progressive disclosure: start with the core tools and the ones this message's words call for; load_tools adds
     # more for the next step (an 11k-token tool list on every step was most of a turn's cost)
     # (the user's own words: the last user turn also carries the context block, whose words would match everything)
-    active = tools.pick_tools(ctx.get("user_text") or _last_user_text(messages), ctx.get("recent_tools") or ())
+    is_local = (getattr(route, "provider", "") == "local")
+    active = tools.pick_tools(ctx.get("user_text") or _last_user_text(messages), ctx.get("recent_tools") or (), lean=is_local)
     if ctx.get("routine") or ctx.get("all_tools"):  # unattended (a routine): nobody can steer it, so give it everything
         active = [t["name"] for t in tools.TOOLS]
     try:  # an agent limited to some apps never sees the tools of the others (server/agents.py)
