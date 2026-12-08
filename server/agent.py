@@ -605,28 +605,15 @@ def run(route, messages, emit, info=None, ctx=None, on_tool_start=None, max_step
     deadline = time.monotonic() + turn_seconds
     cands = list(getattr(route, "candidates", ()) or [(route.provider, route.model)])
     cands = [c for c in cands if models.supports_tools(c[0])] or cands
-    # Local Ollama models (14B-35B) degrade and slow down on cold prefill when sent 20+ turns or 45+ tool schemas.
-    # Keep history to the last 10 messages and a razor-sharp ~12-tool subset (other tools remain via load_tools).
+    # Local Ollama models (14B-35B) degrade on 20+ turns; keep history to last 10 messages.
+    # Tool selection is already kept compact (~14-20 matched tools) by tools.pick_tools(..., lean=True).
     if cands and cands[0][0] == "local":
         sys_m = [m for m in msgs if m.get("role") == "system"]
         non_sys = [m for m in msgs if m.get("role") != "system"]
         if len(non_sys) > 10:
             msgs = sys_m + non_sys[-10:]
-    if cands and cands[0][0] == "local" and len(active) > 14 and not ctx.get("all_tools"):
-        _local_keep = [
-            "pc_run", "pc_open", "pc_windows", "pc_focus_window", "pc_ui_tree",
-            "pc_screenshot", "pc_act", "pc_mouse_stroke", "pc_get_attention",
-            "obsidian_search", "memory_edit", "web_search", "load_tools",
-        ]
-        recent = list(ctx.get("recent_tools") or ())
-        compact = []
-        for n in _local_keep + recent:
-            if n in active and n not in compact:
-                compact.append(n)
-            if len(compact) >= 14:
-                break
-        if compact:
-            active[:] = compact
+        if len(active) > 22 and not ctx.get("all_tools"):
+            active[:] = active[:22]
     ci = 0
     cleaner = persona.Cleaner()
     state = {"sep": False, "hold": "", "held": on_note is not None, "notes": 0, "seen_notes": set(), "rolling": 0, "summing": False, "over": False}
