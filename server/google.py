@@ -801,8 +801,12 @@ def _calendar_add(args, ctx):
         tail = f" Link: {e.get('htmlLink', '')}" if e.get("htmlLink") else ""
     else:
         eid = "t:" + secrets.token_hex(6)
+        tag = _oneline(args.get("tag") or "", 32)
+        col = str(args.get("color") or "").strip()
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", col):
+            col = "#ff9f5a" if re.search(r"\b(work|shift|depot)\b", body["summary"], re.I) else "#4fd3ff"
         ev = {"id": eid, "title": body["summary"], "start": start_iso, "end": end_iso,
-              "location": body.get("location") or ""}
+              "location": body.get("location") or "", "tag": tag, "color": col}
         cur = db.get_setting("calendar_local") or []
         db.set_setting("calendar_local", (cur + [ev])[-500:])
         cal_name = "Theta"

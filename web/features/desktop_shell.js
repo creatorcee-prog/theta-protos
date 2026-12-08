@@ -1238,6 +1238,7 @@ html.ds-frameless #app {
   markRail();
   refreshVantageDot();
   renderHomeWidgets();
+  T.on("sync", () => renderHomeWidgets());
   setInterval(refreshVantageDot, 240000);
   setInterval(renderHomeWidgets, 300000);
 })();

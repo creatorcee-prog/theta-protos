@@ -35,7 +35,7 @@ MAX_SUBS = 20
 TICK_EVERY = 300
 LOOKAHEAD = 2 * 3600
 LEAD = 35 * 60          # a heads-up goes out once an event is this close
-GOOGLE_COLOR, LOCAL_COLOR = "#4fd3ff", "#b18cff"
+GOOGLE_COLOR, LOCAL_COLOR = "#b18cff", "#4fd3ff"
 PALETTE = ["#ffb35c", "#7be08a", "#ff7aa8", "#ffd84f", "#5b7cff", "#5ce1c9", "#ff8f6b"]
 
 _cache = {}
@@ -509,7 +509,8 @@ def _local_events(lo, hi):
         except (KeyError, ValueError, TypeError):
             continue
         if _key(en) > lo and _key(s) < hi:
-            out.append(dict(e, source="Theta", color=LOCAL_COLOR, all_day=not isinstance(s, datetime.datetime)))
+            col = e.get("color") if isinstance(e.get("color"), str) and re.fullmatch(r"#[0-9a-fA-F]{6}", e["color"]) else LOCAL_COLOR
+            out.append(dict(e, source="Theta", color=col, tag=(e.get("tag") or ""), all_day=not isinstance(s, datetime.datetime)))
     return out
 
 
@@ -649,9 +650,36 @@ def route_events(req, start):
             raise HTTPError(404, "only events added in Theta (not Google's or a link's) can be removed here")
         db.set_setting(LOCAL, left)
         return respond_json(start, {"ok": True})
+    if req.method == "PATCH":
+        body = req.json() or {}
+        eid = str(body.get("id") or "")
+        cur = db.get_setting(LOCAL) or []
+        found = None
+        for e in cur:
+            if e.get("id") == eid:
+                if "tag" in body:
+                    e["tag"] = re.sub(r"\s+", " ", str(body.get("tag") or "")).strip()[:32]
+                if "color" in body:
+                    c = str(body.get("color") or "").strip()
+                    if re.fullmatch(r"#[0-9a-fA-F]{6}", c):
+                        e["color"] = c
+                if "title" in body and str(body.get("title") or "").strip():
+                    e["title"] = re.sub(r"\s+", " ", str(body["title"])).strip()[:200]
+                found = e
+                break
+        if not found:
+            raise HTTPError(404, "only events kept in Theta can be edited here")
+        db.set_setting(LOCAL, cur)
+        try:
+            from . import app
+            app.broadcast_event("sync", {"reason": "calendar"})
+        except Exception:  # noqa: BLE001
+            pass
+        return respond_json(start, {"ok": True, "event": found})
     if req.method != "POST":
         raise HTTPError(405, "method not allowed")
-    args = _event_args(req.json())
+    raw_body = req.json() or {}
+    args = _event_args(raw_body)
     if _gconnected():
         try:
             e = _google().add_event(args)
@@ -664,11 +692,20 @@ def route_events(req, start):
         en = st + datetime.timedelta(minutes=args["duration_minutes"])
     else:
         en = st + datetime.timedelta(days=1)
+    tag = re.sub(r"\s+", " ", str(raw_body.get("tag") or "")).strip()[:32]
+    col = str(raw_body.get("color") or "").strip()
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", col):
+        col = LOCAL_COLOR
     ev = {"id": "t:" + secrets.token_hex(6), "title": args["title"], "start": _iso(st), "end": _iso(en),
-          "location": args.get("location", "")}
+          "location": args.get("location", ""), "tag": tag, "color": col}
     cur = db.get_setting(LOCAL) or []
     db.set_setting(LOCAL, (cur + [ev])[-500:])
-    return respond_json(start, {"ok": True, "where": "theta", "id": ev["id"]})
+    try:
+        from . import app
+        app.broadcast_event("sync", {"reason": "calendar"})
+    except Exception:  # noqa: BLE001
+        pass
+    return respond_json(start, {"ok": True, "where": "theta", "id": ev["id"], "event": ev})
 
 
 def nudges_on():

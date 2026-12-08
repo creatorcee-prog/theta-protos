@@ -83,6 +83,20 @@
 #calendar .cal-sub .cal-what span { display: block; color: var(--muted); font-size: var(--fs-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #calendar .cal-note { color: var(--muted); font-size: var(--fs-sm); margin: 6px 2px; }
 #calendar .cal-menu { font-size: 20px; font-weight: 700; line-height: 1; padding-bottom: 2px; }
+#calendar .cal-sun { display: flex; justify-content: center; gap: 16px; font-size: 11.5px; color: var(--muted); margin: -2px 0 10px; font-variant-numeric: tabular-nums; }
+#calendar .cal-sun span { display: inline-flex; align-items: center; gap: 6px; }
+#calendar .cal-sun i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+#calendar .cal-swatches { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#calendar .cal-sw { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; flex: none; padding: 0; }
+#calendar .cal-sw.on { border-color: #fff; transform: scale(1.1); }
+#calendar .cal-hex { width: 88px !important; flex: none !important; height: 34px !important; font-family: ui-monospace, monospace; font-size: 12px !important; text-transform: uppercase; }
+#calendar .cal-tag-presets { display: flex; gap: 6px; flex-wrap: wrap; }
+#calendar .cal-tp { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--fill-2); background: #000; color: var(--muted); font-size: 11.5px; font-weight: 600; cursor: pointer; }
+#calendar .cal-tp.on { border-color: var(--accent); color: var(--accent); background: rgba(79,211,255,.12); }
+#calendar .cal-dot.edit { cursor: pointer; }
+#calendar .cal-tag.edit { cursor: pointer; }
+#calendar .cal-edit-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; margin: -4px 0 8px; border-radius: var(--r-m); background: #111115; border: 1px solid var(--fill-2); }
+#calendar .cal-edit-bar input[type=text] { flex: 1 1 110px; min-width: 0; height: 34px; border-radius: 10px; border: 1px solid var(--fill-2); background: #000; color: var(--text); padding: 0 10px; font-size: 12.5px; }
 `;
     document.head.append(css);
 
@@ -174,6 +188,7 @@
     const dialWrap = el("div", "cal-dial"), dialCv = el("canvas"); dialCv.setAttribute("aria-hidden", "true");
     const dialC = el("div", "cal-dial-c"), dialSmall = el("small"), dialTitle = el("b"), dialPill = el("span", "cal-dial-pill");
     dialC.append(dialSmall, dialTitle, dialPill); dialWrap.append(dialCv, dialC);
+    const sunStrip = el("div", "cal-sun");
     // the month grid (Month view): MON–SUN header + 6 weeks of day cells
     const monthWrap = el("div"), mhead = el("div", "cal-mhead"), mgrid = el("div", "cal-mgrid");
     for (const d of ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]) mhead.append(el("span", null, d));
@@ -183,7 +198,7 @@
     const note = el("p", "cal-note");
     const subsHead = el("h3", "sec", "Calendar links"), subsBox = el("div", "group"), subsNote = el("p", "fine",
       "Add a calendar's ICS or webcal link (school, sports, a shared calendar). Read-only; refreshed every 15 minutes.");
-    body.append(nav, seg, strip, dialWrap, monthWrap, form, agenda, note, subsHead, subsNote, subsBox);
+    body.append(nav, seg, strip, dialWrap, sunStrip, monthWrap, form, agenda, note, subsHead, subsNote, subsBox);
 
     const shift = n => {
       if (mode === "month") { monthCursor = new Date(monthCursor.getFullYear(), monthCursor.getMonth() + n, 1); }
@@ -215,36 +230,75 @@
       const s = new Date(e.start), en = new Date(e.end || e.start), d0 = new Date(d.getFullYear(), d.getMonth(), d.getDate()), d1 = addDays(d0, 1);
       return (s < d1 && en > d0) || (s >= d0 && s < d1);
     }
-    // ---- the 24-hour Dot-Dial ------------------------------------------------------------
-    // One ring of 48 dots (midnight at the top, clockwise, 3-hour marks bigger); the dots an event
-    // covers glow in that event's color, and a white dot marks now. The center text is DOM, laid
-    // over the canvas, so it stays crisp. Dots.js may load after this file, so the widget is
-    // attached lazily and the draw falls back to plain arcs without it.
+    // ---- NOAA solar sunrise/sunset for user's location (defaults to Saint George, UT: 37.1041, -113.5841)
+    let userLat = 37.1041, userLon = -113.5841;
+    const SOLAR = { dayDot: "#f5b95e", nightDot: "#3d557d", dawnDot: "#ff9b54", duskDot: "#7d8cff",
+      dayArc: "rgba(245,185,94,0.24)", nightArc: "rgba(61,85,125,0.16)" };
+    const EVENT_SWATCHES = ["#4fd3ff", "#ff9f5a", "#3fe6a8", "#b18cff", "#ff6b8b", "#ffd166"];
+    const TAG_PRESETS = ["Shift", "Focus", "Gym", "Personal", "Errand"];
+    function solarTimes(d) {
+      const start = new Date(d.getFullYear(), 0, 0);
+      const doy = Math.floor((d - start) / 86400000);
+      const rad = Math.PI / 180;
+      const decl = 23.44 * rad * Math.sin(2 * Math.PI * (284 + doy) / 365);
+      const latR = userLat * rad;
+      const cosH = Math.max(-1, Math.min(1, (Math.cos(90.833 * rad) - Math.sin(latR) * Math.sin(decl)) / (Math.cos(latR) * Math.cos(decl))));
+      const H = Math.acos(cosH) / rad; // degrees
+      const B = 2 * Math.PI * (doy - 81) / 365;
+      const eot = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B); // minutes
+      const tzOff = -d.getTimezoneOffset() / 60; // local hours from UTC
+      const noon = 720 - 4 * userLon - eot + tzOff * 60;
+      return { sr: Math.max(0, Math.min(1439, Math.round(noon - 4 * H))), ss: Math.max(0, Math.min(1439, Math.round(noon + 4 * H))) };
+    }
+    function fmtMins(m) {
+      const h24 = Math.floor(m / 60) % 24, mm = m % 60;
+      return `${h24 % 12 || 12}:${pad(mm)} ${h24 >= 12 ? "PM" : "AM"}`;
+    }
+
+    // ---- the 24-hour Dot-Dial (Solar Quiet Matrix A1) ------------------------------------
     let dialWidget = null;
     function drawDial(g, t, W, H) {
       const D = window.ThetaDots, cx = W / 2, cy = H / 2, R = Math.min(W, H) / 2 - 36;
       const N = 48, todays = events.filter(e => onDay(e, day) && !e.all_day);
       const ang = mins => (mins / 1440) * Math.PI * 2 - Math.PI / 2; // midnight at the top, clockwise
+      const sol = solarTimes(day), srA = ang(sol.sr), ssA = ang(sol.ss);
+      // Faint solar arcs (daylight vs nighttime allocation)
+      g.lineWidth = 3;
+      g.beginPath(); g.arc(cx, cy, R - 13, srA, ssA); g.strokeStyle = SOLAR.dayArc; g.stroke();
+      g.beginPath(); g.arc(cx, cy, R - 13, ssA, srA + Math.PI * 2); g.strokeStyle = SOLAR.nightArc; g.stroke();
       g.font = "500 12px -apple-system, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
       const labels = ["12a", "3a", "6a", "9a", "12p", "3p", "6p", "9p"];
-      for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2 - Math.PI / 2;
-        g.fillStyle = "rgba(255,255,255,.45)"; g.fillText(labels[k], cx + Math.cos(a) * (R + 22), cy + Math.sin(a) * (R + 22)); }
+      for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2 - Math.PI / 2, m = k * 180;
+        g.fillStyle = (m >= sol.sr && m <= sol.ss) ? "rgba(255,255,255,.68)" : "rgba(255,255,255,.34)";
+        g.fillText(labels[k], cx + Math.cos(a) * (R + 22), cy + Math.sin(a) * (R + 22)); }
+      const d0 = new Date(day.getFullYear(), day.getMonth(), day.getDate()), d1 = addDays(d0, 1);
       for (let i = 0; i < N; i++) {
         const mins = i * (1440 / N), a = ang(mins), x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R, major = i % 6 === 0;
         let color = null, evStart = 0;
         for (const e of todays) {
-          const s = new Date(e.start), en = new Date(e.end || e.start), sm = s.getHours() * 60 + s.getMinutes();
-          let em = en.getHours() * 60 + en.getMinutes();
-          if (en > s && (en.getDate() !== s.getDate() || en.getMonth() !== s.getMonth() || en.getFullYear() !== s.getFullYear())) em = 1440;
-          if (mins >= sm && mins < em) { color = e.color || "#888"; evStart = sm; break; }
+          const s = new Date(e.start), en = new Date(e.end || e.start);
+          const sm = s < d0 ? 0 : (s.getHours() * 60 + s.getMinutes());
+          const em = en >= d1 ? 1440 : (en.getHours() * 60 + en.getMinutes());
+          if (mins >= sm && mins < em) { color = e.color || "#4fd3ff"; evStart = sm; break; }
         }
         if (color) {
-          // an event's dots breathe softly, phased by when the event starts
           const br = D && D.breath ? D.breath(t - (evStart / 1440) * 5.5) : 1, rr = (major ? 5.5 : 5) * (1 + .12 * br);
           if (D && D.glowDot) D.glowDot(g, x, y, rr, color, .8 + .2 * br);
-          else { g.fillStyle = color; g.globalAlpha = .8 + .2 * br; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; } }
-        else { g.fillStyle = major ? "rgba(255,255,255,.55)" : "rgba(255,255,255,.28)";
-          g.beginPath(); g.arc(x, y, major ? 4 : 2.6, 0, Math.PI * 2); g.fill(); }
+          else { g.fillStyle = color; g.globalAlpha = .8 + .2 * br; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; }
+        } else {
+          const isDay = mins >= sol.sr && mins < sol.ss;
+          g.fillStyle = isDay ? SOLAR.dayDot : SOLAR.nightDot;
+          g.globalAlpha = isDay ? (major ? 0.82 : 0.48) : (major ? 0.62 : 0.34);
+          g.beginPath(); g.arc(x, y, major ? 4 : 2.6, 0, Math.PI * 2); g.fill();
+          g.globalAlpha = 1;
+        }
+      }
+      // Two glowing horizon marker dots: Sunrise & Sunset
+      for (const [m, col] of [[sol.sr, SOLAR.dawnDot], [sol.ss, SOLAR.duskDot]]) {
+        const a = ang(m), x = cx + Math.cos(a) * (R - 13), y = cy + Math.sin(a) * (R - 13);
+        if (D && D.glowDot) D.glowDot(g, x, y, 4.4, col, 1);
+        else { g.fillStyle = col; g.beginPath(); g.arc(x, y, 4.4, 0, Math.PI * 2); g.fill(); }
+        g.fillStyle = "#fff"; g.beginPath(); g.arc(x, y, 1.5, 0, Math.PI * 2); g.fill();
       }
       // now: a white dot on the ring when looking at today, with a calm continuous
       // radar halo — one ring expands and fades on a 2.4 s cycle (drawn once, still,
@@ -306,7 +360,16 @@
       const today = ymd(new Date());
       segDay.setAttribute("aria-pressed", String(mode === "day"));
       segMonth.setAttribute("aria-pressed", String(mode === "month"));
-      strip.hidden = mode !== "day"; dialWrap.hidden = mode !== "day"; monthWrap.hidden = mode !== "month";
+      strip.hidden = mode !== "day"; dialWrap.hidden = mode !== "day"; sunStrip.hidden = mode !== "day"; monthWrap.hidden = mode !== "month";
+      if (mode === "day") {
+        const sol = solarTimes(day), dur = sol.ss - sol.sr;
+        sunStrip.replaceChildren();
+        const s1 = el("span"), i1 = el("i"); i1.style.background = SOLAR.dawnDot; i1.style.boxShadow = `0 0 8px ${SOLAR.dawnDot}`;
+        s1.append(i1, document.createTextNode(`Sunrise ${fmtMins(sol.sr)}`));
+        const s2 = el("span"), i2 = el("i"); i2.style.background = SOLAR.duskDot; i2.style.boxShadow = `0 0 8px ${SOLAR.duskDot}`;
+        s2.append(i2, document.createTextNode(`Sunset ${fmtMins(sol.ss)} · ${Math.floor(dur / 60)}h ${dur % 60}m`));
+        sunStrip.append(s1, s2);
+      }
       if (mode === "month") {
         label.textContent = monthCursor.toLocaleDateString([], {month: "long", year: "numeric"});
         const [start] = monthRange();
@@ -365,11 +428,13 @@
       for (const p of info.problems || []) notes.push(p + ".");
       note.textContent = notes.join(" ");
     }
+    let editingId = null;
     function row(e) {
+      const wrap = el("div");
       const r = el("div", "cal-ev"), dot = el("span", "cal-dot");
-      // tapping an event ripples the Dot-Dial's ring (day view); the row itself stays display-only
+      const isLocal = String(e.id || "").startsWith("t:");
       r.addEventListener("click", () => ripple());
-      dot.style.background = e.color || "#888"; dot.style.boxShadow = `0 0 8px ${e.color || "#888"}`;
+      dot.style.background = e.color || "#4fd3ff"; dot.style.boxShadow = `0 0 8px ${e.color || "#4fd3ff"}`;
       const when = el("div", "cal-when");
       if (e.all_day) when.textContent = "All day";
       else {
@@ -380,16 +445,47 @@
       }
       const what = el("div", "cal-what"); what.append(when, el("b", null, e.title || "(no title)"));
       r.append(dot, what);
-      const tag = [e.location, e.source].filter(Boolean).join(" · ");
-      if (tag) r.append(el("span", "cal-tag", tag));
-      if (String(e.id || "").startsWith("t:")) { // kept in Theta, so it can be removed here
+      const tagTxt = [e.tag, e.location, e.tag ? "" : e.source].filter(Boolean).join(" · ");
+      const tagEl = el("span", "cal-tag" + (isLocal ? " edit" : ""), tagTxt || (isLocal ? "+ Tag" : ""));
+      if (tagTxt || isLocal) r.append(tagEl);
+      if (isLocal) {
+        dot.classList.add("edit"); dot.title = "Change color & tag";
+        const toggleEdit = ev => { ev.stopPropagation(); editingId = (editingId === e.id ? null : e.id); render(); };
+        dot.addEventListener("click", toggleEdit);
+        tagEl.addEventListener("click", toggleEdit);
         const x = el("button", "cal-x"); x.type = "button"; x.setAttribute("aria-label", "Remove " + (e.title || "event")); x.append(svg("i-close"));
-        x.addEventListener("click", async () => {
+        x.addEventListener("click", async ev => {
+          ev.stopPropagation();
           try { await T.api("/api/calendar/events?id=" + encodeURIComponent(e.id), {method: "DELETE"}); load(); } catch (err) { T.toast("Couldn't remove that."); }
         });
         r.append(x);
       }
-      return r;
+      wrap.append(r);
+      if (isLocal && editingId === e.id) {
+        const bar = el("div", "cal-edit-bar");
+        const swRow = el("div", "cal-swatches");
+        let pickedCol = e.color || "#4fd3ff";
+        const hexInp = el("input", "cal-hex"); hexInp.type = "text"; hexInp.value = pickedCol; hexInp.maxLength = 7;
+        const swBtns = [];
+        for (const c of EVENT_SWATCHES) {
+          const sb = el("button", "cal-sw" + (pickedCol.toLowerCase() === c ? " on" : "")); sb.type = "button"; sb.style.background = c;
+          sb.addEventListener("click", () => { pickedCol = c; hexInp.value = c; swBtns.forEach(x => x.classList.toggle("on", x === sb)); });
+          swBtns.push(sb); swRow.append(sb);
+        }
+        hexInp.addEventListener("input", () => { if (/^#[0-9a-f]{6}$/i.test(hexInp.value)) pickedCol = hexInp.value; });
+        const tagInp = el("input"); tagInp.type = "text"; tagInp.value = e.tag || ""; tagInp.placeholder = "Custom tag (Shift, Gym...)"; tagInp.maxLength = 32;
+        const okBtn = el("button", "cal-primary", "Save"); okBtn.type = "button";
+        okBtn.addEventListener("click", async () => {
+          try {
+            await T.http("/api/calendar/events", {method: "PATCH", headers: {"content-type": "application/json"},
+              body: JSON.stringify({id: e.id, tag: tagInp.value.trim(), color: pickedCol})});
+            editingId = null; load();
+          } catch (err) { T.toast("Couldn't update event."); }
+        });
+        bar.append(swRow, hexInp, tagInp, okBtn);
+        wrap.append(bar);
+      }
+      return wrap;
     }
     async function load() {
       const seq = ++loadSeq, [fromD, toD] = viewRange(), from = ymd(fromD), to = ymd(toD);
@@ -407,38 +503,60 @@
     }
 
     // ---- add an event
-    const fTitle = el("input"), fDate = el("input"), fTime = el("input"), fDur = el("select"), fLoc = el("input");
+    const fTitle = el("input"), fDate = el("input"), fTime = el("input"), fDur = el("select"), fLoc = el("input"), fTag = el("input");
     fTitle.placeholder = "Title"; fTitle.required = true; fTitle.maxLength = 200; fTitle.setAttribute("aria-label", "Title");
     fDate.type = "date"; fDate.required = true; fDate.setAttribute("aria-label", "Date");
     fTime.type = "time"; fTime.setAttribute("aria-label", "Time (empty for all day)");
     fLoc.placeholder = "Place (optional)"; fLoc.maxLength = 300; fLoc.setAttribute("aria-label", "Place");
-    for (const [v, t] of [[15, "15 min"], [30, "30 min"], [45, "45 min"], [60, "1 hour"], [90, "1.5 hours"], [120, "2 hours"], [180, "3 hours"]]) {
+    fTag.placeholder = "Tag (optional, e.g. Shift, Focus)"; fTag.maxLength = 32; fTag.setAttribute("aria-label", "Tag");
+    for (const [v, t] of [[15, "15 min"], [30, "30 min"], [45, "45 min"], [60, "1 hour"], [90, "1.5 hours"], [120, "2 hours"], [180, "3 hours"], [240, "4 hours"], [480, "8 hours"]]) {
       const o = el("option", null, t); o.value = v; if (v === 60) o.selected = true; fDur.append(o); }
     fDur.setAttribute("aria-label", "Duration");
+    let formColor = "#4fd3ff";
+    const swRow = el("div", "cal-swatches"), hexIn = el("input", "cal-hex");
+    hexIn.type = "text"; hexIn.value = formColor; hexIn.maxLength = 7; hexIn.setAttribute("aria-label", "Hex color");
+    const fSwBtns = [];
+    for (const c of EVENT_SWATCHES) {
+      const sb = el("button", "cal-sw" + (c === formColor ? " on" : "")); sb.type = "button"; sb.style.background = c;
+      sb.addEventListener("click", () => { formColor = c; hexIn.value = c; fSwBtns.forEach(x => x.classList.toggle("on", x === sb)); });
+      fSwBtns.push(sb); swRow.append(sb);
+    }
+    hexIn.addEventListener("input", () => { if (/^#[0-9a-f]{6}$/i.test(hexIn.value)) formColor = hexIn.value; });
+    swRow.append(hexIn);
+    const tpRow = el("div", "cal-tag-presets");
+    for (const tp of TAG_PRESETS) {
+      const tb = el("button", "cal-tp", tp); tb.type = "button";
+      tb.addEventListener("click", () => { fTag.value = tp; });
+      tpRow.append(tb);
+    }
     const r1 = el("div", "cal-row"), r2 = el("div", "cal-row"), btns = el("div", "cal-btns"),
       cancel = el("button", "btn-dark", "Cancel"), save = el("button", "cal-primary", "Add");
     cancel.type = "button"; save.type = "submit";
     r1.append(fDate, fTime); r2.append(fDur, fLoc); btns.append(cancel, save);
-    form.append(fTitle, r1, r2, el("p", "fine", "Goes to your Google Calendar when Google is connected, else it's kept in Theta. Leave the time empty for all day."), btns);
+    form.append(fTitle, r1, r2, fTag, tpRow, swRow, el("p", "fine", "Goes to your Google Calendar when Google is connected, else it's kept in Theta. Leave the time empty for all day."), btns);
     cancel.addEventListener("click", () => { form.hidden = true; });
     form.addEventListener("submit", async ev => {
       ev.preventDefault();
-      const b = {title: fTitle.value.trim(), date: fDate.value, time: fTime.value, duration: Number(fDur.value), location: fLoc.value.trim()};
+      const b = {title: fTitle.value.trim(), date: fDate.value, time: fTime.value, duration: Number(fDur.value), location: fLoc.value.trim(), tag: fTag.value.trim(), color: formColor};
       if (!b.title || !b.date) return;
       if (demo()) {
         const d = parseDay(b.date), s = new Date(d);
         if (b.time) { const [h, m] = b.time.split(":").map(Number); s.setHours(h, m); }
         demoList().push({id: "t:demo" + Date.now(), title: b.title, start: b.time ? s.toISOString() : b.date, end: b.time ? new Date(s.getTime() + b.duration * 60000).toISOString() : ymd(addDays(d, 1)),
-          all_day: !b.time, location: b.location, source: "Theta", color: "#b18cff"});
+          all_day: !b.time, location: b.location, tag: b.tag, source: "Theta", color: b.color || "#4fd3ff"});
         T.toast("Added (demo: kept on this page).");
       } else {
         save.disabled = true;
-        try { const r = await T.post("/api/calendar/events", b); T.toast(r.where === "google" ? "Added to your Google Calendar." : "Added. It's kept in Theta (Google isn't connected)."); }
+        try { const r = await T.post("/api/calendar/events", b); T.toast(r.where === "google" ? "Added to your Google Calendar." : "Added to your Theta calendar."); }
         catch (e) { save.disabled = false; T.toast("Couldn't add that: " + (e.status === 400 ? "check the date and time." : "try again in a moment.")); return; }
         save.disabled = false;
       }
-      form.hidden = true; fTitle.value = ""; fTime.value = ""; fLoc.value = "";
+      form.hidden = true; fTitle.value = ""; fTime.value = ""; fLoc.value = ""; fTag.value = "";
       day = parseDay(b.date); week = monday(day); render(); load();
+    });
+    // Instant cross-device & post-tool refresh via /api/events SSE
+    T.on("sync", d => {
+      if (!sh.root.hidden && (!d || !d.reason || /^(calendar|tool:calendar|tool:remind|reply)/.test(d.reason))) load();
     });
 
     // ---- calendar links
