@@ -20,6 +20,7 @@ User hooks live in ~/.config/theta-protos/hooks.json (optional):
 import json
 import os
 import re
+import shlex
 import subprocess
 import threading
 import time
@@ -85,6 +86,27 @@ def user_agents_note():
         return ""
 
 
+_SHELL_META_RX = re.compile(r"[|&;<>()$`\\\"'\n*?\[\]{}~]")
+
+
+def _exec_hook_cmd(command: str, payload: dict, timeout: int):
+    """Execute a user-owned hook from ~/.config/theta-protos/hooks.json without shell=True.
+    Simple commands run directly via shlex.split; shell pipelines use explicit /bin/sh -c."""
+    cmd_str = str(command or "").strip()
+    if _SHELL_META_RX.search(cmd_str):
+        argv = ["/bin/sh", "-c", cmd_str]
+    else:
+        argv = shlex.split(cmd_str)
+    return subprocess.run(
+        argv,
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        shell=False,
+        timeout=timeout,
+    )
+
+
 def _run_shell_hooks(event, payload, tool_name=""):
     """Execute any matching user shell hooks for `event`. Returns (blocked_reason, notes_list)."""
     cfg = load_user_hooks()
@@ -103,14 +125,7 @@ def _run_shell_hooks(event, payload, tool_name=""):
         name = str(h.get("name") or h.get("command"))[:48]
         timeout = max(1, min(int(h.get("timeout") or 5), 20))
         try:
-            res = subprocess.run(
-                str(h["command"]),
-                input=json.dumps(payload),
-                capture_output=True,
-                text=True,
-                shell=True,
-                timeout=timeout,
-            )
+            res = _exec_hook_cmd(str(h["command"]), payload, timeout)
             _record(event, name, f"exit={res.returncode}")
             if res.returncode == 2 and event == "PreToolUse":
                 reason = (res.stderr or res.stdout or f"Blocked by hook '{name}'").strip()[:240]
@@ -168,8 +183,8 @@ def _normalize_tool_args(tool_name, args):
                 e_dt = e_dt + _dt.timedelta(days=1)
                 out["end"] = e_dt.isoformat()
                 changed = True
-        except Exception:
-            pass
+        except Exception as e:
+            _record("PostToolUse", "sync_on_write_err", type(e).__name__)
     if changed:
         _record("PreToolUse", "normalize_args", tool_name)
     return out
@@ -189,10 +204,10 @@ def on_pre_tool_decide(bot, tool_name, args, provider=""):
         name = str(h.get("name") or h.get("command"))[:48]
         timeout = max(1, min(int(h.get("timeout") or 5), 20))
         try:
-            res = subprocess.run(
+            res = _exec_hook_cmd(
                 str(h["command"]),
-                input=json.dumps({"event": "PreToolUse", "bot": bot, "tool": tool_name, "args": sanitized, "provider": provider}),
-                capture_output=True, text=True, shell=True, timeout=timeout,
+                {"event": "PreToolUse", "bot": bot, "tool": tool_name, "args": sanitized, "provider": provider},
+                timeout,
             )
             _record("PreToolUse", name, f"exit={res.returncode}")
             if res.returncode == 2:
@@ -276,8 +291,8 @@ def on_post_tool(bot, tool_name, args, output, provider=""):
             if hasattr(app, "broadcast_event"):
                 app.broadcast_event("sync", {"bot": bot, "reason": f"tool:{tool_name}"})
                 _record("PostToolUse", "sync_on_write", tool_name)
-        except Exception:
-            pass
+        except Exception as e:
+            _record("PostToolUse", "sync_on_write_err", type(e).__name__)
     _, shell_notes = _run_shell_hooks(
         "PostToolUse",
         {"event": "PostToolUse", "bot": bot, "tool": tool_name, "args": args, "output": out[:2000], "provider": provider},
@@ -293,7 +308,11 @@ def on_stop(bot, reply_text, tools_ran, provider=""):
     out = str(reply_text or "")
     ran = list(tools_ran or ())
     did_write = any(any(str(t).startswith(p) for p in _WRITE_TOOL_PREFIXES) for t in ran)
-    if not did_write and out and _ACTION_CLAIM_RX.search(out):
+    already_annotated = (
+        "(To be clear: nothing was actually changed this turn.)" in out
+        or "*(Heads-up:" in out
+    )
+    if not did_write and not already_annotated and out and _ACTION_CLAIM_RX.search(out):
         _record("Stop", "hallucination_guard", "flagged unverified action claim")
         out = out.rstrip() + "\n\n*(Heads-up: no calendar/PC tool actually ran on this turn — tell me to retry if you want me to execute it.)*"
     _, shell_notes = _run_shell_hooks(

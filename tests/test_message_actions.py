@@ -267,8 +267,12 @@ def main():
           == "x [2] y [1] z [9]", nums)
     check("persona tells the model to cite [n] right after the claim", "[n] right after the claim" in persona.STYLE)
 
-    # ---- 6. the citation pill logic in app.js (node, if there is one)
+    # ---- 6. the citation pill logic in app.js (node, if there is a working one)
     node = shutil.which("node")
+    if node:
+        probe = subprocess.run([node, "-v"], capture_output=True, text=True)
+        if probe.returncode != 0:
+            node = None
     if node:
         js = r"""
 const fs = require("fs"), src = fs.readFileSync(process.argv[1], "utf8");

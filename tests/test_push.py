@@ -68,11 +68,13 @@ check("no env keys: a pair is generated once and kept in db settings",
       push.public_key() == PUB and push.db.get_setting("vapid") == {"public": PUB, "private": PRIV} and GEN == [1])
 push.public_key()
 check("and not generated again", GEN == [1])
+sys.modules["pywebpush"] = None  # simulate pywebpush not installed even inside a venv that has it
 check("without pywebpush installed, problem() says how to fix it", push.problem() == push._NO_LIBRARY and "pip install pywebpush" in push.problem())
 push.db.subs["https://web.push.apple.com/x"] = {"endpoint": "https://web.push.apple.com/x", "keys": {"p256dh": "p", "auth": "a"}}
 check("and notify() sends nothing (0) with that reason saved", push.notify("Theta", "hi", now=NOON) == 0
       and push.db.get_setting("push_error") == push._NO_LIBRARY)
 push.db.subs.clear()
+sys.modules.pop("pywebpush", None)
 
 # ---- a fake pywebpush and py_vapid
 SENT = []

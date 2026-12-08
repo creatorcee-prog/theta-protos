@@ -39,6 +39,7 @@ def fake_api(method, url, body=None, params=None, raw=False, headers=None, _retr
 
 google.api = fake_api
 google._need = lambda service: None
+google.connected = lambda *a, **k: True
 google.account = lambda: "me@example.com"
 gdrive._full = lambda ctx: None
 IDS = ["18c2f0a1b2c3d4e5", "28c2f0a1b2c3d4e6"]

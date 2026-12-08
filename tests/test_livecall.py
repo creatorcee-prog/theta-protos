@@ -7,8 +7,17 @@ import asyncio, base64, contextlib, importlib.util, json, math, os, socket, stru
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 NEEDS = ("uvicorn", "starlette", "a2wsgi", "websockets", "google.genai")
-if not all(importlib.util.find_spec(m) for m in NEEDS):
-    print("SKIP live calls: " + ", ".join(m for m in NEEDS if not importlib.util.find_spec(m)) + " not installed")
+
+
+def _has_mod(name):
+    try:
+        return importlib.util.find_spec(name) is not None
+    except ModuleNotFoundError:
+        return False
+
+
+if not all(_has_mod(m) for m in NEEDS):
+    print("SKIP live calls: " + ", ".join(m for m in NEEDS if not _has_mod(m)) + " not installed")
     sys.exit(0)
 os.environ.update(PROTOS_KEY="", PROTOS_TICK="0", PROTOS_QUIET="1", PROTOS_SELFCHECK="0", PROTOS_DATA=tempfile.mkdtemp(),
                   TELNYX_API_KEY="KEY", TELNYX_FROM="+15550001111", GEMINI_API_KEY="g-test", PROTOS_PUBLIC_URL="https://theta.example")

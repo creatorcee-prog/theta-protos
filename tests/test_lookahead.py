@@ -50,6 +50,10 @@ QUIET["on"] = False
 CALLS.clear()
 REPLY.update(text="[read]", card=False)
 n0 = len(db.messages("theta"))
+r_empty = lookahead.run_pass(tz_now(12, 15))
+check("empty schedule skips look-ahead silently without burning tokens", r_empty is None and not CALLS, CALLS)
+# Seed an upcoming reminder within the 8h lookahead window so the reasoner pass runs
+db.add_job(tz_now(15, 0), "remind", {"text": "3:00 meeting across town", "bot": "theta"})
 r = lookahead.run_pass(tz_now(12, 15))
 check("the look-ahead runs on DeepSeek's reasoner", CALLS and CALLS[0]["model"] == "deepseek-reasoner", [c["model"] for c in CALLS])
 check("it reads the next 24 hours with its tools", "calendar_list" in CALLS[0]["messages"][-1]["content"] and "Look-ahead" in CALLS[0]["messages"][-1]["content"])

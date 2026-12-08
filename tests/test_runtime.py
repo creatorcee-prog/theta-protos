@@ -46,7 +46,8 @@ first = CALLS[0]["tools"]
 check("a turn starts with the core tools, not all of them", "web_search" in first and "browse_open" in first
       and len(first) < len(tools.TOOLS) / 2 and "gmail_trash" not in first)
 check("load_tools adds a tool for the next step", "bank_accounts" not in first and "bank_accounts" in CALLS[1]["tools"])
-check("the rest are listed by name in the instructions", "gmail_trash" in CALLS[0]["messages"][0]["content"])
+check("the rest are listed by name in the instructions",
+      "load_tools" in CALLS[0]["messages"][0]["content"] and "[comms]" in CALLS[0]["messages"][0]["content"])
 CALLS.clear(); SCRIPT[:] = [{"text": "ok"}]
 agent.run(R, msgs("clean up my inbox and archive the newsletters"), lambda e, d: None, info={}, ctx={"bot": "theta"})
 check("words that call for a group bring it along (email)", "gmail_archive" in CALLS[0]["tools"])

@@ -635,8 +635,10 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
                 rmeta["screen"] = shot
         except Exception:  # noqa: BLE001
             pass
-    # Only keep explicit interactive/tool cards + connect/approval cards — stop auto-scraping
+    # Only keep explicit interactive/tool cards + grader-requested/connect/approval cards — stop auto-scraping
     # prose into redundant cards that duplicate what Theta already wrote in its reply.
+    if dmeta:
+        cards = _card_from_grader(text, out, cards, dmeta)
     cards = _connect_from_text(out, cards)
     cards = approval_cards(approvals) + list(cards or [])
     if cards:  # approvals first, then rich cards tools asked for (ctx["cards"]): weather, link, connect...
@@ -680,17 +682,22 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
                         "model": v_res.get("model") or "",
                         "ms": v_res.get("ms") or 0,
                     }
-                    if not v_res.get("verified") and v_res.get("issue"):
+                    already_warned = (
+                        "(To be clear: nothing was actually changed this turn.)" in out
+                        or "*(Heads-up:" in out
+                        or "*(Verifier note:" in out
+                    )
+                    if not v_res.get("verified") and v_res.get("issue") and not already_warned:
                         out = out.rstrip() + f"\n\n*(Verifier note: {v_res['issue']})*"
-            except Exception:
-                pass
+            except Exception as e:  # noqa: BLE001
+                log(f"verifier failed: {type(e).__name__}: {e}")
         try:
             from . import learn
             learn.maybe_learn_async(bot, text, out, info.get("tools") or [], had_error=bool(info.get("error")))
-        except Exception:
-            pass
-    except Exception:  # noqa: BLE001
-        pass
+        except Exception as e:  # noqa: BLE001
+            log(f"learn failed: {type(e).__name__}: {e}")
+    except Exception as e:  # noqa: BLE001
+        log(f"post-turn hooks failed: {type(e).__name__}: {e}")
     reply = db.add_message(bot, "assistant", out, rmeta)
     log_row.update(reply_id=reply["id"], chars_out=len(out), ok=not info.get("error"))
     emit("done", reply)
@@ -908,7 +915,7 @@ def _chat_worker(bot, text, images, client_id, emit, edit=None, show=None, files
                     rmeta["cards"] = gc
             if sources:
                 rmeta["sources"] = sources
-            pc = _connect_from_text(full, [])
+            pc = _connect_from_text(full, rmeta.get("cards") or [])
             if pc:
                 rmeta["cards"] = pc
             um = _usage_meta(usage, provider, model)
@@ -1945,6 +1952,28 @@ _PLACEHOLDER = (b"<!doctype html><html><head><meta charset=utf-8><meta name=view
                 b"padding:24px'><p>Theta's server is running. The app (web/) isn't built yet.</p></body></html>")
 
 
+_SW_VER_RE = re.compile(rb'const VERSION = "([^"]+)";')
+
+
+def _web_asset_hash(base):
+    """Short content/mtime digest of web/ shell assets so /sw.js busts PWA cache automatically."""
+    import hashlib
+    h = hashlib.sha256()
+    for root_dir in (base, os.path.join(base, "features")):
+        if not os.path.isdir(root_dir):
+            continue
+        for name in sorted(os.listdir(root_dir)):
+            if not name.endswith((".js", ".css", ".html", ".webmanifest")):
+                continue
+            fp = os.path.join(root_dir, name)
+            try:
+                st = os.stat(fp)
+                h.update(f"{os.path.relpath(fp, base)}:{st.st_size}:{st.st_mtime_ns}\n".encode())
+            except OSError:
+                continue
+    return h.hexdigest()[:10]
+
+
 def static(req, start):
     if req.method not in ("GET", "HEAD"):
         raise HTTPError(405, "method not allowed")
@@ -1970,6 +1999,9 @@ def static(req, start):
         raise HTTPError(404, "not found")
     with open(full, "rb") as f:
         data = f.read()
+    if rel == "sw.js":
+        tag = _web_asset_hash(base).encode()
+        data = _SW_VER_RE.sub(rb'const VERSION = "theta-shell-' + tag + rb'";', data, count=1)
     ctype = mimetypes.guess_type(full)[0] or "application/octet-stream"
     if ctype.startswith("text/") or ctype in ("application/json", "application/manifest+json", "image/svg+xml"):
         ctype += "; charset=utf-8"

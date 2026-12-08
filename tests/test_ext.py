@@ -41,7 +41,9 @@ def call(path, method="GET", body=None, key="k"):
     return got["s"], json.loads(out or b"{}")
 
 
-check("a feature's tool is offered to the model, after the core tools", tools.specs()[-1]["name"] == "fake_lookup")
+spec_names = [s["name"] for s in tools.specs()]
+check("a feature's tool is offered to the model, after the core tools",
+      "fake_lookup" in spec_names and spec_names.index("fake_lookup") > spec_names.index("web_search"))
 check("and runs", tools.execute("fake_lookup", {"q": "x"}) == (True, "found x"))
 check("its words make a message use tools", tools.relevant("open the zork thing"))
 check("signed-in routes reach the feature (prefix match)", call("/api/fake/abc") == (200, {"private": "/api/fake/abc"}))

@@ -445,6 +445,19 @@ def _run_tools(calls, ctx, emit, info, deadline):
             emit("tool", {"id": c["id"], "name": name, "state": "waiting" if ok else "done", "ok": ok})
             results[i] = (c, ok, text)
             continue
+        if tool is not None and tool.get("taint_gated"):
+            try:
+                from . import approvals
+                is_tainted = approvals.tainted(info) or bool((ctx or {}).get("routine") or (ctx or {}).get("resume"))
+            except Exception:  # noqa: BLE001
+                is_tainted = True
+            if is_tainted:
+                ok, text = _approval(c, ctx, emit, info)
+                if ok:
+                    text += " It requires approval because this turn read untrusted external content or ran unattended."
+                emit("tool", {"id": c["id"], "name": name, "state": "waiting" if ok else "done", "ok": ok})
+                results[i] = (c, ok, text)
+                continue
         emit("tool", {"id": c["id"], "name": name, "state": "running"})
         if tool is not None and tool.get("risk") == "write":
             info["side_effects"] = True

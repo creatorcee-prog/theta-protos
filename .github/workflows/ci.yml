@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install optional Python test deps
+        run: python3 -m pip install --upgrade pip cryptography
+
+      - name: Syntax-check Python server & tools
+        run: python3 -m py_compile server/*.py tools/*.py evals/*.py
+
+      - name: Syntax-check vanilla JS (web/)
+        run: |
+          for f in web/*.js web/features/*.js; do
+            node --check "$f"
+          done
+
+      - name: Enforce zero innerHTML invariant in web/
+        run: |
+          if grep -rn '\.innerHTML\s*=' web/; then
+            echo "ERROR: innerHTML is forbidden in web/ (AGENTS.md invariant)"
+            exit 1
+          fi
+
+      - name: Run full test suite & offline evals
+        run: python3 tools/run_tests.py --evals

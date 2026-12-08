@@ -8,6 +8,7 @@ updates the checklist, and wakes up clean on the next step to eliminate context 
 
 import os
 import re
+import secrets
 import threading
 import time
 from pathlib import Path
@@ -57,7 +58,7 @@ def _mark_step_done(plans_path: Path, step_text: str, note: str = ""):
 
 
 def init_ledger(goal: str, steps: list[str] = None, cwd: str = "") -> tuple[str, Path]:
-    lid = f"loop-{int(time.time())}"
+    lid = f"loop-{int(time.time())}-{secrets.token_hex(2)}"
     ldir = _loops_dir() / lid
     ldir.mkdir(parents=True, exist_ok=True)
     spec_txt = f"# Spec\n\nGoal: {goal}\n"
@@ -76,8 +77,8 @@ def init_ledger(goal: str, steps: list[str] = None, cwd: str = "") -> tuple[str,
             if plan.get("spec"):
                 spec_txt += "\n## Acceptance Criteria\n" + str(plan["spec"]).strip() + "\n"
             step_list = [str(s).strip() for s in (plan.get("steps") or []) if str(s).strip()]
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"[protos] harness_loop planner fallback: {type(e).__name__}: {e}", flush=True)
     if not step_list:
         step_list = [f"Investigate and plan: {goal}", f"Execute main work for: {goal}", "Verify results and summarize"]
     plans_txt = "# Plans\n\n" + "\n".join(f"- [ ] {s}" for s in step_list[:MAX_CYCLES_HARD]) + "\n"
@@ -126,16 +127,33 @@ def _run_loop_thread(lid: str, ldir: Path, bot: str, cwd: str, max_cycles: int):
             if not prov:
                 raise RuntimeError("No model provider available")
             is_local = (prov == "local")
+            model_id = models.default_model(prov)
             sys_p = persona.system_prompt(bot=bot, tools=True, lean=is_local)
             msgs = [{"role": "system", "content": sys_p}, {"role": "user", "content": prompt}]
-            cand = [(prov, models.default_model(prov))]
-            tlist = tools.pick_tools(prompt, lean=is_local)
+            route = router.Route(
+                tier="think",
+                model=model_id,
+                provider=prov,
+                why="harness_loop",
+                candidates=((prov, model_id),),
+            )
+            info = {}
             res = agent.run(
-                msgs, cand, tools.specs(tlist),
-                ctx={"bot": bot, "sources": [], "stopped": lambda: bool(_loops.get(lid, {}).get("stop_requested"))},
+                route,
+                msgs,
+                lambda _ev, _data: None,
+                info=info,
+                ctx={
+                    "bot": bot,
+                    "sources": [],
+                    "user_text": prompt,
+                    "stopped": lambda: bool(_loops.get(lid, {}).get("stop_requested")),
+                },
                 max_steps=8,
             )
-            summary = (res.get("text") or "Completed step.").strip().splitlines()[0][:140]
+            text = res.get("text") if isinstance(res, dict) else str(res or "")
+            first_line = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+            summary = (first_line or "Completed step.")[:140]
             _mark_step_done(plans_path, step, summary)
             with _lock:
                 _loops[lid]["log"].append({"cycle": cycle, "step": step, "summary": summary, "t": round(time.time(), 1)})
@@ -152,8 +170,8 @@ def _run_loop_thread(lid: str, ldir: Path, bot: str, cwd: str, max_cycles: int):
         from . import app
         if hasattr(app, "broadcast_event"):
             app.broadcast_event("sync", {"bot": bot, "reason": f"harness_loop:{lid}"})
-    except Exception:
-        pass
+    except Exception as e:
+        print(f"[protos] harness_loop broadcast failed: {type(e).__name__}: {e}", flush=True)
 
 
 def start_loop(goal: str, steps: list[str] = None, cwd: str = "", max_cycles: int = 6, bot: str = "theta") -> dict:

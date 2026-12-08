@@ -818,7 +818,7 @@ def run_approved(action, ctx=None):
     given, collects what the action offers to undo (server/undo.py)."""
     _ext()
     tool = BY_NAME.get((action or {}).get("tool"))
-    if tool is None or tool["risk"] != "send":
+    if tool is None or (tool.get("risk") != "send" and not tool.get("taint_gated")):
         return False, "That action isn't something Theta can run."
     try:
         args = validate(tool, copy.deepcopy(action.get("args") or {}))

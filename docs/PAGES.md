@@ -73,4 +73,6 @@ Settings pages (each opens from a row on the Settings list, or is shown inside a
 | Workers settings | `agentwork` | a section on the Settings list |
 | Approval gates | `security` | Settings › Approval Gates |
 | App settings | `connections` | sections at the end of Apps |
+| Models | `models` | Settings › Primary Model / Models |
+| Local Ollama Manager | `ollama-mgr` | Settings › Local Models / Ollama |
 | General | `general` | Settings › Look; Settings › Primary Model |

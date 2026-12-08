@@ -8,18 +8,18 @@ patchright==1.63.0
 # The server's own code is Python 3.11+ standard library. These packages add optional pieces; without any of them
 # everything else still works. This one adds phone notifications (Web Push:
 # payload encryption and VAPID signing). Without it everything else still works and Settings says why.
-pywebpush
+pywebpush==2.5.0
 
 # 1Password: Theta's browser signs in with saved logins (server/vault.py). Optional; without it 1Password stays off.
-onepassword-sdk
+onepassword-sdk>=0.1,<1
 
 # Files you send Theta: reading the text out of PDFs (server/files.py). Optional; without it PDFs keep no text.
-pypdf
+pypdf==7.2.0
 
 # Live phone calls, full duplex (server/asgi.py, server/livecall.py): `python -m server` runs the app under uvicorn
 # (all HTTP routes unchanged, through a2wsgi) and adds the WebSocket Telnyx streams call audio over, bridged to the
 # Gemini Live API. Without these, the threaded stdlib server runs and calls are turn by turn.
-uvicorn[standard]
-starlette
-a2wsgi
-google-genai
+uvicorn[standard]==0.55.0
+starlette==1.10.0
+a2wsgi==1.10.11
+google-genai==3.7.0

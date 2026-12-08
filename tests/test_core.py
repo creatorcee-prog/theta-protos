@@ -241,7 +241,7 @@ def main():
     check("chat SSE content type", s == 200 and ctype.startswith("text/event-stream"), ctype)
     check("SSE order user, route, delta..., done",
           names[0] == "user" and names[1] == "route" and names[-1] == "done"
-          and set(names[2:-1]) == {"delta"} and len(names) >= 4, names)
+          and set(names[2:-1]) <= {"activity", "delta"} and "delta" in names[2:-1] and len(names) >= 4, names)
     user, route, done = evs[0][1], evs[1][1], evs[-1][1]
     check("user event is stored Message", user["role"] == "user" and user["text"] == "hey there"
           and user["meta"].get("client_id") == "abc")
@@ -267,8 +267,9 @@ def main():
     names = [e[0] for e in evs]
     check("think tier SSE order user, route, activity, delta..., done (no canned ack)",
           names[:3] == ["user", "route", "activity"] and "ack" not in names and names[-1] == "done" and "delta" in names, names)
-    check("the status says it's thinking, and isn't stored as a message", evs[2][1].get("text") == "Thinking it through"
-          and "id" in evs[2][1] and "role" not in evs[2][1])
+    check("the status says it's thinking, and isn't stored as a message",
+          bool(evs[2][1].get("text")) and evs[2][1].get("kind") == "think"
+          and "id" in evs[2][1] and "role" not in evs[2][1], evs[2][1])
     check("think routed to reasoner", evs[1][1]["model"] == "deepseek-reasoner")
 
     # ---- fallback: first provider fails before any text

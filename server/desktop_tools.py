@@ -797,12 +797,19 @@ def _pc_run(args, ctx):
         raise ToolError("command is empty.")
     if BLOCKED_CMD.search(cmd):
         raise ToolError("Refused to run a potentially destructive system command.")
-    # Optional shell safety guardrail (when enabled via settings or PROTOS_PC_RUN_GUARD=1)
-    try:
-        from . import db
-        guarded = bool(db.get_setting("pc_run_guard", False)) or os.environ.get("PROTOS_PC_RUN_GUARD") == "1"
-    except Exception:
+    # Shell safety guardrail: ON by default (disable via PROTOS_PC_RUN_GUARD=0 or setting pc_run_guard=false)
+    env_guard = os.environ.get("PROTOS_PC_RUN_GUARD")
+    if env_guard == "0":
         guarded = False
+    elif env_guard == "1":
+        guarded = True
+    else:
+        try:
+            from . import db
+            val = db.get_setting("pc_run_guard")
+            guarded = True if val is None else bool(val)
+        except Exception:
+            guarded = True
     if guarded and re.search(r"\b(rm|mv|chmod|chown|kill|pkill|systemctl|pacman|yay|paru|pip|npm|git\s+(push|reset|clean))\b|[>|]", cmd):
         raise ToolError(
             "Shell guardrail is ON: this command modifies files or system state. Ask the user to confirm before running it, "
@@ -1761,6 +1768,8 @@ TOOLS = [
     {
         "name": "pc_write_file",
         "risk": "write",
+        "taint_gated": True,
+        "preview": lambda a: f"**Write file on PC**\nPath: `{a.get('path', '')}` ({'append' if a.get('append') else 'overwrite'}, {len(str(a.get('content') or ''))} chars)",
         "description": "Create, overwrite, or append to a text file inside the user's home folder on their PC.",
         "params": {
             "type": "object",
@@ -1893,6 +1902,8 @@ TOOLS = [
     {
         "name": "pc_run",
         "risk": "write",
+        "taint_gated": True,
+        "preview": lambda a: f"**Run shell command on PC**\nCWD: `{a.get('cwd') or '~'}`\n```sh\n{str(a.get('command') or '').strip()}\n```",
         "description": "Run a bash shell command on the user's local Linux PC (CachyOS/KDE) and return stdout/stderr.",
         "params": {
             "type": "object",
