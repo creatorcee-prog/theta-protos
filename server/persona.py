@@ -245,7 +245,7 @@ def system_prompt(bot="theta", now=None, extra=None, tools=True, scoped=False, l
     `lean=True` (local GPU models) swaps the 11.5k-char STYLE+EXAMPLES essay for
     crisp LOCAL_STYLE so 14B-30B models stay fast and sharp instead of drowning in rules.
     `scoped` (a workspace turn) keeps only the thin global profile."""
-    parts = [soul(), agents_doc()] if lean else [soul(), STYLE, EXAMPLES]
+    parts = [soul(), agents_doc()] if lean else [soul(), agents_doc(), STYLE, EXAMPLES]
     name = _setting("bot_name")
     if isinstance(name, str) and name.strip() and name.strip() != "Theta":
         parts.insert(1, f"The user named you {name.strip()}. That's your name now: use it for yourself "
