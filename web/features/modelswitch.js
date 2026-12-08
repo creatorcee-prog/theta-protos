@@ -39,7 +39,55 @@
 
   const btn = $("c-model-think");
   const lbl = $("c-mt-mod");
+  const icoEl = $("c-mt-ico");
   if (!btn || !lbl) return;
+
+  const NS = "http://www.w3.org/2000/svg";
+  function mkSvg(paths, viewBox = "0 0 24 24", fill = "currentColor") {
+    const s = document.createElementNS(NS, "svg");
+    s.setAttribute("viewBox", viewBox);
+    s.setAttribute("aria-hidden", "true");
+    for (const d of [].concat(paths)) {
+      const p = document.createElementNS(NS, "path");
+      p.setAttribute("d", d);
+      if (fill === "stroke") {
+        p.setAttribute("fill", "none");
+        p.setAttribute("stroke", "currentColor");
+        p.setAttribute("stroke-width", "2");
+        p.setAttribute("stroke-linecap", "round");
+        p.setAttribute("stroke-linejoin", "round");
+      } else {
+        p.setAttribute("fill", fill);
+      }
+      s.append(p);
+    }
+    return s;
+  }
+  function modelLogo(prov, name) {
+    const key = (String(name || "") + " " + String(prov || "")).toLowerCase();
+    // OpenAI / gpt-oss
+    if (/gpt|openai/.test(key)) {
+      return mkSvg("M22.28 9.82a5.98 5.98 0 0 0-.52-4.91 6.05 6.05 0 0 0-6.51-2.9A6.07 6.07 0 0 0 4.98 4.18a5.98 5.98 0 0 0-4 2.9 6.05 6.05 0 0 0 .74 7.1 5.98 5.98 0 0 0 .51 4.91 6.05 6.05 0 0 0 6.51 2.9A5.98 5.98 0 0 0 13.26 24a6.06 6.06 0 0 0 5.77-4.2 5.99 5.99 0 0 0 4-2.9 6.06 6.06 0 0 0-.75-7.08zM13.26 22.43a4.48 4.48 0 0 1-2.88-1.04l.14-.08 4.78-2.76a.8.8 0 0 0 .39-.68v-6.74l2.02 1.17a.07.07 0 0 1 .04.05v5.58a4.5 4.5 0 0 1-4.49 4.5zM3.6 18.3a4.47 4.47 0 0 1-.54-3.01l.14.08 4.78 2.76a.77.77 0 0 0 .78 0l5.84-3.37v2.33a.08.08 0 0 1-.03.06l-4.84 2.79a4.5 4.5 0 0 1-6.13-1.64zM2.34 7.9a4.49 4.49 0 0 1 2.37-1.97V11.6a.77.77 0 0 0 .39.68l5.81 3.35-2.02 1.17a.08.08 0 0 1-.07 0L4.04 14a4.5 4.5 0 0 1-1.7-6.1zm16.6 3.85-5.84-3.38 2.02-1.16a.08.08 0 0 1 .07 0l4.83 2.79a4.49 4.49 0 0 1-.68 8.1v-5.67a.79.79 0 0 0-.4-.68zm2.01-3.02-.14-.09-4.77-2.78a.78.78 0 0 0-.79 0L9.41 9.23V6.9a.07.07 0 0 1 .03-.06l4.83-2.79a4.5 4.5 0 0 1 6.68 4.68zM8.31 12.86l-2.02-1.16a.08.08 0 0 1-.04-.06V6.07a4.5 4.5 0 0 1 7.38-3.45l-.14.08-4.78 2.76a.8.8 0 0 0-.39.68zm1.1-2.37 2.6-1.5 2.6 1.5v3l-2.6 1.5-2.6-1.5z");
+    }
+    // Google Gemini / Gemma 4-point star
+    if (/gemini|gemma/.test(key)) {
+      return mkSvg("M12 2c.6 5.2 4.8 9.4 10 10-5.2.6-9.4 4.8-10 10-.6-5.2-4.8-9.4-10-10 5.2-.6 9.4-4.8 10-10z");
+    }
+    // Anthropic Claude starburst
+    if (/claude|anthropic/.test(key)) {
+      return mkSvg(["M12 3v18", "M3 12h18", "M5.6 5.6l12.8 12.8", "M18.4 5.6L5.6 18.4"], "0 0 24 24", "stroke");
+    }
+    // Qwen geometric diamond-hex
+    if (/qwen/.test(key)) {
+      return mkSvg(["M12 2.5L20.5 7.5v9L12 21.5 3.5 16.5v-9L12 2.5z", "M12 7.5L16.5 12 12 16.5 7.5 12 12 7.5z"], "0 0 24 24", "stroke");
+    }
+    // DeepSeek wave/orb
+    if (/deepseek/.test(key)) {
+      return mkSvg(["M4 13c2.5-4.5 6.5-6.5 10.5-5 3 1.1 4.8 3.6 5.5 6.5-2.8-1.3-5.6-1.2-8.2.4-2.5 1.5-5.1 1.6-7.8-1.9z"], "0 0 24 24", "stroke");
+    }
+    // Auto / Theta minimal sparkle ring
+    return mkSvg(["M12 3a9 9 0 1 0 9 9", "M12 7l1.2 3.8L17 12l-3.8 1.2L12 17l-1.2-3.8L7 12l3.8-1.2z"], "0 0 24 24", "stroke");
+  }
 
   const pop = el("div", "ms-pop");
   pop.hidden = true;
@@ -63,6 +111,7 @@
     const prov = (b && (b.model_provider || (b.local_only ? "local" : ""))) || "";
     const name = (b && (b.model_name || (b.local_only ? b.local_model : ""))) || "";
     lbl.textContent = shortName(prov, name);
+    if (icoEl) icoEl.replaceChildren(modelLogo(prov, name));
   }
 
   async function refreshBots() {
@@ -136,7 +185,13 @@
       b.type = "button";
       const on = (prov === curProv && name === curName);
       if (on) b.classList.add("on");
-      b.append(el("span", null, title), el("small", null, on ? "✓" : (sub || "")));
+      const left = el("span", null);
+      left.style.cssText = "display:inline-flex;align-items:center;gap:8px;min-width:0;";
+      const ic = el("span", null);
+      ic.style.cssText = "display:inline-flex;width:15px;height:15px;flex:none;opacity:.85;";
+      ic.append(modelLogo(prov, name));
+      left.append(ic, el("span", null, title));
+      b.append(left, el("small", null, on ? "✓" : (sub || "")));
       b.addEventListener("click", () => pick(prov, name));
       pop.append(b);
     };

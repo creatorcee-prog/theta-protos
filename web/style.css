@@ -1282,8 +1282,18 @@ html, body, #app, #home, #chat, .sheet.full, .sheet.full > .sheet-body, .setting
   border-radius: 7px !important;
   font-size: 13px !important;
   font-weight: 500 !important;
-  color: rgba(255, 255, 255, .78) !important;
+  color: rgba(255, 255, 255, .82) !important;
 }
+#chat .c-mt-ico {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 15px !important;
+  height: 15px !important;
+  flex: none !important;
+  color: rgba(255, 255, 255, .82) !important;
+}
+#chat .c-mt-ico svg { width: 15px !important; height: 15px !important; display: block !important; }
 #chat .c-mt-btn:hover {
   background: rgba(255, 255, 255, .06) !important;
   color: #fff !important;
