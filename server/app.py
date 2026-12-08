@@ -668,6 +668,22 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
     try:
         from . import hooks
         out = hooks.on_stop(bot, out, info.get("tools") or [], provider=log_row.get("provider") or provider)
+        if info.get("trace"):
+            try:
+                from . import verifier
+                v_res = verifier.verify_turn(text, info.get("trace") or [], out)
+                if v_res.get("checked"):
+                    rmeta["verified"] = {
+                        "ok": bool(v_res.get("verified", True)),
+                        "order_ok": bool(v_res.get("order_ok", True)),
+                        "issue": v_res.get("issue") or "",
+                        "model": v_res.get("model") or "",
+                        "ms": v_res.get("ms") or 0,
+                    }
+                    if not v_res.get("verified") and v_res.get("issue"):
+                        out = out.rstrip() + f"\n\n*(Verifier note: {v_res['issue']})*"
+            except Exception:
+                pass
         try:
             from . import learn
             learn.maybe_learn_async(bot, text, out, info.get("tools") or [], had_error=bool(info.get("error")))
@@ -1759,6 +1775,9 @@ def api(req, start):
     if p == "/api/skills" and m == "GET":
         from . import skills
         return respond_json(start, {"skills": skills.list_skills()})
+    if p == "/api/verifier" and m == "GET":
+        from . import verifier
+        return verifier.route_verifier(req, start)
     if p == "/api/transcribe" and m == "POST":
         return transcribe_route(req, start)
     if p == "/api/bots" or p.startswith("/api/bots/"):
