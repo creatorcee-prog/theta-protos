@@ -26,7 +26,124 @@
   // ---- styles (strictly @media (min-width: 1000px) for layout) --------------
   const style = document.createElement("style");
   style.textContent = `
-#ds-rail, #ds-modular, #ds-chat-resizer, #ds-mod-resizer, #ds-titlebar, #ds-home-widgets { display: none; }
+#ds-rail, #ds-modular, #ds-chat-resizer, #ds-mod-resizer, #ds-titlebar { display: none; }
+/* Shared Home Widgets Dashboard (Desktop + iPhone PWA) */
+#ds-home-widgets {
+  display: block;
+  container-type: inline-size;
+  max-width: 960px; width: 100%; margin: 0 auto;
+  padding: 4px 28px 36px;
+}
+.ds-hw-head {
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+  gap: 12px; margin-bottom: 16px;
+}
+.ds-hw-hello { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; color: var(--text); margin: 0; }
+.ds-hw-date { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.ds-hw-wx {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 6px 13px; border-radius: 999px;
+  background: #0a0a0c; border: 1px solid rgba(255,255,255,.10);
+  font-size: 12.5px; color: var(--text-2);
+}
+.ds-hw-wx b { color: var(--text); font-weight: 600; }
+.ds-hw-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px; margin-bottom: 20px;
+}
+.ds-hw-card {
+  background: transparent; border: 0; border-top: 1px solid rgba(255,255,255,.09);
+  border-radius: 0; padding: 14px 4px 10px; text-align: left; width: 100%;
+  display: flex; flex-direction: column; gap: 6px;
+  transition: border-color .16s ease, opacity .16s ease;
+}
+button.ds-hw-card:hover { border-top-color: rgba(79,211,255,.42); background: transparent; }
+.ds-hw-kicker {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+}
+.ds-hw-val { font-size: 15px; font-weight: 650; color: var(--text); line-height: 1.3; }
+.ds-hw-sub { font-size: 12.5px; color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; }
+@container (max-width: 340px) {
+  .ds-hw-grid { grid-template-columns: 1fr; }
+}
+@container (max-width: 580px) {
+  .ds-news-grid { grid-template-columns: 1fr; }
+}
+.ds-hw-list { display: grid; gap: 6px; margin-top: 2px; }
+.ds-hw-li { font-size: 12.5px; color: var(--text-2); display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
+.ds-hw-li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ds-hw-li span:last-child { color: var(--muted); flex: none; font-variant-numeric: tabular-nums; }
+.ds-hw-sec-t {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--muted); margin: 18px 0 10px;
+}
+.ds-news-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 12px;
+}
+.ds-news-card {
+  background: #0a0a0c; border: 1px solid rgba(255,255,255,.09);
+  border-radius: 16px; overflow: hidden; text-align: left; width: 100%;
+  display: flex; flex-direction: column;
+  transition: border-color .16s ease;
+}
+.ds-news-card:hover { border-color: rgba(79,211,255,.38); }
+.ds-news-img { width: 100%; height: 126px; object-fit: cover; background: #111113; display: block; }
+.ds-news-body { padding: 12px 13px 13px; display: flex; flex-direction: column; gap: 5px; flex: 1; }
+.ds-news-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.ds-news-src { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+.ds-news-tag {
+  font-size: 10.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+  background: rgba(255,255,255,.07); color: var(--text-2); border: 1px solid rgba(255,255,255,.08);
+}
+.ds-news-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.ds-news-fbtn {
+  padding: 4px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 500;
+  background: #0a0a0c; color: var(--muted); border: 1px solid rgba(255,255,255,.09);
+  transition: background .14s, color .14s, border-color .14s;
+}
+.ds-news-fbtn:hover { color: var(--text); border-color: rgba(255,255,255,.18); }
+.ds-news-fbtn.on { background: rgba(79,211,255,.15); color: var(--accent); border-color: rgba(79,211,255,.35); }
+.ds-news-title { font-size: 13.5px; font-weight: 600; color: var(--text); line-height: 1.32;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ds-news-sum { font-size: 12px; color: var(--muted); line-height: 1.4;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ds-found-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.ds-pill-good { color: var(--good); }
+.ds-pill-warn { color: var(--warn); }
+.ds-pill-bad { color: var(--danger); }
+
+/* Mobile / iPhone Home layout: scrollable Matrix hero + full Desktop widgets above pinned composer */
+@media (max-width: 999px), (max-height: 519px) {
+  #home {
+    overflow-y: auto !important; overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch;
+  }
+  #home .topbar {
+    position: sticky !important; top: 0 !important; z-index: 9;
+    background: linear-gradient(to bottom, #000 72%, rgba(0,0,0,0));
+  }
+  #home .home-mid {
+    position: relative !important; top: auto !important; bottom: auto !important;
+    padding: 4px 16px 6px !important;
+    -webkit-mask-image: none !important; mask-image: none !important;
+    display: flex !important; flex-direction: column !important; align-items: center !important;
+  }
+  #home .home-orb-wrap { width: 204px !important; height: 122px !important; }
+  #ds-home-widgets {
+    padding: 4px 16px calc(156px + var(--sab));
+  }
+  .ds-hw-hello { font-size: 20px; }
+  .ds-hw-grid { gap: 12px; }
+  #home .home-bottom {
+    position: fixed !important; left: 0; right: 0; bottom: 0; z-index: 8;
+    background: linear-gradient(to top, #000 78%, rgba(0,0,0,0));
+    padding-top: 22px;
+  }
+  html.kb #ds-home-widgets { display: none; }
+}
 /* Frameless titlebar applies at ALL window sizes in Electron so resizing smaller never clips the composer */
 html.ds-frameless { --ds-top: 34px; }
 html.ds-frameless #ds-titlebar {
@@ -115,92 +232,6 @@ html.ds-frameless #app {
     display: flex !important; flex-direction: column !important; align-items: center !important;
   }
   #home .home-orb-wrap { width: 260px !important; height: 156px !important; }
-
-  /* Desktop Home Widgets Container */
-  #ds-home-widgets {
-    display: block;
-    container-type: inline-size;
-    max-width: 960px; width: 100%; margin: 0 auto;
-    padding: 4px 28px 36px;
-  }
-  .ds-hw-head {
-    display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
-    gap: 12px; margin-bottom: 16px;
-  }
-  .ds-hw-hello { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; color: var(--text); margin: 0; }
-  .ds-hw-date { font-size: 13px; color: var(--muted); margin-top: 2px; }
-  .ds-hw-wx {
-    display: inline-flex; align-items: center; gap: 8px;
-    padding: 6px 13px; border-radius: 999px;
-    background: #0a0a0c; border: 1px solid rgba(255,255,255,.10);
-    font-size: 12.5px; color: var(--text-2);
-  }
-  .ds-hw-wx b { color: var(--text); font-weight: 600; }
-  .ds-hw-grid {
-    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px; margin-bottom: 20px;
-  }
-  .ds-hw-card {
-    background: transparent; border: 0; border-top: 1px solid rgba(255,255,255,.09);
-    border-radius: 0; padding: 14px 4px 10px; text-align: left; width: 100%;
-    display: flex; flex-direction: column; gap: 6px;
-    transition: border-color .16s ease, opacity .16s ease;
-  }
-  button.ds-hw-card:hover { border-top-color: rgba(79,211,255,.42); background: transparent; }
-  .ds-hw-kicker {
-    display: flex; align-items: center; justify-content: space-between;
-    font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
-  }
-  .ds-hw-val { font-size: 15px; font-weight: 650; color: var(--text); line-height: 1.3; }
-  .ds-hw-sub { font-size: 12.5px; color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; }
-  @container (max-width: 580px) {
-    .ds-hw-grid { grid-template-columns: 1fr; }
-    .ds-news-grid { grid-template-columns: 1fr; }
-  }
-  .ds-hw-list { display: grid; gap: 6px; margin-top: 2px; }
-  .ds-hw-li { font-size: 12.5px; color: var(--text-2); display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
-  .ds-hw-li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .ds-hw-li span:last-child { color: var(--muted); flex: none; font-variant-numeric: tabular-nums; }
-  .ds-hw-sec-t {
-    display: flex; align-items: center; justify-content: space-between;
-    font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
-    color: var(--muted); margin: 18px 0 10px;
-  }
-  .ds-news-grid {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-    gap: 12px;
-  }
-  .ds-news-card {
-    background: #0a0a0c; border: 1px solid rgba(255,255,255,.09);
-    border-radius: 16px; overflow: hidden; text-align: left; width: 100%;
-    display: flex; flex-direction: column;
-    transition: border-color .16s ease;
-  }
-  .ds-news-card:hover { border-color: rgba(79,211,255,.38); }
-  .ds-news-img { width: 100%; height: 126px; object-fit: cover; background: #111113; display: block; }
-  .ds-news-body { padding: 12px 13px 13px; display: flex; flex-direction: column; gap: 5px; flex: 1; }
-  .ds-news-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-  .ds-news-src { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
-  .ds-news-tag {
-    font-size: 10.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
-    background: rgba(255,255,255,.07); color: var(--text-2); border: 1px solid rgba(255,255,255,.08);
-  }
-  .ds-news-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-  .ds-news-fbtn {
-    padding: 4px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 500;
-    background: #0a0a0c; color: var(--muted); border: 1px solid rgba(255,255,255,.09);
-    transition: background .14s, color .14s, border-color .14s;
-  }
-  .ds-news-fbtn:hover { color: var(--text); border-color: rgba(255,255,255,.18); }
-  .ds-news-fbtn.on { background: rgba(79,211,255,.15); color: var(--accent); border-color: rgba(79,211,255,.35); }
-  .ds-news-title { font-size: 13.5px; font-weight: 600; color: var(--text); line-height: 1.32;
-    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .ds-news-sum { font-size: 12px; color: var(--muted); line-height: 1.4;
-    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .ds-found-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-bottom: 16px; }
-  .ds-pill-good { color: var(--good); }
-  .ds-pill-warn { color: var(--warn); }
-  .ds-pill-bad { color: var(--danger); }
 
   /* Center Main Canvas: All Feature Sheets open INSIDE center canvas, leaving Chat + Rail visible */
   .sheet.full {
@@ -676,8 +707,12 @@ html.ds-frameless #app {
   tabBrowser.addEventListener("click", () => { modTab = "browser"; renderModBody(); });
   tabArtifacts.addEventListener("click", () => { modTab = "artifacts"; renderModBody(); });
 
-  // Public API so chat links or features can open the Modular Pane
+  // Public API so chat links or features can open the Modular Pane (or new tab on mobile)
   T.openModular = (opts = {}) => {
+    if (!DESK.matches) {
+      if (opts.url) window.open(opts.url, "_blank", "noopener");
+      return;
+    }
     modOpen = true;
     if (opts.url) {
       modTab = "browser";
@@ -921,7 +956,7 @@ html.ds-frameless #app {
   }
 
   async function renderHomeWidgets() {
-    if (!hwWrap || !DESK.matches) return;
+    if (!hwWrap) return;
     try {
       const [homeData, vantageData, vitalsData, gymData, wsData] = await Promise.all([
         T.api("/api/home").catch(() => null),
@@ -1098,7 +1133,7 @@ html.ds-frameless #app {
         let activeTag = "All";
 
         const nHead = el("div", "ds-hw-sec-t");
-        nHead.append(el("span", null, "Top Stories"), el("span", null, "Click to read in Modular Pane"));
+        nHead.append(el("span", null, "Top Stories"), el("span", null, DESK.matches ? "Click to read in Modular Pane" : "Tap to read"));
         hwWrap.append(nHead);
 
         const fBar = el("div", "ds-news-filters");
