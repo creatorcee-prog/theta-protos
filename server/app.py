@@ -657,6 +657,7 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
     reply = db.add_message(bot, "assistant", out, rmeta)
     log_row.update(reply_id=reply["id"], chars_out=len(out), ok=not info.get("error"))
     emit("done", reply)
+    broadcast_event("sync", {"bot": bot, "reason": "reply", "id": reply["id"]})
     return reply
 
 
@@ -1719,8 +1720,15 @@ def api(req, start):
     fn = ext.route(p)
     if fn:
         return fn(req, start)
+    if p == "/api/events" and m == "GET":
+        return events_route(req, start)
+    if p == "/api/transcribe" and m == "POST":
+        return transcribe_route(req, start)
     if p == "/api/bots" or p.startswith("/api/bots/"):
-        return bots_route(req, start, p, m)
+        res = bots_route(req, start, p, m)
+        if m in ("POST", "DELETE"):
+            broadcast_event("sync", {"reason": "bots"})
+        return res
     if p == "/api/messages" and m == "GET":
         bot = req.query.get("bot") or "theta"
         msgs = db.messages(bot, before=req.int_arg("before"), limit=req.int_arg("limit", 50, 1, 200))
@@ -1740,7 +1748,10 @@ def api(req, start):
     if p.startswith("/api/push/"):
         return push_routes(req, start)
     if p == "/api/settings":
-        return settings(req, start)
+        res = settings(req, start)
+        if m == "POST":
+            broadcast_event("sync", {"reason": "settings"})
+        return res
     if p == "/api/turns" and m == "GET":
         return respond_json(start, {"turns": db.turns(req.int_arg("limit", 50, 1, 1000))})
     if p == "/api/connections" and m == "GET":
@@ -1785,6 +1796,90 @@ def api(req, start):
     known = {"/api/bots", "/api/messages", "/api/chat", "/api/inbox", "/api/connections", "/api/tick", "/api/turns",
              "/api/approve", "/api/plan", "/api/jobs", "/api/messages/edit"}
     raise HTTPError(405 if p in known else 404, "method not allowed" if p in known else "not found")
+
+
+# ---- Cross-device live sync (/api/events SSE) & server-backed voice transcription (/api/transcribe)
+
+_event_subs = set()
+_event_lock = threading.Lock()
+
+
+def broadcast_event(kind, data=None):
+    """Push a lightweight event to all connected devices (Desktop, iPhone PWA, Desk Pet)."""
+    payload = {"type": kind, "ts": round(time.time(), 3), **(data or {})}
+    with _event_lock:
+        subs = list(_event_subs)
+    for q in subs:
+        try:
+            q.put_nowait(payload)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def events_route(req, start):
+    """GET /api/events — signed-in SSE stream so Phone, Desktop, and Desk Pet stay in instant sync."""
+    if req.method != "GET":
+        raise HTTPError(405, "method not allowed")
+    q = queue.Queue(maxsize=64)
+    with _event_lock:
+        _event_subs.add(q)
+
+    def gen():
+        try:
+            yield b": events open\n\n"
+            while True:
+                try:
+                    ev = q.get(timeout=25)
+                    yield _sse(ev.get("type") or "sync", ev)
+                except queue.Empty:
+                    yield b": ping\n\n"
+        finally:
+            with _event_lock:
+                _event_subs.discard(q)
+
+    start("200 OK", _headers("text/event-stream; charset=utf-8",
+                             [("Cache-Control", "no-cache, no-transform"), ("X-Accel-Buffering", "no")]))
+    return gen()
+
+
+def transcribe_route(req, start):
+    """POST /api/transcribe — transcribe recorded audio (webm/mp4/ogg/wav) via Gemini for reliable iPhone PWA voice."""
+    if req.method != "POST":
+        raise HTTPError(405, "method not allowed")
+    raw = req.raw_body() if hasattr(req, "raw_body") else req.body
+    if not raw or len(raw) < 100:
+        raise HTTPError(400, "audio is empty")
+    if len(raw) > 12 * 1024 * 1024:
+        raise HTTPError(413, "audio clip too large (max 12 MB)")
+    ct = (req.header("content-type") or "audio/webm").split(";")[0].strip().lower()
+    if not ct.startswith("audio/"):
+        ct = "audio/webm"
+    api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
+    if not api_key:
+        raise HTTPError(503, "GEMINI_API_KEY is not configured for voice transcription.")
+    import base64
+    import urllib.request
+    model = "gemini-2.5-flash"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    payload = {
+        "contents": [{
+            "parts": [
+                {"text": "Transcribe the spoken words accurately. Output ONLY the plain transcript text with no quotes, timestamps, or commentary. If silent or unintelligible, output empty string."},
+                {"inline_data": {"mime_type": ct, "data": base64.b64encode(raw).decode("ascii")}},
+            ]
+        }],
+        "generationConfig": {"temperature": 0.0, "maxOutputTokens": 512},
+    }
+    try:
+        r = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"),
+                                   headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(r, timeout=25) as resp:
+            body = json.loads(resp.read().decode("utf-8", "replace"))
+        parts = (((body.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
+        text = "".join(str(p.get("text") or "") for p in parts).strip()
+        return respond_json(start, {"text": text})
+    except Exception as e:  # noqa: BLE001
+        raise HTTPError(502, f"Voice transcription failed: {str(e)[:140]}") from None
 
 
 # ---- static (web/)

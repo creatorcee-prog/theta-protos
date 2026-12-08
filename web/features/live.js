@@ -12,15 +12,18 @@
   const T = window.Theta;
   if (!T) return;
   const {el} = T;
-  const EVERY = 333, PC_EVERY = 650, PIP_EVERY = 500, PC_PIP_EVERY = 800, STATE_EVERY = 2000;
+  const EVERY = 333, PC_EVERY = 320, PIP_EVERY = 500, PC_PIP_EVERY = 550, STATE_EVERY = 2000;
 
   const style = document.createElement("style");
   style.textContent = `
-.live-modes { display: flex; gap: 6px; margin: 2px 0 8px; }
+.live-modes { display: flex; gap: 6px; margin: 2px 0 8px; align-items: center; }
 .live-modes[hidden] { display: none; }
 .live-modes button { flex: 1; padding: 7px 12px; border-radius: var(--r-pill); border: 1px solid var(--line);
   background: var(--sunk); color: var(--muted); font-size: var(--fs-s); font-weight: 600; cursor: pointer; }
 .live-modes button.on { background: var(--fill); color: var(--text); border-color: var(--accent); }
+.live-stop { flex: none !important; padding: 7px 14px !important; background: rgba(255,69,58,.16) !important;
+  border-color: rgba(255,69,58,.45) !important; color: #ff6961 !important; font-weight: 700 !important; }
+.live-stop:active { transform: scale(.97); }
 .live-banner { font-size: var(--fs-s); line-height: 1.35; color: var(--muted); background: var(--sunk); border: 1px solid var(--line);
   border-radius: var(--r-m); padding: 10px 12px; margin: 4px 0 10px; }
 .live-url { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
@@ -94,8 +97,21 @@
   const {root, body} = T.sheet("live", "Theta's screen", () => start());
   const modeBar = el("div", "live-modes"); modeBar.hidden = true;
   const pcModeBtn = el("button", null, "Your PC"), brModeBtn = el("button", null, "Browser");
-  pcModeBtn.type = brModeBtn.type = "button";
-  modeBar.append(pcModeBtn, brModeBtn);
+  const stopBtn = el("button", "live-stop", "Stop Theta");
+  pcModeBtn.type = brModeBtn.type = stopBtn.type = "button";
+  stopBtn.setAttribute("aria-label", "Stop Theta immediately");
+  stopBtn.addEventListener("click", async () => {
+    if (T.state.demo) { say("Demo: stops Theta's current action."); return; }
+    stopBtn.disabled = true;
+    try {
+      const r = await T.http("/api/live/stop", {method: "POST"});
+      const j = r.ok ? await r.json().catch(() => ({})) : {};
+      say(j.stopped ? "Stopped Theta." : "Sent stop signal to Theta.");
+      if (T.toast) T.toast(j.stopped ? "Stopped Theta." : "Theta stopped.");
+    } catch (e) { say("Couldn't reach Theta to stop.", true); }
+    finally { stopBtn.disabled = false; }
+  });
+  modeBar.append(pcModeBtn, brModeBtn, stopBtn);
   const banner = el("div", "live-banner", "Theta's own browser. You're in control while this is open: tap, swipe and type. Theta picks up from wherever you leave it.");
   const urlForm = el("form", "live-url"), url = el("input");
   url.type = "url"; url.inputMode = "url"; url.placeholder = "No page open"; url.setAttribute("aria-label", "Page address");

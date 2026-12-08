@@ -131,10 +131,11 @@ html.drawer-open #drawer { transform: none; visibility: visible; transition: tra
     ["vantage", "Vantage", ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", "M12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9z", "M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"]],
     ["today", "Today", ["M5 6.5h14a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7.5a1 1 0 0 1 1-1z", "M4 10.5h16", "M8.5 4v4", "M15.5 4v4", "M9 14.5l2 2 4-4"]],
     ["workers", "Workers", ["M12 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M5 20c0-3.3 3.1-5.5 7-5.5s7 2.2 7 5.5"]],
+    ["live", "Watch PC", ["M3.5 5.5h17v11h-17z", "M9 20h6", "M12 16.5V20"]],
     ["apps", "Apps", ["M7 4.5l2.5 2.5L7 9.5 4.5 7z", "M17 4l3 5h-6z", "M7 14a2.8 2.8 0 1 1 0 5.6A2.8 2.8 0 0 1 7 14z", "M14.2 14.2h5.6v5.6h-5.6z"]],
   ];
   const CHAT_ICON = ["M12 4c4.4 0 8 2.9 8 6.6s-3.6 6.6-8 6.6c-.9 0-1.8-.1-2.6-.3L5 19l1.1-3.4C4.8 14.4 4 12.6 4 10.6 4 6.9 7.6 4 12 4z"];
-  const SHEET_OF = {workspaces: "projects", artifacts: "artifacts", today: "calendar", workers: "workers", apps: "apps", money: "habits", shop: "shop", atlas: "atlas", vantage: "vantage", library: "library", health: "health", settings: "settings-top"};
+  const SHEET_OF = {workspaces: "projects", artifacts: "artifacts", today: "calendar", workers: "workers", live: "live", apps: "apps", money: "habits", shop: "shop", atlas: "atlas", vantage: "vantage", library: "library", health: "health", settings: "settings-top"};
 
   // ---- build ---------------------------------------------------------------
   const scrim = el("div", "drawer-scrim"); scrim.setAttribute("aria-hidden", "true");

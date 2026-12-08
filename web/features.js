@@ -29,6 +29,7 @@
   FEATURES.push("meds", "health"); // the Health page: Apple Health and Garage Gym (server/vitals.py, server/gym.py); meds: its Medications section (server/meds.py)
   FEATURES.push("prefs"); // "Which answer do you like more?": the preference test between models (server/prefs.py)
   FEATURES.push("review"); // the Dec 2 page review: merged pages shown inside their new homes (load last)
+  FEATURES.push("modelswitch"); // quick model switcher pill in the chat header (Desktop + iPhone)
   FEATURES.push("desktop_shell"); // desktop Option 1: 60px icon rail, center Home/Pages canvas, Modular Pane, docked right Chat
   for (const f of FEATURES) {
     const s = document.createElement("script");

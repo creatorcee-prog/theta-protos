@@ -1267,12 +1267,59 @@ def _pc_press_key(args, ctx):
 
 # ---- Live PC Screen Casting & Remote Takeover (for phone / web "Theta's screen") ----
 _live_cap_lock = threading.Lock()
+_live_ring_lock = threading.Lock()
+_live_ring = {"data": None, "size": None, "ts": 0.0, "width": 720, "last_req": 0.0, "running": False}
 _LIVE_KEY_ALIAS = {
     "Enter": "enter", "Tab": "tab", "Backspace": "backspace", "Delete": "delete",
     "Escape": "esc", "ArrowUp": "up", "ArrowDown": "down", "ArrowLeft": "left",
     "ArrowRight": "right", "PageUp": "pageup", "PageDown": "pagedown",
     "Home": "home", "End": "end", "Space": "space",
 }
+
+
+def _pc_stream_pump():
+    """On-demand background capture loop: stays active only while a viewer is watching (<4s idle)."""
+    try:
+        while True:
+            with _live_ring_lock:
+                if time.monotonic() - _live_ring["last_req"] > 4.0:
+                    _live_ring["running"] = False
+                    return
+                w = _live_ring["width"] or 720
+            try:
+                data, size = capture_live_jpeg(width=w, quality=58)
+                with _live_ring_lock:
+                    _live_ring["data"] = data
+                    _live_ring["size"] = size
+                    _live_ring["ts"] = time.monotonic()
+            except Exception:
+                time.sleep(0.5)
+            time.sleep(0.18)
+    finally:
+        with _live_ring_lock:
+            _live_ring["running"] = False
+
+
+def get_live_frame_fast(width=720, quality=58):
+    """Return the latest PC JPEG frame immediately from the on-demand ring buffer (spawns pump if idle)."""
+    now = time.monotonic()
+    need_sync = False
+    with _live_ring_lock:
+        _live_ring["last_req"] = now
+        _live_ring["width"] = max(360, min(1280, int(width or 720)))
+        if not _live_ring["running"]:
+            _live_ring["running"] = True
+            threading.Thread(target=_pc_stream_pump, name="pc-live-pump", daemon=True).start()
+        if _live_ring["data"] and (now - _live_ring["ts"] < 2.5):
+            return _live_ring["data"], dict(_live_ring["size"])
+        need_sync = True
+    if need_sync:
+        data, size = capture_live_jpeg(width=width, quality=quality)
+        with _live_ring_lock:
+            _live_ring["data"] = data
+            _live_ring["size"] = size
+            _live_ring["ts"] = time.monotonic()
+        return data, size
 
 
 def live_state():
@@ -1593,7 +1640,63 @@ def _r_huggingface_search(req, start):
         return respond_json(start, {"models": [], "error": str(e)[:160]}, 502)
 
 
+def _gpu_hw_stats():
+    """Instant AMD GPU VRAM & temperature lookup via Linux sysfs (no subprocesses)."""
+    import glob
+    vram_used = vram_total = temp_c = None
+    for p in sorted(glob.glob("/sys/class/drm/card*/device/mem_info_vram_total")):
+        dev = os.path.dirname(p)
+        try:
+            tot = int(Path(p).read_text().strip())
+            used = int(Path(dev, "mem_info_vram_used").read_text().strip())
+            if tot > 0:
+                vram_total = round(tot / (1024 ** 3), 2)
+                vram_used = round(used / (1024 ** 3), 2)
+                for tp in sorted(glob.glob(os.path.join(dev, "hwmon/hwmon*/temp1_input"))):
+                    try:
+                        temp_c = round(int(Path(tp).read_text().strip()) / 1000.0)
+                        break
+                    except Exception:
+                        pass
+                break
+        except Exception:
+            continue
+    return {"vram_used_gb": vram_used, "vram_total_gb": vram_total, "temp_c": temp_c}
+
+
+def _ollama_ps():
+    try:
+        with urllib.request.urlopen(OLLAMA_HOST_URL + "/api/ps", timeout=1.0) as r:
+            data = json.loads(r.read().decode("utf-8", "replace"))
+            out = []
+            for m in data.get("models") or []:
+                vram = m.get("size_vram") or 0
+                out.append({
+                    "name": m.get("name") or "",
+                    "size_vram_gb": round(vram / (1024 ** 3), 2) if vram else 0.0,
+                })
+            return out
+    except Exception:
+        return []
+
+
+def _r_pc_status(req, start):
+    from .app import respond_json
+    gpu = _gpu_hw_stats()
+    running = _ollama_running()
+    loaded = _ollama_ps() if running else []
+    comp = get_companion()
+    return respond_json(start, {
+        "enabled": enabled(),
+        "gpu": gpu,
+        "ollama_running": running,
+        "loaded_models": loaded,
+        "companion": {"state": comp.get("state"), "label": comp.get("label") or ""},
+    })
+
+
 ROUTES = {
+    "/api/desktop/status": _r_pc_status,
     "/api/desktop/companion": _r_companion,
     "/api/desktop/companion/dismiss": _r_companion_dismiss,
     "/api/desktop/companion/test": _r_companion_test,

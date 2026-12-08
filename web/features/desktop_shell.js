@@ -110,6 +110,12 @@ button.ds-hw-card:hover { border-top-color: rgba(79,211,255,.42); background: tr
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ds-news-sum { font-size: 12px; color: var(--muted); line-height: 1.4;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ds-ask-btn {
+  align-self: flex-start; margin-top: 6px; padding: 4px 10px; border-radius: 999px;
+  background: rgba(79,211,255,.12); border: 1px solid rgba(79,211,255,.28);
+  color: var(--accent); font-size: 11px; font-weight: 600; cursor: pointer;
+}
+.ds-ask-btn:hover { background: rgba(79,211,255,.22); }
 .ds-found-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-bottom: 16px; }
 .ds-pill-good { color: var(--good); }
 .ds-pill-warn { color: var(--warn); }
@@ -957,13 +963,27 @@ html.ds-frameless #app {
 
   async function renderHomeWidgets() {
     if (!hwWrap) return;
+    const askAbout = (title, url) => {
+      const prompt = url ? `Summarize this and give me the real takeaway: "${title}" (${url})` : `Tell me more about: ${title}`;
+      if (!DESK.matches && T.go) T.go("chat");
+      else if (!chatOpen) { chatOpen = true; applyLayout(); }
+      setTimeout(() => {
+        const inp = $("c-text"), form = $("composer");
+        if (inp && form) {
+          inp.value = prompt;
+          inp.dispatchEvent(new Event("input", { bubbles: true }));
+          if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event("submit", { cancelable: true }));
+        }
+      }, 80);
+    };
     try {
-      const [homeData, vantageData, vitalsData, gymData, wsData] = await Promise.all([
+      const [homeData, vantageData, vitalsData, gymData, wsData, pcData] = await Promise.all([
         T.api("/api/home").catch(() => null),
         T.api("/api/vantage/level").catch(() => null),
         T.api("/api/vitals?days=1").catch(() => null),
         T.api("/api/gym").catch(() => null),
         T.api("/api/workspaces").catch(() => null),
+        T.api("/api/desktop/status").catch(() => null),
       ]);
       if (!homeData) return;
       hwWrap.replaceChildren();
@@ -1006,6 +1026,11 @@ html.ds-frameless #app {
         mkBriefPill(vColor, vantageData && vantageData.configured ? `Vantage: ${vLvl0.toUpperCase()}` : "Vantage: Off", () => goCenter("vantage")),
         mkBriefPill(ready0 ? "#34c759" : "#8e8e93", ready0 ? `Readiness ${ready0}%` : "Health & Gym", () => goCenter("health"))
       );
+      if (pcData && pcData.enabled) {
+        const loaded0 = (pcData.loaded_models && pcData.loaded_models[0]) || null;
+        const pcLbl = loaded0 ? `Watch PC · ${loaded0.name.split("/").pop().slice(0, 18)}` : "Watch PC";
+        brief.append(mkBriefPill("#4fd3ff", pcLbl, () => T.open("live")));
+      }
       if (homeData.approvals && homeData.approvals > 0) {
         brief.append(mkBriefPill("#ff9f0a", `${homeData.approvals} pending approval${homeData.approvals === 1 ? "" : "s"}`, () => T.open("approvals")));
       }
@@ -1089,6 +1114,25 @@ html.ds-frameless #app {
       wCard.addEventListener("click", () => goCenter("workspaces"));
       grid.append(wCard);
 
+      // 5. PC / Brain (live GPU VRAM, active Ollama model, one-tap Watch PC)
+      if (pcData && pcData.enabled) {
+        const pcCard = el("button", "ds-hw-card"); pcCard.type = "button";
+        const pcKick = el("div", "ds-hw-kicker");
+        const gpu = pcData.gpu || {};
+        const vramTxt = (gpu.vram_used_gb != null && gpu.vram_total_gb != null)
+          ? `${gpu.vram_used_gb}/${Math.round(gpu.vram_total_gb)} GB` + (gpu.temp_c != null ? ` · ${gpu.temp_c}°C` : "")
+          : (pcData.ollama_running ? "Online" : "Standby");
+        pcKick.append(el("span", null, "PC · Brain"), el("span", pcData.ollama_running ? "ds-pill-good" : "", vramTxt));
+        const loaded = (pcData.loaded_models && pcData.loaded_models[0]) || null;
+        const pcVal = loaded ? loaded.name.split("/").pop() : (pcData.ollama_running ? "Ollama ready (idle)" : "PC online");
+        const pcSub = (pcData.companion && pcData.companion.state === "working" && pcData.companion.label)
+          ? `Active: ${pcData.companion.label}`
+          : "Tap to watch or control your PC live.";
+        pcCard.append(pcKick, el("div", "ds-hw-val", pcVal), el("div", "ds-hw-sub", pcSub));
+        pcCard.addEventListener("click", () => T.open("live"));
+        grid.append(pcCard);
+      }
+
       hwWrap.append(grid);
 
       // Found for you (if any)
@@ -1103,6 +1147,10 @@ html.ds-frameless #app {
           const fk = el("div", "ds-hw-kicker");
           fk.append(el("span", null, item.kind || "find"), el("span", null, item.price || item.source || ""));
           fc.append(fk, el("div", "ds-hw-val", item.title || ""), el("div", "ds-hw-sub", item.summary || ""));
+          const fAsk = el("span", "ds-ask-btn", "✦ Ask Theta");
+          fAsk.setAttribute("role", "button");
+          fAsk.addEventListener("click", ev => { ev.stopPropagation(); askAbout(item.title || "this find", item.url || ""); });
+          fc.append(fAsk);
           if (item.url) fc.addEventListener("click", () => T.openModular({ url: item.url }));
           fRow.append(fc);
         }
@@ -1167,6 +1215,10 @@ html.ds-frameless #app {
               el("div", "ds-news-title", story.title || ""),
               el("div", "ds-news-sum", story.summary || "")
             );
+            const nAsk = el("span", "ds-ask-btn", "✦ Ask Theta");
+            nAsk.setAttribute("role", "button");
+            nAsk.addEventListener("click", ev => { ev.stopPropagation(); askAbout(story.title || "this story", story.url || ""); });
+            nb.append(nAsk);
             nc.append(nb);
             if (story.url) nc.addEventListener("click", () => T.openModular({ url: story.url }));
             nGrid.append(nc);

@@ -1495,20 +1495,58 @@
   function endEdit(clear) { if (S.editing == null) return; S.editing = null; $("edit-chip").hidden = true; if (clear) { ta.value = ""; sizeTa(); } }
   ta.addEventListener("keydown", e => { if (e.key === "Escape" && S.editing != null) { e.preventDefault(); endEdit(true); } });
 
-  // mic: the Web Speech API, when the browser has it
+  // mic: server-backed MediaRecorder -> /api/transcribe on iPhone PWA (or when Web Speech API is missing), else Web Speech API
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let rec = null;
-  function stopMic() { if (rec) { try { rec.stop(); } catch (e) {} } }
+  const IS_IOS_PWA = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  let rec = null, mrec = null, mstream = null;
+  function stopMic() {
+    if (rec) { try { rec.stop(); } catch (e) {} }
+    if (mrec && mrec.state !== "inactive") { try { mrec.stop(); } catch (e) {} }
+  }
+  async function startServerMic() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+      toast("Microphone recording isn't available in this browser."); return;
+    }
+    try {
+      mstream = await navigator.mediaDevices.getUserMedia({audio: true});
+    } catch (e) { toast("Microphone access is off for this site."); return; }
+    const mime = MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4"
+      : MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "audio/webm";
+    const chunks = [];
+    mrec = new MediaRecorder(mstream, mime ? {mimeType: mime} : undefined);
+    $("c-mic").classList.add("on");
+    toast("Listening… tap mic again to transcribe", 2200);
+    mrec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    mrec.onstop = async () => {
+      $("c-mic").classList.remove("on");
+      if (mstream) { mstream.getTracks().forEach(t => t.stop()); mstream = null; }
+      const blob = new Blob(chunks, {type: mrec.mimeType || mime || "audio/webm"});
+      mrec = null;
+      if (blob.size < 200) return;
+      toast("Transcribing…", 2000);
+      try {
+        const r = await http("/api/transcribe", {method: "POST", headers: {"Content-Type": blob.type || "audio/webm"}, body: blob});
+        if (!r.ok) { const j = await r.json().catch(() => ({})); toast(j.error || "Couldn't transcribe audio.", 3000); return; }
+        const j = await r.json();
+        const txt = (j && j.text || "").trim();
+        if (txt) {
+          const base = ta.value ? ta.value.replace(/\s*$/, " ") : "";
+          ta.value = base + txt; sizeTa();
+        } else { toast("Didn't catch any speech.", 2000); }
+      } catch (e) { toast("Couldn't reach server to transcribe.", 3000); }
+    };
+    mrec.start();
+  }
   $("c-mic").addEventListener("click", () => {
-    if (!SR) { toast("Dictation isn't available in this browser. Try the keyboard's mic."); return; }
-    if (rec) { stopMic(); return; }
+    if (rec || mrec) { stopMic(); return; }
+    if (!SR || IS_IOS_PWA) { startServerMic(); return; }
     const base = ta.value ? ta.value.replace(/\s*$/, " ") : "";
     rec = new SR(); rec.lang = navigator.language || "en-US"; rec.interimResults = true; rec.continuous = false;
     $("c-mic").classList.add("on");
     rec.onresult = e => { let s = ""; for (let i = 0; i < e.results.length; i++) s += e.results[i][0].transcript; ta.value = base + s; sizeTa(); };
     rec.onerror = e => { if (e.error === "not-allowed") toast("Microphone access is off for this site."); };
     rec.onend = () => { rec = null; $("c-mic").classList.remove("on"); };
-    try { rec.start(); } catch (e) { rec = null; $("c-mic").classList.remove("on"); }
+    try { rec.start(); } catch (e) { rec = null; $("c-mic").classList.remove("on"); startServerMic(); }
   });
 
   // voice mode: listen, send, read the reply aloud, listen again
@@ -2219,11 +2257,30 @@
     await loadAgents(); applyAgent();
     await loadHistory();
     S.ready = true;
+    connectEvents();
     refreshPush();  // keep this phone's push sign-up current (fixes one made with an older server key)
     if (S.demo && S.demoAuto) dock("demo", {icon: "i-bell", title: "Demo mode", text: "There's no Theta server behind this page, so this is a built-in demo. Nothing you type leaves this page.",
       actions: [["OK", () => dock("demo", null)]]});
     renderHome();
   }
+  let evSrc = null, evRetry = 0;
+  function connectEvents() {
+    if (S.demo || !S.authed || typeof EventSource === "undefined" || evSrc) return;
+    try {
+      evSrc = new EventSource("/api/events");
+      evSrc.addEventListener("sync", e => {
+        let d = {}; try { d = JSON.parse(e.data || "{}"); } catch {}
+        if (!S.sending) poll(true);
+        if (window.Theta && window.Theta.emit) window.Theta.emit("sync", d);
+      });
+      evSrc.onerror = () => {
+        if (evSrc) { try { evSrc.close(); } catch {} evSrc = null; }
+        clearTimeout(evRetry);
+        if (document.visibilityState === "visible") evRetry = setTimeout(connectEvents, 5000);
+      };
+    } catch {}
+  }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.ready && !evSrc) connectEvents(); });
   async function boot() {
     history.replaceState({v: "home"}, "", location.href);
     show("home"); // straight into Home: no splash, no artificial wait; content fills in as it loads

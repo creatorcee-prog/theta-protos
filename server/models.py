@@ -22,6 +22,7 @@ LOCAL_LLM_URL (+ LOCAL_LLM_MODEL, optional LOCAL_LLM_KEY).
 
 import json
 import os
+import re
 import socket
 import sys
 import threading
@@ -394,6 +395,7 @@ def _ollama_gen(provider, model, messages, max_tokens, tools=None, usage=None, t
         "model": model,
         "messages": _ollama_messages(messages),
         "stream": True,
+        "keep_alive": os.environ.get("OLLAMA_KEEP_ALIVE") or "30m",
         "options": {
             "num_ctx": num_ctx,
             "num_predict": max(int(max_tokens), pred_floor),
@@ -402,10 +404,24 @@ def _ollama_gen(provider, model, messages, max_tokens, tools=None, usage=None, t
     }
     if tools and tool_choice != "none":
         body["tools"] = _openai_tools(tools)
-    if ml.startswith("gpt-oss"):
+    if "gpt-oss" in ml:
         body["think"] = {"off": "low", "low": "low", "medium": "medium", "high": "high"}.get(eff, "medium")
-    elif ml.startswith(("qwen3", "qwen4", "deepseek-r1")):
-        body["think"] = (eff != "off")
+    elif any(k in ml for k in ("qwen3", "qwen4", "deepseek-r1")):
+        if eff == "off":
+            body["think"] = False
+        elif eff in ("medium", "high"):
+            body["think"] = True
+        else:
+            # Smart auto/low: skip slow hidden <think> monologue on short casual messages so TTFT is ~1s instead of ~10s
+            last_user = ""
+            for m in reversed(messages or []):
+                if m.get("role") == "user":
+                    last_user = str(m.get("content") or "").strip()
+                    break
+            complex_rx = r"\b(code|debug|fix|build|plan|analy[sz]e|compare|explain|prove|calculate|solve|refactor|design|architect|step by step|think|reason|research|search|write a |script|function|error|bug)\b"
+            has_tools = bool(tools and tool_choice != "none")
+            is_complex = (len(last_user) > 160) or bool(re.search(complex_rx, last_user, re.I)) or (eff == "auto" and has_tools and len(last_user) > 45)
+            body["think"] = is_complex
     resp = _post(provider, url, {}, body, max(float(timeout or 0), 300.0))
     _set_usage(usage)
     calls = []

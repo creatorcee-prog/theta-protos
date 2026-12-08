@@ -160,7 +160,7 @@ def frame(bot="theta", width=720, quality=QUALITY, timeout=10, mode="auto"):
     resolved = _resolve_mode(bot, mode)
     if resolved == "pc":
         from . import desktop_tools
-        return desktop_tools.capture_live_jpeg(width=width, quality=quality)
+        return desktop_tools.get_live_frame_fast(width=width, quality=quality)
     browser._need()
     deadline = time.monotonic() + timeout
 
@@ -450,8 +450,64 @@ def signins_route(req, start):
     return app.respond_json(start, {"ok": True, "sites": []})
 
 
-ROUTES = {"/api/live": state_route, "/api/live/frame.jpg": frame_route, "/api/live/act": act_route,
-          "/api/live/signins": signins_route}
+def stream_mjpg_route(req, start):
+    """GET /api/live/stream.mjpg?mode=pc|browser&w=720 — continuous multipart JPEG stream for smooth viewing."""
+    from . import app
+    if req.method != "GET":
+        raise app.HTTPError(405, "method not allowed")
+    bot = _bot(req)
+    mode = req.query.get("mode") or "auto"
+    try:
+        w = max(WIDTHS[0], min(WIDTHS[1], int(req.query.get("w") or 720)))
+    except ValueError:
+        w = 720
+    try:
+        resolved = _resolve_mode(bot, mode)
+    except NoSession as e:
+        raise app.HTTPError(404, str(e)) from None
+
+    start("200 OK", app._headers("multipart/x-mixed-replace; boundary=frame", [
+        ("Cache-Control", "no-store, no-cache"), ("X-Accel-Buffering", "no")]))
+
+    def gen():
+        gap = 0.25 if resolved == "pc" else 0.30
+        deadline = time.monotonic() + 1800  # 30 min max single stream
+        while time.monotonic() < deadline:
+            try:
+                data, _sz = frame(bot, w, mode=resolved) if resolved == "pc" else frame(bot, w)
+                yield (b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
+                       + str(len(data)).encode() + b"\r\n\r\n" + data + b"\r\n")
+            except NoSession:
+                return
+            except Exception:  # noqa: BLE001
+                time.sleep(0.6)
+            time.sleep(gap)
+
+    return gen()
+
+
+def stop_route(req, start):
+    """POST /api/live/stop — immediately stop Theta's active turn (PC/browser actions)."""
+    from . import app, runtime
+    if req.method != "POST":
+        raise app.HTTPError(405, "method not allowed")
+    bot = _bot(req)
+    stopped = runtime.stop(bot)
+    try:
+        from . import desktop_tools
+        if desktop_tools.enabled():
+            desktop_tools.finish_working(delay=0.1)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        app.broadcast_event("sync", {"bot": bot, "reason": "stop"})
+    except Exception:  # noqa: BLE001
+        pass
+    return app.respond_json(start, {"ok": True, "stopped": bool(stopped)})
+
+
+ROUTES = {"/api/live": state_route, "/api/live/frame.jpg": frame_route, "/api/live/stream.mjpg": stream_mjpg_route,
+          "/api/live/act": act_route, "/api/live/stop": stop_route, "/api/live/signins": signins_route}
 
 
 def invalidate(bot):
