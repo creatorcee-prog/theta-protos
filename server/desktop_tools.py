@@ -1708,8 +1708,9 @@ ROUTES = {
 
 RELEVANT = (
     r"\b(desktop|my pc|this pc|my computer|this computer|local file|folder|directory|terminal|shell|"
-    r"run command|open|launch|screenshot|screen|window|clipboard|copy|paste|scroll|notify|attention|click|mouse|cursor|type|press key|"
-    r"draw|drawing|paint|krita|drag|stroke|browser|tool|go for it|try again|do it|"
+    r"run command|open|launch|firefox|chrome|chromium|brave|steam|discord|spotify|vscode|krita|epic|"
+    r"screenshot|screen|window|clipboard|copy|paste|scroll|notify|attention|click|mouse|cursor|type|press key|"
+    r"draw|drawing|paint|drag|stroke|browser|tool|go for it|try again|do it|"
     r"downloads|documents|cachyos|kde|disk space|cpu|ram|memory usage)\b"
 )
 

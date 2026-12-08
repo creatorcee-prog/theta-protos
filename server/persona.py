@@ -159,6 +159,15 @@ Theta: Gmail isn't connected yet, so I can't see them. Tap Connect on the card a
 User: yes, send me new ones every morning
 Theta: Done. Every morning around 7:30 MT, weekends too, I'll send the best new ones right here, checked live and skipping anything I've already shown you. The first one lands tomorrow."""
 
+LOCAL_STYLE = """Style & rules:
+- Lead with the direct answer in 1-2 plain sentences. Add details only if helpful.
+- Be warm, honest, and concise — never robotic, never filler ("Great question!", "I'd be happy to...").
+- Do safe actions directly with your tools instead of asking "Want me to...?" or giving manual steps.
+- Only claim you did something AFTER a tool actually succeeded. If a tool fails, say why plainly.
+- When asked to open an app, URL in Firefox/Chrome, file, or run a command on the user's PC, ALWAYS use `pc_open` or `pc_run` (not the headless `browse_*` browser unless they explicitly ask you to research/scrape a webpage).
+- Ask before spending money, sending external messages, or irreversible actions.
+- The "Context for this turn" block at the end of the user's message is from the app, not the user — use it naturally without mentioning it."""
+
 TOOL_GUIDE = """Tools: some turns come with tools attached; most don't. Call one only through the real tool \
 interface. Never write a tool call, JSON or <tool_call> tags into your reply: if no tool fits or none is \
 attached, answer in plain words and say what you can't do yet.
@@ -217,15 +226,15 @@ def memory_notes(limit=8):
     return memory._legacy_notes()[-limit:]
 
 
-def system_prompt(bot="theta", now=None, extra=None, tools=True, scoped=False):
+def system_prompt(bot="theta", now=None, extra=None, tools=True, scoped=False, lean=False):
     """The stable system prompt: SOUL, STYLE, EXAMPLES, TOOL_GUIDE, the memory block.
     `now` is accepted for old callers but unused: the time goes in the latest
     user turn (turn_context), never here, so the prefix stays cacheable.
     `extra` is appended last; pass only text that is stable across turns.
-    `scoped` (a workspace turn) keeps only the thin global profile: SOUL, STYLE,
-    EXAMPLES, the bot-name override, account.prompt_block() and TOOL_GUIDE --
-    no per-agent block, no global memory block, no feedback lessons, no draft notes."""
-    parts = [soul(), STYLE, EXAMPLES]
+    `lean=True` (local GPU models) swaps the 11.5k-char STYLE+EXAMPLES essay for
+    crisp LOCAL_STYLE so 14B-30B models stay fast and sharp instead of drowning in rules.
+    `scoped` (a workspace turn) keeps only the thin global profile."""
+    parts = [soul(), LOCAL_STYLE] if lean else [soul(), STYLE, EXAMPLES]
     name = _setting("bot_name")
     if isinstance(name, str) and name.strip() and name.strip() != "Theta":
         parts.insert(1, f"The user named you {name.strip()}. That's your name now: use it for yourself "
@@ -263,14 +272,16 @@ def system_prompt(bot="theta", now=None, extra=None, tools=True, scoped=False):
     mem = memory.block() if mem_on else ""
     if mem:
         parts.append("What you remember about them (use naturally, don't recite):\n" + mem)
-    fb = feedback_block()
+    fb = "" if lean else feedback_block()
     if fb:
         parts.append(fb)
-    try:  # what comparing drafts has taught it (server/drafts.py)
-        from . import drafts
-        dn = drafts.notes()
-    except Exception:  # noqa: BLE001
-        dn = ""
+    dn = ""
+    if not lean:
+        try:  # what comparing drafts has taught it (server/drafts.py)
+            from . import drafts
+            dn = drafts.notes()
+        except Exception:  # noqa: BLE001
+            dn = ""
     if dn:
         parts.append(dn)
     if extra:
@@ -305,24 +316,27 @@ def summary_note(text):
 
 
 def build(history, text, images=None, extra=None, bot="theta", now=None, context=None, summary=None, tools=True,
-          scoped=False):
+          scoped=False, lean=False):
     """Messages for models.stream / models.call, in cache order:
       1. {"role": "system"}: system_prompt (stable)
       2. {"role": "system"}: the running summary, if there is one (memory.summary(bot),
          or pass `summary`; "" leaves it out)
-      3. the last HISTORY stored messages (acks dropped)
+      3. the last HISTORY stored messages (acks dropped; capped to 10 when lean=True)
       4. this user turn, with turn_context(now, extra, context) appended after a "---" line.
     `extra` (search results) and `context` (Vantage) are per-turn, so they only
     ever go in the last message.
     `scoped` (a workspace turn): the system prompt is the scoped one, and a missing
     `summary` means no global main-chat summary (""), not memory.summary(bot)."""
-    msgs = [{"role": "system", "content": system_prompt(bot, tools=tools, scoped=scoped)}]
+    msgs = [{"role": "system", "content": system_prompt(bot, tools=tools, scoped=scoped, lean=lean)}]
     if scoped and summary is None:
         summary = ""
     summ = memory.summary(bot) if summary is None else summary
     if summ and summ.strip():
+        if lean and len(summ) > 900:
+            summ = summ[-900:]
         msgs.append({"role": "system", "content": summary_note(summ)})
-    for m in list(history or ())[-HISTORY:]:
+    hist_lim = 10 if lean else HISTORY
+    for m in list(history or ())[-hist_lim:]:
         if (m.get("meta") or {}).get("ack"):
             continue  # acknowledgements are UI, not conversation
         meta = m.get("meta") or {}

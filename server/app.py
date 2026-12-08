@@ -365,13 +365,16 @@ def _pick(text, history, attachments, bot="theta"):
     return router.pick(text, history, attachments)
 
 
-def _build(history, text, bot, images=None, extra=None, context=None):
+def _build(history, text, bot, images=None, extra=None, context=None, lean=False):
     """persona.build with the volatile tool context in the latest turn (older persona: in `extra`)."""
+    kw = {"images": images, "extra": extra, "bot": bot}
+    if lean and _accepts(persona.build, "lean"):
+        kw["lean"] = True
     if context and _accepts(persona.build, "context"):
-        return persona.build(history, text, images=images, extra=extra, bot=bot, context=context)
-    if context:
-        extra = f"{extra}\n\n{context}" if extra else context
-    return persona.build(history, text, images=images, extra=extra, bot=bot)
+        kw["context"] = context
+    elif context:
+        kw["extra"] = f"{extra}\n\n{context}" if extra else context
+    return persona.build(history, text, **kw)
 
 
 def _usage_meta(usage, provider, model, extra=()):
@@ -498,7 +501,8 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
         acked["done"] = True
 
     from . import drafts, quiet, runtime
-    two = drafts.on()  # two drafts: nothing streams; the chosen reply goes out whole (server/drafts.py)
+    is_local = (provider == "local")
+    two = drafts.on() and not is_local  # never waste time/credits running cloud drafts on local GPU turns
     hold = quiet.Hold((lambda ev, data: None) if two else emit)  # a reply that's exactly [read] never reaches the screen
 
     def emit_held(ev, data):
@@ -515,7 +519,7 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
         hn = scout.notes()
         if hn:
             ctxb = f"{ctxb}\n\n{hn}" if ctxb else hn
-    msgs = resume or _build(history, text, bot, context=ctxb)
+    msgs = resume or _build(history, text, bot, context=ctxb, lean=is_local)
     info = {"tainted": True} if tainted else {}  # an attached file is outside text: it can't make Theta send
     tctx = {"bot": bot, "user_id": user["id"], "recent_tools": runtime.recent_tools(history),
             "user_text": (user.get("meta") or {}).get("prompt") or user.get("text") or text}
@@ -807,7 +811,7 @@ def _chat_worker(bot, text, images, client_id, emit, edit=None, show=None, files
                     hn = scout.notes()
                     if hn:
                         extra = f"{extra}\n\n{hn}" if extra else hn
-                msgs = _build(history, mtext, bot, images=images if route.tier == "vision" else None, extra=extra)
+                msgs = _build(history, mtext, bot, images=images if route.tier == "vision" else None, extra=extra, lean=(provider == "local"))
             est_k = max(0.1, round(sum(len(str(m.get("content") or "")) for m in msgs) / 4000.0, 1))
             emit("activity", {"id": "read", "text": f"Reading prompt (~{est_k}k tok) on {model}", "state": "start", "kind": "think"})
             log_row["tried"].append(f"{provider}/{model}")
@@ -816,7 +820,8 @@ def _chat_worker(bot, text, images, client_id, emit, edit=None, show=None, files
             sent = False
             usage = {}
             from . import drafts, quiet
-            two = drafts.on()  # two drafts: nothing streams; the chosen reply goes out whole (server/drafts.py)
+            is_local = (provider == "local")
+            two = drafts.on() and not is_local  # never waste time/credits running cloud drafts on local GPU turns
             hold = quiet.Hold((lambda ev, data: None) if two else emit)  # exactly [read]: no words (server/quiet.py)
             try:
                 for chunk in _stream(provider, model, msgs, usage):

@@ -385,9 +385,9 @@ def _ollama_gen(provider, model, messages, max_tokens, tools=None, usage=None, t
         base = base[:-3]
     url = base + "/api/chat"
     ml = str(model or "").lower()
-    num_ctx = int(os.environ.get("OLLAMA_CONTEXT_LENGTH") or "24576")
+    num_ctx = int(os.environ.get("OLLAMA_CONTEXT_LENGTH") or "16384")
     if ml.startswith("qwen4"):
-        num_ctx = min(num_ctx, 16384)  # keep KV cache lean so more of 27GB Qwen4 fits on 16GB GPU VRAM
+        num_ctx = min(num_ctx, 16384)
     eff = str(think or current_think() or "auto").strip().lower()
     # Local models cost $0: give thinking models generous output headroom so they never truncate mid-thought
     pred_floor = {"off": 3072, "low": 4096, "medium": 6144, "auto": 6144, "high": 8192}.get(eff, 6144)
