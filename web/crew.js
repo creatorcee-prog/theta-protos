@@ -149,8 +149,8 @@
     let lastDraw = 0;
     function draw(ms) {
       raf = 0; if (dead) return;
-      // 30 frames a second is plenty: the port lights change about 14 times a second
-      if (ms - lastDraw < 30) { raf = requestAnimationFrame(draw); return; } lastDraw = ms;
+      // ~24 frames a second is plenty and keeps Electron GPU usage tiny; pause when hidden
+      if (document.hidden || ms - lastDraw < 42) { raf = requestAnimationFrame(draw); return; } lastDraw = ms;
       if (!cv.isConnected) { destroy(); return; }
       const dpr = Math.min(2, devicePixelRatio || 1), G = geom(); if (!G.W || !G.H) { raf = requestAnimationFrame(draw); return; }
       if (cv.width !== Math.round(G.W * dpr) || cv.height !== Math.round(G.H * dpr)) { cv.width = Math.round(G.W * dpr); cv.height = Math.round(G.H * dpr); }

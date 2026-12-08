@@ -350,7 +350,15 @@
       }
     }
 
+    let lastDraw = 0;
     function draw(ms) {
+      // Cap transparent XWayland overlay repaints to ~20 FPS (and ~6 FPS when idle) so Electron GPU stays near 0% CPU
+      const minGap = (cur.state === "idle" && !chatOpen) ? 160 : 48;
+      if (document.hidden || ms - lastDraw < minGap) {
+        requestAnimationFrame(draw);
+        return;
+      }
+      lastDraw = ms;
       const t = ms / 1000;
       const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2;
       g.clearRect(0, 0, W, H);

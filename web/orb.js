@@ -26,8 +26,15 @@
   try { const c = localStorage.getItem("theta:accent"); if (c) Object.assign(LOOK, lookFor(c)); } catch (e) { /* no storage */ }
 
   const orbs = new Set();
-  let raf = 0;
-  function loop(ms) { raf = 0; for (const o of orbs) o._frame(ms); if (orbs.size) raf = requestAnimationFrame(loop); }
+  let raf = 0, lastLoop = 0;
+  function loop(ms) {
+    raf = 0;
+    if (!document.hidden && ms - lastLoop >= 40) {
+      lastLoop = ms;
+      for (const o of orbs) o._frame(ms);
+    }
+    if (orbs.size) raf = requestAnimationFrame(loop);
+  }
   const kick = () => { if (!raf && orbs.size) raf = requestAnimationFrame(loop); };
 
   class Orb {
