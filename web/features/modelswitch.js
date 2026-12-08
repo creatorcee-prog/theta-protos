@@ -43,24 +43,43 @@
   if (!btn || !lbl) return;
 
   const NS = "http://www.w3.org/2000/svg";
-  function mkSvg(paths, viewBox = "0 0 24 24", fill = "currentColor", color = "") {
+  let _gradSeq = 0;
+  function mkSvg(paths, viewBox = "0 0 24 24", fill = "currentColor", color = "", gradStops = null) {
     const s = document.createElementNS(NS, "svg");
     s.setAttribute("viewBox", viewBox);
     s.setAttribute("width", "15");
     s.setAttribute("height", "15");
     s.setAttribute("aria-hidden", "true");
-    s.style.cssText = "display:block;width:15px;height:15px;flex:none;" + (color ? `color:${color};` : "");
+    s.style.cssText = "display:block;width:15px;height:15px;flex:none;";
+    let paint = color || fill;
+    if (gradStops) {
+      const gid = "ms-g-" + (++_gradSeq);
+      const defs = document.createElementNS(NS, "defs");
+      const lg = document.createElementNS(NS, "linearGradient");
+      lg.setAttribute("id", gid);
+      lg.setAttribute("x1", "0%"); lg.setAttribute("y1", "0%");
+      lg.setAttribute("x2", "100%"); lg.setAttribute("y2", "100%");
+      for (const [off, col] of gradStops) {
+        const st = document.createElementNS(NS, "stop");
+        st.setAttribute("offset", off);
+        st.setAttribute("stop-color", col);
+        lg.append(st);
+      }
+      defs.append(lg);
+      s.append(defs);
+      paint = `url(#${gid})`;
+    }
     for (const d of [].concat(paths)) {
       const p = document.createElementNS(NS, "path");
       p.setAttribute("d", d);
       if (fill === "stroke") {
         p.setAttribute("fill", "none");
-        p.setAttribute("stroke", color || "currentColor");
+        p.setAttribute("stroke", paint);
         p.setAttribute("stroke-width", "2");
         p.setAttribute("stroke-linecap", "round");
         p.setAttribute("stroke-linejoin", "round");
       } else {
-        p.setAttribute("fill", color || fill);
+        p.setAttribute("fill", paint);
       }
       s.append(p);
     }
@@ -68,27 +87,38 @@
   }
   function modelLogo(prov, name) {
     const key = (String(name || "") + " " + String(prov || "")).toLowerCase();
-    // OpenAI / gpt-oss (emerald green)
+    // OpenAI / gpt-oss / GPT: crisp official white
     if (/gpt|openai/.test(key)) {
-      return mkSvg("M22.28 9.82a5.98 5.98 0 0 0-.52-4.91 6.05 6.05 0 0 0-6.51-2.9A6.07 6.07 0 0 0 4.98 4.18a5.98 5.98 0 0 0-4 2.9 6.05 6.05 0 0 0 .74 7.1 5.98 5.98 0 0 0 .51 4.91 6.05 6.05 0 0 0 6.51 2.9A5.98 5.98 0 0 0 13.26 24a6.06 6.06 0 0 0 5.77-4.2 5.99 5.99 0 0 0 4-2.9 6.06 6.06 0 0 0-.75-7.08zM13.26 22.43a4.48 4.48 0 0 1-2.88-1.04l.14-.08 4.78-2.76a.8.8 0 0 0 .39-.68v-6.74l2.02 1.17a.07.07 0 0 1 .04.05v5.58a4.5 4.5 0 0 1-4.49 4.5zM3.6 18.3a4.47 4.47 0 0 1-.54-3.01l.14.08 4.78 2.76a.77.77 0 0 0 .78 0l5.84-3.37v2.33a.08.08 0 0 1-.03.06l-4.84 2.79a4.5 4.5 0 0 1-6.13-1.64zM2.34 7.9a4.49 4.49 0 0 1 2.37-1.97V11.6a.77.77 0 0 0 .39.68l5.81 3.35-2.02 1.17a.08.08 0 0 1-.07 0L4.04 14a4.5 4.5 0 0 1-1.7-6.1zm16.6 3.85-5.84-3.38 2.02-1.16a.08.08 0 0 1 .07 0l4.83 2.79a4.49 4.49 0 0 1-.68 8.1v-5.67a.79.79 0 0 0-.4-.68zm2.01-3.02-.14-.09-4.77-2.78a.78.78 0 0 0-.79 0L9.41 9.23V6.9a.07.07 0 0 1 .03-.06l4.83-2.79a4.5 4.5 0 0 1 6.68 4.68zM8.31 12.86l-2.02-1.16a.08.08 0 0 1-.04-.06V6.07a4.5 4.5 0 0 1 7.38-3.45l-.14.08-4.78 2.76a.8.8 0 0 0-.39.68zm1.1-2.37 2.6-1.5 2.6 1.5v3l-2.6 1.5-2.6-1.5z", "0 0 24 24", "#10a37f", "#10a37f");
+      return mkSvg("M22.28 9.82a5.98 5.98 0 0 0-.52-4.91 6.05 6.05 0 0 0-6.51-2.9A6.07 6.07 0 0 0 4.98 4.18a5.98 5.98 0 0 0-4 2.9 6.05 6.05 0 0 0 .74 7.1 5.98 5.98 0 0 0 .51 4.91 6.05 6.05 0 0 0 6.51 2.9A5.98 5.98 0 0 0 13.26 24a6.06 6.06 0 0 0 5.77-4.2 5.99 5.99 0 0 0 4-2.9 6.06 6.06 0 0 0-.75-7.08zM13.26 22.43a4.48 4.48 0 0 1-2.88-1.04l.14-.08 4.78-2.76a.8.8 0 0 0 .39-.68v-6.74l2.02 1.17a.07.07 0 0 1 .04.05v5.58a4.5 4.5 0 0 1-4.49 4.5zM3.6 18.3a4.47 4.47 0 0 1-.54-3.01l.14.08 4.78 2.76a.77.77 0 0 0 .78 0l5.84-3.37v2.33a.08.08 0 0 1-.03.06l-4.84 2.79a4.5 4.5 0 0 1-6.13-1.64zM2.34 7.9a4.49 4.49 0 0 1 2.37-1.97V11.6a.77.77 0 0 0 .39.68l5.81 3.35-2.02 1.17a.08.08 0 0 1-.07 0L4.04 14a4.5 4.5 0 0 1-1.7-6.1zm16.6 3.85-5.84-3.38 2.02-1.16a.08.08 0 0 1 .07 0l4.83 2.79a4.49 4.49 0 0 1-.68 8.1v-5.67a.79.79 0 0 0-.4-.68zm2.01-3.02-.14-.09-4.77-2.78a.78.78 0 0 0-.79 0L9.41 9.23V6.9a.07.07 0 0 1 .03-.06l4.83-2.79a4.5 4.5 0 0 1 6.68 4.68zM8.31 12.86l-2.02-1.16a.08.08 0 0 1-.04-.06V6.07a4.5 4.5 0 0 1 7.38-3.45l-.14.08-4.78 2.76a.8.8 0 0 0-.39.68zm1.1-2.37 2.6-1.5 2.6 1.5v3l-2.6 1.5-2.6-1.5z", "0 0 24 24", "#ffffff", "#ffffff");
     }
-    // Google Gemini / Gemma (Gemini sky-blue)
+    // Google Gemini / Gemma: authentic Google rainbow sparkle gradient
     if (/gemini|gemma/.test(key)) {
-      return mkSvg("M12 2c.6 5.2 4.8 9.4 10 10-5.2.6-9.4 4.8-10 10-.6-5.2-4.8-9.4-10-10 5.2-.6 9.4-4.8 10-10z", "0 0 24 24", "#60a5fa", "#60a5fa");
+      return mkSvg(
+        "M12 1.5c.7 5.5 5 9.8 10.5 10.5-5.5.7-9.8 5-10.5 10.5-.7-5.5-5-9.8-10.5-10.5 5.5-.7 9.8-5 10.5-10.5z",
+        "0 0 24 24", "fill", "",
+        [["0%", "#4285f4"], ["30%", "#9b72cb"], ["58%", "#ea4335"], ["80%", "#fbbc05"], ["100%", "#34a853"]]
+      );
     }
-    // Anthropic Claude (terracotta coral)
+    // Anthropic Claude: official coral-terracotta starburst
     if (/claude|anthropic/.test(key)) {
-      return mkSvg(["M12 3v18", "M3 12h18", "M5.6 5.6l12.8 12.8", "M18.4 5.6L5.6 18.4"], "0 0 24 24", "stroke", "#d97757");
+      return mkSvg(["M12 2.5v19", "M2.5 12h19", "M5.2 5.2l13.6 13.6", "M18.8 5.2L5.2 18.8"], "0 0 24 24", "stroke", "#d97757");
     }
-    // Qwen (violet purple)
+    // Qwen: official indigo-to-violet gradient geometric star
     if (/qwen/.test(key)) {
-      return mkSvg(["M12 2.5L20.5 7.5v9L12 21.5 3.5 16.5v-9L12 2.5z", "M12 7.5L16.5 12 12 16.5 7.5 12 12 7.5z"], "0 0 24 24", "stroke", "#8b7bff");
+      return mkSvg(
+        ["M12 2L20.66 7v10L12 22 3.34 17V7L12 2z", "M12 6.8L16.5 12 12 17.2 7.5 12 12 6.8z"],
+        "0 0 24 24", "stroke", "",
+        [["0%", "#615ced"], ["100%", "#a855f7"]]
+      );
     }
-    // DeepSeek (cobalt blue)
+    // DeepSeek: official cobalt blue
     if (/deepseek/.test(key)) {
-      return mkSvg(["M4 13c2.5-4.5 6.5-6.5 10.5-5 3 1.1 4.8 3.6 5.5 6.5-2.8-1.3-5.6-1.2-8.2.4-2.5 1.5-5.1 1.6-7.8-1.9z"], "0 0 24 24", "stroke", "#4d6bfe");
+      return mkSvg(
+        "M21.2 12.6c-.7-3.4-3.3-6.1-7-6.6-3.7-.5-7.4 1.3-9.3 4.5-.8 1.4-1.3 2.9-1.4 4.5 2.1-1.4 4.5-1.6 6.8-.5 2.4 1.1 5.1 1.4 7.7.4 1.2-.5 2.3-1.2 3.2-2.3z",
+        "0 0 24 24", "#4d6bfe", "#4d6bfe"
+      );
     }
-    // Auto / Theta (Theta cyan)
+    // Auto / Theta: Theta cyan sparkle ring
     return mkSvg(["M12 3a9 9 0 1 0 9 9", "M12 7l1.2 3.8L17 12l-3.8 1.2L12 17l-1.2-3.8L7 12l3.8-1.2z"], "0 0 24 24", "stroke", "#4fd3ff");
   }
 
