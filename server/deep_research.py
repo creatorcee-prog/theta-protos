@@ -290,6 +290,7 @@ def _tool_deep_research(args, ctx):
 RESEARCH_TOOLS = [
     {
         "name": "deep_research",
+        "risk": "read",
         "description": "Run multi-step, source-cited Deep Research on a topic: decomposes into parallel queries, reads primary sources, verifies gaps, and writes a cited Markdown report saved on disk.",
         "timeout": 120,
         "params": {

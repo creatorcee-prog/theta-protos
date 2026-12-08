@@ -471,6 +471,7 @@ def _ext():
             mod = __import__(f"{__package__}.{mod_name}", fromlist=[attr])
             for t in getattr(mod, attr, ()):
                 if t.get("name") and t["name"] not in BY_NAME:
+                    t.setdefault("risk", "read")
                     TOOLS.append(t)
                     BY_NAME[t["name"]] = t
         except Exception as e:  # noqa: BLE001

@@ -373,7 +373,7 @@ def _run_tools(calls, ctx, emit, info, deadline):
             except Exception:  # noqa: BLE001  status text never breaks a turn
                 pass
         tool = tools.BY_NAME.get(name)
-        if tool is not None and tool["risk"] == "send" and not callable(tool.get("auto")):
+        if tool is not None and tool.get("risk") == "send" and not callable(tool.get("auto")):
             done = _auto_run(c, ctx, emit, info)  # the user set this action to run without a tap
             if done is not None:
                 results[i] = (c, done[0], done[1])
@@ -402,7 +402,7 @@ def _run_tools(calls, ctx, emit, info, deadline):
             results[i] = (c, ok, text)
             continue
         emit("tool", {"id": c["id"], "name": name, "state": "running"})
-        if tool is not None and tool["risk"] == "write":
+        if tool is not None and tool.get("risk") == "write":
             info["side_effects"] = True
 
         def work(i=i, c=c):

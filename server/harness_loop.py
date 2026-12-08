@@ -222,6 +222,7 @@ def _tool_harness_loop(args, ctx):
 LOOP_TOOLS = [
     {
         "name": "harness_loop",
+        "risk": "write",
         "description": "Start, inspect, or stop an autonomous multi-cycle goal loop backed by spec.md + Plans.md (each cycle runs with fresh context to prevent context rot).",
         "params": {
             "type": "object",

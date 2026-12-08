@@ -287,6 +287,7 @@ def _tool_skill_manage(args, ctx):
 SKILL_TOOLS = [
     {
         "name": "load_skill",
+        "risk": "read",
         "description": "Load the full step-by-step playbook for a named procedural skill (SKILL.md) before doing that task.",
         "params": {
             "type": "object",
@@ -299,6 +300,7 @@ SKILL_TOOLS = [
     },
     {
         "name": "skill_manage",
+        "risk": "write",
         "description": "Create, update, lock, unlock, or delete a reusable procedural skill (SKILL.md) so Theta remembers workflows across sessions.",
         "params": {
             "type": "object",
