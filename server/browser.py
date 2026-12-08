@@ -314,10 +314,78 @@ def _driver():
     return sync_playwright().start()
 
 
-def _route_check(url):
-    """Why a request must not go out (check_url's reason, or "scheme"), or None when it may."""
+_ADBLOCK_HOSTS = frozenset({
+    "doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.com",
+    "amazon-adsystem.com", "adnxs.com", "criteo.com", "criteo.net", "taboola.com", "outbrain.com",
+    "pubmatic.com", "rubiconproject.com", "openx.net", "casalemedia.com", "adsrvr.org",
+    "moatads.com", "quantserve.com", "scorecardresearch.com", "popads.net", "popcash.net",
+    "propellerads.com", "adsterra.com", "revcontent.com", "mgid.com", "zedo.com", "media.net",
+    "yieldmo.com", "sharethrough.com", "33across.com", "indexww.com", "lijit.com", "teads.tv",
+    "spotxchange.com", "advertising.com", "adroll.com", "bidswitch.net", "smartadserver.com",
+    "gumgum.com", "triplelift.com", "adform.net", "bidtellect.com", "serving-sys.com",
+    "flashtalking.com", "innovid.com", "zemanta.com", "nativo.com", "sovrn.com", "sonobi.com",
+    "rhythmone.com", "conversantmedia.com", "adition.com", "adtech.de", "clickadu.com",
+    "exoclick.com", "juicyads.com", "trafficjunky.net", "hilltopads.net", "2mdn.net",
+    "adsafeprotected.com", "eyeota.net", "bluekai.com", "krxd.net", "demdex.net", "rlcdn.com",
+    "agkn.com", "tapad.com", "liadm.com", "id5-sync.com", "crwdcntrl.net", "adsymptotic.com",
+})
+_POPUNDER_HOSTS = frozenset({
+    "doubleclick.net", "googleadservices.com", "popads.net", "popcash.net",
+    "propellerads.com", "adsterra.com", "clickadu.com", "exoclick.com", "hilltopads.net",
+})
+_AD_PATH_RX = re.compile(r"(?:/pagead/|/adserver/|/prebid(?:\.min)?\.js|/ads/js|/adsbygoogle\.js|/gpt\.js)", re.I)
+_ADBLOCK_INIT_JS = """(() => {
+  const CSS = `
+    ins.adsbygoogle, [id^="google_ads_iframe"], [id^="div-gpt-ad"], [data-ad-slot],
+    [data-google-query-id], .adsbygoogle, .ad-banner, .ad-slot, .sponsored-ad,
+    iframe[src*="doubleclick.net"], iframe[src*="googlesyndication.com"],
+    iframe[src*="taboola.com"], iframe[src*="outbrain.com"], iframe[src*="adnxs.com"]
+    { display: none !important; visibility: hidden !important; pointer-events: none !important; }
+  `;
+  const inject = () => {
+    if (document.getElementById("__theta_adblock")) return;
+    const s = document.createElement("style");
+    s.id = "__theta_adblock";
+    s.textContent = CSS;
+    (document.head || document.documentElement).appendChild(s);
+  };
+  if (document.documentElement) inject();
+  else document.addEventListener("DOMContentLoaded", inject, { once: true });
+})();"""
+
+
+def _adblock_on():
+    return os.environ.get("PROTOS_ADBLOCK", "1").strip().lower() not in ("0", "false", "no", "off")
+
+
+def _is_ad_request(url, resource_type=""):
+    """True when `url` is a known ad/tracker/popunder request that should be blocked."""
+    if not _adblock_on() or not url.startswith(("http:", "https:")):
+        return False
+    try:
+        host = (urllib.parse.urlsplit(url).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return False
+    if not host:
+        return False
+    is_doc = (resource_type == "document")
+    parts = host.split(".")
+    for i in range(len(parts) - 1):
+        cand = ".".join(parts[i:])
+        if is_doc:
+            if cand in _POPUNDER_HOSTS:
+                return True
+        elif cand in _ADBLOCK_HOSTS:
+            return True
+    if not is_doc and _AD_PATH_RX.search(url):
+        return True
+    return False
+
+
+def _route_check(url, resource_type=""):
+    """Why a request must not go out (check_url's reason, "ad", or "scheme"), or None when it may."""
     if url.startswith(("http:", "https:")):
-        return check_url(url)
+        return check_url(url) or ("ad" if _is_ad_request(url, resource_type) else None)
     if url.startswith(("ws:", "wss:")):  # a websocket upgrade: the same host check, as http(s)
         return check_url(("https:" if url.startswith("wss:") else "http:") + url.split(":", 1)[1])
     if url.startswith(("data:", "blob:", "about:", "chrome:", "chrome-extension:")):
@@ -548,14 +616,15 @@ class _Engine:
                 # pages: its own tab and the popups those opened). Registered with the first session's closure,
                 # every other agent's tabs and popups were handed to that first conversation.
                 def guard_shared(route, *_ignored, _eng=self):
-                    why = _route_check(route.request.url)
+                    why = _route_check(route.request.url, getattr(route.request, "resource_type", "") or "")
                     if why:
-                        try:
-                            owner = _eng.owner(route.request.frame.page)
-                        except Exception:  # noqa: BLE001  a worker's request has no frame
-                            owner = None
-                        if owner is not None:
-                            owner.blocked.append(route.request.url[:120])
+                        if why != "ad":
+                            try:
+                                owner = _eng.owner(route.request.frame.page)
+                            except Exception:  # noqa: BLE001  a worker's request has no frame
+                                owner = None
+                            if owner is not None:
+                                owner.blocked.append(route.request.url[:120])
                         route.abort("blockedbyclient")
                     else:
                         route.continue_()  # unchanged, as below
@@ -572,20 +641,20 @@ class _Engine:
                         owner.owned.append(p)
                     # no opener: a session's own new tab (ctx.new_page below), claimed by that session
                 ctx.route("**/*", guard_shared)
+                if _adblock_on():
+                    try:
+                        ctx.add_init_script(_ADBLOCK_INIT_JS)
+                    except Exception:  # noqa: BLE001
+                        pass
                 ctx.on("page", on_page)
             elif wire:
                 def guard(route, *_ignored, _s=s):  # Playwright passes (route, request): keep _s keyword-only
                     url = route.request.url
-                    if url.startswith(("http:", "https:")):
-                        why = check_url(url)
-                    elif url.startswith(("ws:", "wss:")):  # a websocket upgrade: the same host check, as http(s)
-                        why = check_url(("https:" if url.startswith("wss:") else "http:") + url.split(":", 1)[1])
-                    elif url.startswith(("data:", "blob:", "about:", "chrome:", "chrome-extension:")):
-                        why = None  # the page's own data, or Chrome itself: not network, so nothing to check
-                    else:
-                        why = "scheme"
+                    rtype = getattr(route.request, "resource_type", "") or ""
+                    why = _route_check(url, rtype)
                     if why:
-                        _s.blocked.append(url[:120])
+                        if why != "ad":
+                            _s.blocked.append(url[:120])
                         route.abort("blockedbyclient")
                     else:
                         # continue_() with no overrides: the request goes out exactly as the page made it.
@@ -594,6 +663,11 @@ class _Engine:
                         # headers or change Chrome's fingerprint; it only ever aborts a disallowed request.
                         route.continue_()
                 ctx.route("**/*", guard)
+                if _adblock_on():
+                    try:
+                        ctx.add_init_script(_ADBLOCK_INIT_JS)
+                    except Exception:  # noqa: BLE001
+                        pass
                 ctx.on("page", lambda p, _s=s: (_watch(_s, p), _s.new_pages.append(p)))
             s.page = ctx.new_page()
             s.owned = [s.page]

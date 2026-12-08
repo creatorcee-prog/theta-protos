@@ -406,7 +406,7 @@ def _ollama_gen(provider, model, messages, max_tokens, tools=None, usage=None, t
         body["tools"] = _openai_tools(tools)
     if "gpt-oss" in ml:
         body["think"] = {"off": "low", "low": "low", "medium": "medium", "high": "high"}.get(eff, "medium")
-    elif any(k in ml for k in ("qwen3", "qwen4", "deepseek-r1")):
+    elif any(k in ml for k in ("qwen3", "qwen4", "deepseek-r1", "inkling")):
         if eff == "off":
             body["think"] = False
         elif eff in ("medium", "high"):
