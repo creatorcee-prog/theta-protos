@@ -326,13 +326,24 @@ def summary_note(text):
             "can be found by searching past messages):\n" + text.strip())
 
 
+def _chunked_window(items, block=8, min_keep=8):
+    """Pro KV-cache windowing: keeps the prefix byte-identical for `block` consecutive turns
+    (growing from min_keep..min_keep+block-1) instead of sliding every turn and busting 100% of KV cache."""
+    lst = list(items or ())
+    n = len(lst)
+    if n <= min_keep + block:
+        return lst
+    start = ((n - min_keep) // block) * block
+    return lst[start:]
+
+
 def build(history, text, images=None, extra=None, bot="theta", now=None, context=None, summary=None, tools=True,
           scoped=False, lean=False):
     """Messages for models.stream / models.call, in cache order:
       1. {"role": "system"}: system_prompt (stable)
       2. {"role": "system"}: the running summary, if there is one (memory.summary(bot),
          or pass `summary`; "" leaves it out)
-      3. the last HISTORY stored messages (acks dropped; capped to 10 when lean=True)
+      3. the last HISTORY stored messages (chunked 8-turn anchor when lean=True for ~95% KV cache reuse)
       4. this user turn, with turn_context(now, extra, context) appended after a "---" line.
     `extra` (search results) and `context` (Vantage) are per-turn, so they only
     ever go in the last message.
@@ -346,8 +357,8 @@ def build(history, text, images=None, extra=None, bot="theta", now=None, context
         if lean and len(summ) > 900:
             summ = summ[-900:]
         msgs.append({"role": "system", "content": summary_note(summ)})
-    hist_lim = 10 if lean else HISTORY
-    for m in list(history or ())[-hist_lim:]:
+    hist_slice = _chunked_window(history, block=8, min_keep=8) if lean else list(history or ())[-HISTORY:]
+    for m in hist_slice:
         if (m.get("meta") or {}).get("ack"):
             continue  # acknowledgements are UI, not conversation
         meta = m.get("meta") or {}

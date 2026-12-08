@@ -446,7 +446,7 @@
       const what = el("div", "cal-what"); what.append(when, el("b", null, e.title || "(no title)"));
       r.append(dot, what);
       const tagTxt = [e.tag, e.location, e.tag ? "" : e.source].filter(Boolean).join(" · ");
-      const tagEl = el("span", "cal-tag" + (isLocal ? " edit" : ""), tagTxt || (isLocal ? "+ Tag" : ""));
+      const tagEl = el("span", "cal-tag" + (isLocal ? " edit" : ""), isLocal ? (e.tag ? `● ${e.tag}` : "+ Tag / Color") : tagTxt);
       if (tagTxt || isLocal) r.append(tagEl);
       if (isLocal) {
         dot.classList.add("edit"); dot.title = "Change color & tag";

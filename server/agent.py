@@ -621,13 +621,9 @@ def run(route, messages, emit, info=None, ctx=None, on_tool_start=None, max_step
     deadline = time.monotonic() + turn_seconds
     cands = list(getattr(route, "candidates", ()) or [(route.provider, route.model)])
     cands = [c for c in cands if models.supports_tools(c[0])] or cands
-    # Local Ollama models (14B-35B) degrade on 20+ turns; keep history to last 10 messages.
-    # Tool selection is already kept compact (~14-20 matched tools) by tools.pick_tools(..., lean=True).
+    # Local Ollama models: persona.build(..., lean=True) already applies chunked 8-turn KV-cache windowing.
+    # Cap active tool schemas cleanly at 22 max without mutating the fixed prefix.
     if cands and cands[0][0] == "local":
-        sys_m = [m for m in msgs if m.get("role") == "system"]
-        non_sys = [m for m in msgs if m.get("role") != "system"]
-        if len(non_sys) > 10:
-            msgs = sys_m + non_sys[-10:]
         if len(active) > 22 and not ctx.get("all_tools"):
             active[:] = active[:22]
     ci = 0

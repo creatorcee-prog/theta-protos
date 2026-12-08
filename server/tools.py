@@ -516,26 +516,33 @@ def pick_tools(text, extra=(), lean=False):
     set so the model stays fast and accurate instead of drowning in 70 schemas."""
     _ext()
     if lean:
-        names = list(LEAN_CORE)
+        # Pro KV-cache rule: keep the base tool prefix strictly fixed & identical across turns,
+        # and append any matched extras at the tail in deterministic sorted order.
+        prefix = list(LEAN_CORE)
         try:
             from . import desktop_tools
             if desktop_tools.enabled():
-                names += ("pc_open", "pc_run", "pc_screenshot", "pc_act", "pc_get_attention")
+                prefix += ("pc_open", "pc_run", "pc_screenshot", "pc_act", "pc_get_attention")
         except Exception:  # noqa: BLE001
             pass
+        tail = []
         t = str(text or "")
         for rx, grp in GROUPS:
             if re.search(rx, t, re.I):
-                names.extend(grp)
+                tail.extend(grp)
         if re.search(r"\b(vault|obsidian|note|notes|markdown)\b", t, re.I):
-            names.extend(("obsidian_search", "obsidian_read", "obsidian_add"))
+            tail.extend(("obsidian_search", "obsidian_read", "obsidian_add"))
         if re.search(r"\b(browse|scrape|website|webpage|fill out|sign in|login|book|reserve)\b", t, re.I):
-            names.extend(("browse_open", "browse_act", "browse_screenshot"))
+            tail.extend(("browse_open", "browse_act", "browse_screenshot"))
         if re.search(r"\b(file|folder|directory|read|write|clipboard|window|draw|paint|click|type)\b", t, re.I):
-            names.extend(("pc_list_dir", "pc_read_file", "pc_write_file", "pc_windows", "pc_focus_window", "pc_mouse_stroke"))
-        names.extend(extra or ())
+            tail.extend(("pc_list_dir", "pc_read_file", "pc_write_file", "pc_windows", "pc_focus_window", "pc_mouse_stroke"))
+        tail.extend(extra or ())
         seen, out = set(), []
-        for n in names:
+        for n in prefix:
+            if n in BY_NAME and n not in seen:
+                seen.add(n)
+                out.append(n)
+        for n in sorted(set(tail)):
             if n in BY_NAME and n not in seen:
                 seen.add(n)
                 out.append(n)

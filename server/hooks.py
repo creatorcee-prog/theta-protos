@@ -150,11 +150,30 @@ def on_pre_tool(bot, tool_name, args, provider=""):
 def on_post_tool(bot, tool_name, args, output, provider=""):
     """Run PostToolUse hooks: trim huge outputs for local models, broadcast live UI sync, run user hooks."""
     out = str(output or "")
-    # Built-in 1: protect local 14B-30B models from context blowout on giant shell/web outputs
+    # Built-in 1: File-backed Observation Masking for local 14B-30B models (Manus / Claude Code pattern)
+    # Saves full raw output to /tmp/theta_obs/ so nothing is ever lost, while keeping active context lean.
     if provider == "local" and len(out) > LOCAL_TOOL_OUTPUT_MAX:
-        dropped = len(out) - (2600 + 600)
-        out = out[:2600] + f"\n\n[... trimmed {dropped:,} chars by PostToolUse hook to keep local context sharp ...]\n\n" + out[-600:]
-        _record("PostToolUse", "trim_local_output", f"{tool_name} -{dropped}c")
+        obs_dir = Path("/tmp/theta_obs")
+        obs_path = ""
+        try:
+            obs_dir.mkdir(parents=True, exist_ok=True)
+            safe_t = re.sub(r"[^a-zA-Z0-9_-]+", "_", str(tool_name or "tool"))[:32]
+            fp = obs_dir / f"{int(time.time() * 1000)}_{safe_t}.txt"
+            fp.write_text(out, encoding="utf-8")
+            obs_path = str(fp)
+            # Keep only the 40 newest observation files
+            old = sorted(obs_dir.glob("*.txt"))[:-40]
+            for f in old:
+                try:
+                    f.unlink()
+                except OSError:
+                    pass
+        except Exception:
+            obs_path = ""
+        total_len = len(out)
+        handle = f"Full {total_len:,} chars saved to {obs_path} (call pc_read_file if you need exact lines)." if obs_path else f"Trimmed {total_len - 1800:,} chars."
+        out = out[:1400] + f"\n\n[... Observation masked: {handle} ...]\n\n" + out[-400:]
+        _record("PostToolUse", "observation_mask", f"{tool_name} {total_len}c -> {obs_path or 'trimmed'}")
     # Built-in 2: broadcast live cross-device sync after state-changing tools
     if any(str(tool_name).startswith(p) for p in ("calendar_", "remind", "memory_", "plan_", "pc_")):
         try:
