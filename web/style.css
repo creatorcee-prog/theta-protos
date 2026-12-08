@@ -1174,36 +1174,138 @@ html, body, #app, #home, #chat, .sheet.full, .sheet.full > .sheet-body, .setting
 .composer-wrap {
   background: linear-gradient(transparent, var(--qm-bg) 42%) !important;
 }
-.composer, html.kb .composer {
-  background: var(--qm-surface) !important;
-  border: 1px solid var(--qm-line-strong) !important;
-  border-radius: 26px !important;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .55), 0 4px 14px rgba(0, 0, 0, .42) !important;
+/* Antigravity-exact nested composer shell (wins over all legacy .composer / .c-btn rules) */
+#chat .composer-shell {
+  background: #0b0b0e !important;
+  border: 1px solid rgba(255, 255, 255, .08) !important;
+  border-radius: 20px !important;
+  padding: 0 5px 5px 5px !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .55) !important;
+}
+#chat .c-space-bar {
+  padding: 9px 11px 8px !important;
+}
+#chat .c-space-btn {
+  color: rgba(255, 255, 255, .54) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  padding: 1px 4px !important;
+  gap: 5px !important;
+}
+#chat .composer, html.kb #chat .composer {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 14px !important;
+  background: #141418 !important;
+  border: 1px solid rgba(255, 255, 255, .09) !important;
+  border-radius: 16px !important;
+  box-shadow: none !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  padding: 6px 8px 6px 8px !important;
+  padding: 13px 12px 10px 14px !important;
 }
-/* Antigravity-style button depth: light top-edge shading on main/action buttons */
-.btn-white, .btn-primary, .composer.has-text .c-btn.send,
-.composer.has-suggest:not(.has-text):not(.is-busy) .c-btn.send {
+#chat .composer:focus-within {
+  border-color: rgba(255, 255, 255, .17) !important;
+}
+#chat .composer .c-field { width: 100% !important; gap: 4px !important; }
+#chat .composer .c-row { width: 100% !important; align-items: center !important; }
+#chat .composer textarea {
+  width: 100% !important;
+  padding: 0 !important;
+  font-size: 14px !important;
+  line-height: 1.42 !important;
+  color: #f5f5f7 !important;
+}
+#chat .composer textarea::placeholder { color: rgba(255, 255, 255, .44) !important; }
+#chat .c-toolbar {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  padding: 0 !important;
+}
+#chat .c-left, #chat .c-right {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+#chat .composer .c-btn.plus,
+#chat .composer .c-btn.mic {
+  width: 28px !important;
+  height: 28px !important;
+  min-width: 28px !important;
+  min-height: 28px !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: rgba(255, 255, 255, .68) !important;
+  padding: 0 !important;
+}
+#chat .composer .c-btn.plus:hover,
+#chat .composer .c-btn.mic:hover {
+  background: rgba(255, 255, 255, .07) !important;
+  color: #fff !important;
+}
+#chat .composer .c-btn.plus svg,
+#chat .composer .c-btn.mic svg {
+  width: 16px !important;
+  height: 16px !important;
+}
+#chat .composer .c-btn.send,
+#chat .composer:not(.has-text):not(.has-suggest):not(.is-busy) .c-btn.send,
+#chat .composer.has-text .c-btn.send,
+#chat .composer.has-suggest:not(.has-text):not(.is-busy) .c-btn.send {
+  width: 34px !important;
+  height: 34px !important;
+  min-width: 34px !important;
+  min-height: 34px !important;
+  border-radius: 50% !important;
+  background: #ffffff !important;
+  color: #000000 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+#chat .composer .c-btn.send svg {
+  width: 17px !important;
+  height: 17px !important;
+}
+#chat .c-mt-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  background: transparent !important;
+  border: 0 !important;
+  padding: 3px 6px !important;
+  border-radius: 7px !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: rgba(255, 255, 255, .78) !important;
+}
+#chat .c-mt-btn:hover {
+  background: rgba(255, 255, 255, .06) !important;
+  color: #fff !important;
+}
+#chat .c-mt-eff {
+  color: rgba(255, 255, 255, .42) !important;
+  font-weight: 400 !important;
+}
+/* Antigravity-style button depth for standalone buttons outside the chat composer */
+.btn-white, .btn-primary {
   background: linear-gradient(180deg, color-mix(in srgb, var(--qm-btn) 100%, #fff 14%), var(--qm-btn)) !important;
   color: var(--qm-btn-fg) !important;
   border: 1px solid color-mix(in srgb, var(--qm-btn) 75%, #fff 25%) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), 0 2px 8px rgba(0, 0, 0, .45) !important;
 }
-.btn-dark, .composer .c-btn.plus, .composer .c-btn.mic {
+.btn-dark {
   background: linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, .04)) !important;
   border: 1px solid rgba(255, 255, 255, .10) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 1px 4px rgba(0, 0, 0, .4) !important;
 }
-.btn-dark:hover, .composer .c-btn.plus:hover, .composer .c-btn.mic:hover {
+.btn-dark:hover {
   background: linear-gradient(180deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, .07)) !important;
-}
-.composer:not(.has-text):not(.has-suggest):not(.is-busy) .c-btn.send {
-  background: linear-gradient(180deg, rgba(255, 255, 255, .13), rgba(255, 255, 255, .07)) !important;
-  color: rgba(255, 255, 255, .75) !important;
-  border: 1px solid rgba(255, 255, 255, .10) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14) !important;
 }
 /* Recessed depth: dark top shading on dropdowns, selects, and text inputs */
 select, .ag-f select, .ag-f input, .ag-f textarea, .st-row select, .st-row input[type="text"], .st-row input[type="search"] {
