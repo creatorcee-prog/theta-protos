@@ -1203,7 +1203,7 @@ html, body, #app, #home, #chat, .sheet.full, .sheet.full > .sheet-body, .setting
   box-shadow: none !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  padding: 13px 12px 10px 14px !important;
+  padding: 13px 12px 7px 14px !important;
 }
 #chat .composer:focus-within {
   border-color: rgba(255, 255, 255, .17) !important;
@@ -1220,12 +1220,18 @@ html, body, #app, #home, #chat, .sheet.full, .sheet.full > .sheet-body, .setting
 #chat .composer textarea::placeholder { color: rgba(255, 255, 255, .44) !important; }
 #chat .c-toolbar {
   display: flex !important;
-  align-items: center !important;
+  align-items: flex-end !important;
   justify-content: space-between !important;
   gap: 8px !important;
-  padding: 0 !important;
+  padding: 2px 0 0 !important;
 }
-#chat .c-left, #chat .c-right {
+#chat .c-left {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  transform: translateY(3px);
+}
+#chat .c-right {
   display: flex !important;
   align-items: center !important;
   gap: 6px !important;
@@ -1262,8 +1268,8 @@ html, body, #app, #home, #chat, .sheet.full, .sheet.full > .sheet-body, .setting
   min-width: 34px !important;
   min-height: 34px !important;
   border-radius: 50% !important;
-  background: #ffffff !important;
-  color: #000000 !important;
+  background: var(--qm-btn, #ffffff) !important;
+  color: var(--qm-btn-fg, #000000) !important;
   border: 0 !important;
   box-shadow: none !important;
   padding: 0 !important;
