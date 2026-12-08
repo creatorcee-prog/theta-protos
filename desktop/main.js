@@ -908,7 +908,28 @@ ipcMain.on("companion:sendChat", (_event, text) => {
       companionWindow.webContents.send("companion:reply", data);
     }
   };
-  sendReply({ busy: true, status: "Thinking…", text: "" });
+  const cleanPetStatus = (raw, toolName) => {
+    const s = String(raw || "").trim().replace(/[…\.]+$/, "");
+    if (toolName) {
+      const n = String(toolName);
+      if (n.includes("search")) return "Searching";
+      if (n.includes("research")) return "Researching";
+      if (n.includes("read") || n.includes("open")) return "Reading";
+      if (n.includes("calendar")) return "Calendar";
+      if (n.includes("call")) return "Calling";
+      if (n.includes("screenshot")) return "Inspecting";
+      if (n.includes("run")) return "Running";
+      return "Working";
+    }
+    if (!s || /^(thinking|working|refining|processing|loading|connecting|reading prompt)/i.test(s)) return "Thinking";
+    const mRead = /^(?:reading|opening|viewing|inspecting)\s+(.+)/i.exec(s);
+    if (mRead) return "Reading " + mRead[1].replace(/[“”"]/g, "").split(/\s+/).slice(0, 3).join(" ");
+    const mSearch = /^(?:searching|looking up|looking through)\s+(?:for\s+)?(.+)/i.exec(s);
+    if (mSearch) return "Searching " + mSearch[1].replace(/[“”"]/g, "").split(/\s+/).slice(0, 3).join(" ");
+    const words = s.replace(/[“”"]/g, "").split(/\s+/).filter(Boolean);
+    return words.slice(0, 2).join(" ");
+  };
+  sendReply({ busy: true, status: "Thinking", text: "" });
   const env = loadMergedEnv();
   const headers = {
     "Content-Type": "application/json",
@@ -953,15 +974,15 @@ ipcMain.on("companion:sendChat", (_event, text) => {
             mainWindow.webContents.executeJavaScript("window.Theta && Theta.poll && Theta.poll(true)").catch(() => {});
           }
         } else if (ev === "activity" && data) {
-          sendReply({ busy: true, status: data.text || data.label || "Working…", text: replyBuf });
+          sendReply({ busy: true, status: cleanPetStatus(data.text || data.label), text: replyBuf });
         } else if (ev === "tool" && data) {
-          sendReply({ busy: true, status: data.name ? `Using ${data.name}` : "Working…", text: replyBuf });
+          sendReply({ busy: true, status: cleanPetStatus("", data.name), text: replyBuf });
         } else if (ev === "delta" && data && data.text) {
           replyBuf += data.text;
           sendReply({ busy: true, text: replyBuf });
         } else if (ev === "reset") {
           replyBuf = "";
-          sendReply({ busy: true, status: "Refining…", text: "" });
+          sendReply({ busy: true, status: "Thinking", text: "" });
         } else if (ev === "done" && data) {
           finished = true;
           replyBuf = (data.text || replyBuf || "Done.").trim();

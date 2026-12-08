@@ -425,15 +425,30 @@
   }
   // "Took 6s · read your inbox, drafted the email": meta.timing and meta.activity (from the server), else the time
   // this phone measured. Nothing at all for a plain quick reply.
+  // Clean, concise activity text: 1 word ("Thinking") or "<Verb> <short target>" (e.g. "Reading AGENTS.md")
+  function cleanActivity(raw) {
+    const s = String(raw || "").trim().replace(/[…\.]+$/, "");
+    if (!s || /^(thinking|working|refining|processing|loading|connecting|reading prompt)/i.test(s)) return "Thinking";
+    const mRead = /^(?:reading|opening|viewing|inspecting)\s+(.+)/i.exec(s);
+    if (mRead) return "Reading " + mRead[1].replace(/[“”"]/g, "").split(/\s+/).slice(0, 3).join(" ");
+    const mSearch = /^(?:searching|looking up|looking through)\s+(?:for\s+)?(.+)/i.exec(s);
+    if (mSearch) return "Searching " + mSearch[1].replace(/[“”"]/g, "").split(/\s+/).slice(0, 3).join(" ");
+    if (/calendar/i.test(s)) return /add|creat|mov|delet|updat/i.test(s) ? "Updating calendar" : "Checking calendar";
+    if (/weather/i.test(s)) return "Checking weather";
+    if (/call/i.test(s)) return "Calling";
+    if (/research/i.test(s)) return "Researching";
+    if (/screenshot|screen/i.test(s)) return "Inspecting screen";
+    if (/command|terminal|shell|running/i.test(s)) return "Running";
+    const words = s.replace(/[“”"]/g, "").split(/\s+/).filter(Boolean);
+    return words.length <= 2 ? words.join(" ") : words.slice(0, 2).join(" ");
+  }
   function afterText(meta, measuredMs) {
     meta = meta || {};
-    const acts = (Array.isArray(meta.activity) ? meta.activity : []).map(a => typeof a === "string" ? a : (a && a.text) || "").filter(a => a && !/^thinking it through$/i.test(a.trim()));
-    const tm = meta.timing && typeof meta.timing === "object" ? Number(meta.timing.total_ms) || 0 : 0, total = tm || Number(measuredMs) || 0;
-    if (!acts.length && total < 5000) return "";
-    const uniq = [...new Set(acts.map(pastTense))], parts = [];
-    if (total) parts.push("Took " + fmtDur(total));
-    if (uniq.length) parts.push(uniq.slice(0, 2).join(", ") + (uniq.length > 2 ? ` +${uniq.length - 2} more` : ""));
-    return parts.join(" · ");
+    // Completed replies with the Gemini-style Thoughts & Actions dropdown don't need a redundant bottom activity line
+    if (Array.isArray(meta.trace) && meta.trace.length) return "";
+    const acts = (Array.isArray(meta.activity) ? meta.activity : []).map(a => typeof a === "string" ? a : (a && a.text) || "").filter(a => a && !/^(thinking|connecting|reading prompt)/i.test(a.trim()));
+    if (!acts.length) return "";
+    return cleanActivity(acts[acts.length - 1]);
   }
   // screen effects, triggered by what a message says
   const FX_WORDS = [[/\bhappy\s+birthday\b|\bhbd\b/i, "balloons"], [/\bcongrat(?:s|ulations)\b/i, "confetti"], [/\bhappy\s+new\s+year\b/i, "fireworks"],
@@ -1071,23 +1086,22 @@
     let live = null, liveTick = 0, liveText = "", liveKind = "", liveAt = 0;
     const drawLive = () => {
       if (!live) return;
-      const secs = Math.floor((performance.now() - liveAt) / 1000);
-      live.querySelector(".al-txt").textContent = liveText + (secs >= 1 ? ` · ${secs}s` : "");
+      live.querySelector(".al-txt").textContent = liveText;
     };
     const setLive = (d) => {
       if (!d || !d.text) return;
-      if (d.state === "done") { if (d.text === liveText) live && live.classList.add("idle"); return; }
-      if (d.text !== liveText) liveAt = performance.now();
-      liveText = String(d.text); liveKind = d.kind || "";
+      const clean = cleanActivity(d.text);
+      if (d.state === "done") { if (clean === liveText) live && live.classList.add("idle"); return; }
+      if (clean !== liveText) liveAt = performance.now();
+      liveText = clean; liveKind = d.kind || "";
       if (!live) { live = activityLine(liveText, userMsg, true); prow.append(live); liveTick = setInterval(drawLive, 1000); }
       live.classList.remove("idle"); live.classList.toggle("browse", liveKind === "browse" || liveKind === "pc");
-      live.setAttribute("aria-label", "Theta is " + liveText.charAt(0).toLowerCase() + liveText.slice(1));
+      live.setAttribute("aria-label", liveText);
       pend.setAttribute("aria-label", liveText);
       drawLive(); follow(false);
     };
-    // a status line within a second, always: the server's own activity ("Reading prompt (~1.2k tok) on ...") replaces it when it comes
     const thinkT = setTimeout(() => {
-      if (!live && !shown && !reply) setLive({text: route && route.model ? `Connecting to ${route.model}` : "Connecting to model"});
+      if (!live && !shown && !reply) setLive({text: "Thinking"});
     }, 700);
     let read = false, readAt = 0;
     const markRead = () => { if (read) return; read = true; readAt = performance.now(); if (userMsg) receipt(row, "read"); };
