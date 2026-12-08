@@ -689,7 +689,6 @@ def _ev_time(t):
 
 
 def _calendar_list(args, ctx):
-    _need("calendar")
     today = tools.local_time(tools._now(ctx)).date()
     d0 = _parse_day(args["from"], "from") if args.get("from") else today
     d1 = _parse_day(args["to"], "to") if args.get("to") else d0
@@ -697,14 +696,35 @@ def _calendar_list(args, ctx):
         raise ToolError("to is before from")
     if (d1 - d0).days > 62:
         raise ToolError("ask for at most about two months at a time")
-    items = list_events(d0, d1, (args.get("query") or "").strip() or None)
+    q = (args.get("query") or "").strip() or None
+    if connected("calendar"):
+        items = list_events(d0, d1, q)
+        cal_name = "Google Calendar"
+    else:
+        from . import gcal
+        got = gcal.events_between(d0, d1)
+        raw = got[0] if isinstance(got, tuple) else got
+        items = []
+        for ev in raw:
+            if q and q.lower() not in (f"{ev.get('title', '')} {ev.get('location', '')}").lower():
+                continue
+            s_val, e_val = ev.get("start") or "", ev.get("end") or ""
+            is_all = bool(ev.get("all_day")) or (len(s_val) == 10)
+            items.append({
+                "id": ev.get("id") or "",
+                "summary": ev.get("title") or "(no title)",
+                "start": {"date": s_val[:10]} if is_all else {"dateTime": s_val},
+                "end": {"date": e_val[:10]} if is_all else {"dateTime": e_val},
+                "location": ev.get("location") or "",
+            })
+        cal_name = "Theta"
     if not items:
         return f"No events from {d0} to {d1}" + (f" matching {args['query']!r}" if args.get("query") else "") + "."
     for e in items[:3]:  # the first few as event cards, every time
         st, en = (e.get("start") or {}), (e.get("end") or {})
         _auto(ctx, "event", {"title": e.get("summary") or "(no title)", "start": st.get("dateTime") or st.get("date"),
                              "end": en.get("dateTime") or en.get("date"), "location": e.get("location"),
-                             "calendar": "Google Calendar"})
+                             "calendar": cal_name})
     lines = [f"{len(items)} event(s), {d0} to {d1}, times in {_tz()}:"]
     for e in items[:40]:
         s, allday = _ev_time(e.get("start"))
@@ -772,19 +792,32 @@ def add_event(args):
 
 def _calendar_add(args, ctx):
     body = _event_body(args)
-    e = add_event(args)
-    _auto(ctx, "event", {"title": body["summary"], "start": (body["start"].get("dateTime") or body["start"].get("date")),
-                         "end": (body["end"].get("dateTime") or body["end"].get("date")), "location": body.get("location"),
-                         "calendar": "Google Calendar"})
-    if e.get("id"):
+    start_iso = body["start"].get("dateTime") or body["start"].get("date")
+    end_iso = body["end"].get("dateTime") or body["end"].get("date")
+    if connected("calendar"):
+        e = add_event(args)
+        eid = e.get("id")
+        cal_name = "Google Calendar"
+        tail = f" Link: {e.get('htmlLink', '')}" if e.get("htmlLink") else ""
+    else:
+        eid = "t:" + secrets.token_hex(6)
+        ev = {"id": eid, "title": body["summary"], "start": start_iso, "end": end_iso,
+              "location": body.get("location") or ""}
+        cur = db.get_setting("calendar_local") or []
+        db.set_setting("calendar_local", (cur + [ev])[-500:])
+        cal_name = "Theta"
+        tail = f" [id={eid}]"
+    _auto(ctx, "event", {"title": body["summary"], "start": start_iso, "end": end_iso,
+                         "location": body.get("location"), "calendar": cal_name})
+    if eid:
         try:
             from . import undo
             undo.offer(ctx, f"Added {body['summary']} to your calendar.", f"{body['summary']}, off your calendar",
-                       [("calendar_delete", {"event_id": e["id"]})], f"{body['summary']} is off your calendar.")
+                       [("calendar_delete", {"event_id": eid})], f"{body['summary']} is off your calendar.")
         except Exception:  # noqa: BLE001
             pass
-    return (f"Added to the user's Google Calendar (no guests): {body['summary']} on {_fmt_ev(body)}. "
-            f"Link: {e.get('htmlLink', '')}")
+    where = "Google Calendar (no guests)" if cal_name == "Google Calendar" else "your Theta in-app calendar"
+    return f"Added to {where}: {body['summary']} on {_fmt_ev(body)}.{tail}"
 
 
 def _invitees(args):

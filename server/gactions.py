@@ -324,7 +324,27 @@ def _unsubscribe(args, ctx):
 
 # ---------------------------------------------------------------- Calendar
 
+def _is_local_id(eid):
+    return isinstance(eid, str) and eid.startswith("t:") and bool(re.fullmatch(r"t:[0-9a-f]{6,32}", eid))
+
+
 def _event(eid):
+    if _is_local_id(eid):
+        from . import db
+        cur = db.get_setting("calendar_local") or []
+        ev = next((x for x in cur if x.get("id") == eid), None)
+        if not ev:
+            raise ToolError(f"no in-app calendar event with id {eid!r}")
+        s_val, e_val = ev.get("start") or "", ev.get("end") or ""
+        is_all = (len(s_val) == 10)
+        return {
+            "id": ev["id"],
+            "summary": ev.get("title") or "(no title)",
+            "start": {"date": s_val} if is_all else {"dateTime": s_val},
+            "end": {"date": e_val} if is_all else {"dateTime": e_val},
+            "location": ev.get("location") or "",
+            "_local": True,
+        }
     g = _g()
     g._need("calendar")
     if not re.fullmatch(r"[A-Za-z0-9_@.-]{4,200}", str(eid or "")):
@@ -355,8 +375,13 @@ def _del_preview(args):
 
 
 def _delete(args, ctx):
-    g = _g()
     e = _event(args.get("event_id"))
+    if e.get("_local"):
+        from . import db
+        cur = db.get_setting("calendar_local") or []
+        db.set_setting("calendar_local", [x for x in cur if x.get("id") != e["id"]])
+        return f"Deleted {e.get('summary') or 'the event'} ({_when_text(e)}) from your Theta calendar."
+    g = _g()
     g.api("DELETE", f"{g.CAL}/calendars/primary/events/{urllib.parse.quote(e['id'])}",
           params={"sendUpdates": "all" if _guests(e) else "none"}, raw=True)
     return f"Deleted {e.get('summary') or 'the event'} ({_when_text(e)})."
@@ -387,11 +412,20 @@ def _move_preview(args):
 
 
 def _move(args, ctx):
-    g = _g()
     e = _event(args.get("event_id"))
     body, start = _move_body(args, e)
-    g.api("PATCH", f"{g.CAL}/calendars/primary/events/{urllib.parse.quote(e['id'])}", body,
-          params={"sendUpdates": "all" if _guests(e) else "none"})
+    if e.get("_local"):
+        from . import db
+        cur = db.get_setting("calendar_local") or []
+        for x in cur:
+            if x.get("id") == e["id"]:
+                x["start"] = body["start"]["dateTime"]
+                x["end"] = body["end"]["dateTime"]
+        db.set_setting("calendar_local", cur)
+    else:
+        g = _g()
+        g.api("PATCH", f"{g.CAL}/calendars/primary/events/{urllib.parse.quote(e['id'])}", body,
+              params={"sendUpdates": "all" if _guests(e) else "none"})
     try:
         from . import undo
         s0, e0 = (e.get("start") or {}).get("dateTime"), (e.get("end") or {}).get("dateTime")
