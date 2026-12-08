@@ -31,7 +31,7 @@
   FEATURES.push("review"); // the Dec 2 page review: merged pages shown inside their new homes (load last)
   FEATURES.push("modelswitch"); // quick model switcher pill in the chat header (Desktop + iPhone)
   FEATURES.push("desktop_shell"); // desktop Option 1: 60px icon rail, center Home/Pages canvas, Modular Pane, docked right Chat
-  const V = "147";
+  const V = "148";
   for (const f of FEATURES) {
     const s = document.createElement("script");
     s.src = "/static/features/" + f + ".js?v=" + V; s.async = false;

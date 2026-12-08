@@ -141,11 +141,17 @@
       <div class="attach-chip edit-chip" id="edit-chip" role="status" hidden></div>
       <div class="queued" id="c-queued" role="list" aria-label="Queued messages" hidden></div>
       <form class="composer" id="composer">
-        <button type="button" class="c-btn plus pressable" id="c-plus" aria-label="Attach a photo or GIF" aria-haspopup="dialog"><span class="disc"><svg><use href="#i-plus"/></svg></span></button>
         <div class="c-field">
           <div class="c-photos" id="c-photos" hidden></div>
           <div class="c-row">
             <textarea id="c-text" rows="1" placeholder="Ask Theta" aria-label="Message Theta" enterkeyhint="send"></textarea>
+          </div>
+        </div>
+        <div class="c-toolbar">
+          <div class="c-left" id="c-left">
+            <button type="button" class="c-btn plus pressable" id="c-plus" aria-label="Attach a photo or GIF" aria-haspopup="dialog"><span class="disc"><svg><use href="#i-plus"/></svg></span></button>
+          </div>
+          <div class="c-right">
             <button type="button" class="c-btn mic pressable" id="c-mic" aria-label="Dictate"><svg><use href="#i-mic"/></svg></button>
             <button type="submit" class="c-btn send pressable" id="c-send" aria-label="Voice mode"><span class="disc"><svg class="ic-wave"><use href="#i-wave"/></svg><svg class="ic-up"><use href="#i-up"/></svg><svg class="ic-stop"><use href="#i-stop"/></svg></span></button>
           </div>

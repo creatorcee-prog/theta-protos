@@ -257,19 +257,34 @@ html.kb #app { height: var(--vh); }
   background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, .9) 40%, var(--bg));
 }
 .composer {
-  display: flex; align-items: flex-end; gap: 8px; padding: 8px; border-radius: var(--r-xl); border: 1px solid var(--fill-2);
-  background: rgba(22, 22, 22, .92); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 9px 10px 8px 13px; border-radius: 22px; border: 1px solid rgba(255,255,255,.14);
+  background: rgba(12, 12, 15, .94); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
 }
+.composer .c-field { width: 100%; min-width: 0; }
+.composer .c-row { display: flex; align-items: center; width: 100%; }
 .composer textarea {
-  flex: 1; min-width: 0; border: 0; outline: 0; background: none; resize: none; font-size: var(--fs-body); line-height: 1.35;
-  padding: 10px 4px; max-height: 140px; color: var(--text);
+  flex: 1; width: 100%; min-width: 0; border: 0; outline: 0; background: none; resize: none; font-size: var(--fs-body); line-height: 1.38;
+  padding: 2px 2px 4px; max-height: 140px; color: var(--text);
 }
 .composer textarea::placeholder { color: var(--muted); }
-.c-btn { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; flex: none; transition: transform .15s var(--ease), background .2s; }
+.c-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.c-left, .c-right { display: flex; align-items: center; gap: 6px; }
+.c-btn { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none; transition: transform .15s var(--ease), background .2s; }
+.c-btn svg { width: 17px; height: 17px; }
 .c-btn:active { transform: scale(.92); }
-.c-btn.plus { background: #2f2f2f; }
-.c-btn.mic { background: #2f2f2f; color: var(--text-2); }
+.c-btn.plus { background: rgba(255,255,255,.08); }
+.c-btn.mic { background: transparent; color: var(--muted); }
+.c-btn.mic:hover { background: rgba(255,255,255,.08); color: var(--text); }
 .c-btn.mic.on { background: var(--accent); color: #062430; animation: micPulse 1.4s infinite; }
+.c-think {
+  flex: none; height: 30px; padding: 0 10px; border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05);
+  color: var(--text-2); font: 600 11.5px/1 inherit; cursor: pointer; white-space: nowrap;
+  transition: border-color .15s, color .15s, background .15s;
+}
+.c-think:hover { border-color: rgba(79,211,255,.4); color: var(--text); }
+.c-think.on { border-color: rgba(79,211,255,.48); color: #7cdfff; background: rgba(79,211,255,.12); }
+.c-think.off { opacity: .65; color: var(--muted); }
 @keyframes micPulse { 50% { box-shadow: 0 0 0 6px rgba(79, 211, 255, .18); } }
 .c-btn.send { background: #fff; color: #111; }
 .c-btn.send .ic-up { display: none; }

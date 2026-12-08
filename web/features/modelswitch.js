@@ -10,18 +10,14 @@
 
   const style = document.createElement("style");
   style.textContent = `
-.ms-btn {
+#chat-name .ms-sub {
   display: inline-flex; align-items: center; gap: 5px;
-  max-width: 150px; height: 32px; padding: 0 11px; border-radius: 999px;
-  background: #0a0a0c; border: 1px solid rgba(255,255,255,.11);
-  color: var(--text-2); font-size: 12px; font-weight: 600; cursor: pointer;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  transition: border-color .14s, color .14s;
+  color: var(--muted); font-size: 12px; font-weight: 500;
+  max-width: 145px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.ms-btn:hover { border-color: rgba(79,211,255,.45); color: var(--text); }
-.ms-btn .ms-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--accent); }
-.ms-btn .ms-dot.local { background: var(--good); }
-.ms-btn .ms-lbl { overflow: hidden; text-overflow: ellipsis; }
+#chat-name .ms-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--accent); }
+#chat-name .ms-dot.local { background: var(--good); }
+#chat-name .ms-chev { color: var(--muted); font-size: 11px; margin-left: 1px; }
 .ms-pop {
   position: fixed; z-index: 80; width: min(280px, 88vw); max-height: 62vh; overflow-y: auto;
   background: #0d0d10; border: 1px solid rgba(255,255,255,.14); border-radius: 16px;
@@ -42,16 +38,17 @@
   document.head.append(style);
 
   const head = document.querySelector("#chat .chat-head");
-  const more = $("chat-more");
-  if (!head || !more) return;
+  const btn = $("chat-name");
+  if (!head || !btn) return;
 
-  const btn = el("button", "ms-btn");
-  btn.type = "button";
-  btn.setAttribute("aria-label", "Switch model");
+  // Option 1: Embed active model right inside the unified Theta header pill
+  const sub = el("span", "ms-sub");
   const dot = el("span", "ms-dot");
   const lbl = el("span", "ms-lbl", "Auto");
-  btn.append(dot, lbl, document.createTextNode(" ▾"));
-  head.insertBefore(btn, more);
+  const chev = el("span", "ms-chev", "▾");
+  sub.append(document.createTextNode("· "), dot, lbl, chev);
+  btn.append(sub);
+  btn.setAttribute("aria-label", "Theta · Switch model");
 
   const pop = el("div", "ms-pop");
   pop.hidden = true;
@@ -108,7 +105,8 @@
   async function openPop() {
     const r = btn.getBoundingClientRect();
     pop.style.top = Math.min(window.innerHeight - 240, r.bottom + 8) + "px";
-    pop.style.right = Math.max(8, window.innerWidth - r.right) + "px";
+    pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 290)) + "px";
+    pop.style.right = "auto";
     pop.replaceChildren(el("div", "ms-sec", "Loading models…"));
     pop.hidden = false;
 

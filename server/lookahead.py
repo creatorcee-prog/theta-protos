@@ -48,6 +48,39 @@ _PROMISE = re.compile(r"(?i)\b(?:i'?ll|i will|i'?m going to|i can)\s+(?:also\s+)
 _SCHEDULED = ("remind_me", "routine_create", "start_job", "call_me", "call_someone", "calendar_add")
 
 
+_NOTHING_SOON_RX = re.compile(
+    r"(?i)\b(nothing (?:urgent|coming up|on your calendar|scheduled|needs your attention)|"
+    r"schedule (?:is|looks) (?:clear|open|empty)|all clear|no upcoming (?:events|reminders)|just checking in)\b"
+)
+
+
+def _has_anything_soon(now, window_hours=8):
+    """Deterministic pre-gate: return True ONLY if there is a real upcoming event,
+    reminder, or follow-up within the next `window_hours` hours."""
+    cutoff = now + window_hours * 3600
+    # 1. Pending reminders / calls / followups due soon
+    try:
+        for j in db.jobs("pending", limit=30):
+            if j.get("kind") in ("remind", "call", "followup"):
+                due = float(j.get("due_t") or 0)
+                if now - 600 <= due <= cutoff:
+                    return True
+    except Exception:
+        pass
+    # 2. Upcoming events on Theta's in-app / synced calendar within window_hours
+    try:
+        import datetime as _dt
+        from . import gcal
+        t0 = _local(now)
+        t1 = _local(cutoff)
+        evs = gcal.list_events(t0.isoformat(), t1.isoformat()) or []
+        if evs:
+            return True
+    except Exception:
+        pass
+    return False
+
+
 def log(*a):
     try:
         from .app import log as _l
@@ -112,7 +145,7 @@ def _turn(route, note, source, extra_meta=None, history=True):
         subagents._spend(cost, time.time())
     cards = [c for c in (ctx.get("cards") or []) if isinstance(c, dict) and c.get("type")][:4]
     approvals = info.get("approvals") or []
-    if (quiet.is_token(out) or not out) and not approvals and not cards:
+    if (quiet.is_token(out) or not out or (source == "lookahead" and _NOTHING_SOON_RX.search(out))) and not approvals and not cards:
         log(f"{source}: nothing worth saying")
         return None
     if quiet.is_token(out):
@@ -162,6 +195,9 @@ def _mark(now, h):
 
 def run_pass(now=None):
     now = time.time() if now is None else now
+    if not _has_anything_soon(now, window_hours=8):
+        log("nothing coming up in the next 8h; skipping silently")
+        return None
     route = _route()
     if not route or not _budget_ok():
         return None

@@ -1333,16 +1333,15 @@
   // grows with what you type (up to about six lines); the send arrow shows when there's something to send, the
   // mic and voice button when there isn't. Long-press the arrow to send with an effect.
   const form = $("composer"), ta = $("c-text");
-  // Quick Thinking/Reasoning pill right inside the chat composer bar (click to cycle Auto -> Low -> Med -> High -> Off)
+  // Quick Thinking/Reasoning pill inside Option 1's clean bottom-left composer toolbar
   const THINK_CYCLE = [["auto", "Auto"], ["low", "Low"], ["medium", "Med"], ["high", "High"], ["off", "Off"]];
   let thinkVal = store("theta:think:" + BOT) || "auto";
   const thinkBtn = el("button", "c-think"); thinkBtn.type = "button";
-  thinkBtn.style.cssText = "flex:none;height:28px;padding:0 10px;border-radius:999px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:var(--text-2);font:600 11.5px/1 inherit;cursor:pointer;white-space:nowrap;align-self:center;";
   const paintThink = () => {
     const pair = THINK_CYCLE.find(x => x[0] === thinkVal) || THINK_CYCLE[0];
-    thinkBtn.textContent = "Think: " + pair[1];
-    thinkBtn.style.borderColor = thinkVal === "high" ? "rgba(79,211,255,.5)" : thinkVal === "off" ? "rgba(255,255,255,.08)" : "rgba(255,255,255,.14)";
-    thinkBtn.style.color = thinkVal === "high" ? "#7cdfff" : thinkVal === "off" ? "var(--muted)" : "var(--text)";
+    thinkBtn.textContent = "⚡ " + pair[1];
+    thinkBtn.classList.toggle("on", thinkVal === "high");
+    thinkBtn.classList.toggle("off", thinkVal === "off");
     thinkBtn.title = "Click to adjust model thinking/reasoning effort for " + agentName();
   };
   thinkBtn.addEventListener("click", () => {
@@ -1353,8 +1352,9 @@
     if (!S.demo) post("/api/bots/" + encodeURIComponent(BOT), {think_effort: thinkVal}).catch(() => {});
   });
   paintThink();
-  const sendEl = $("c-send");
-  if (sendEl && sendEl.parentNode) sendEl.parentNode.insertBefore(thinkBtn, sendEl);
+  const cLeft = $("c-left");
+  if (cLeft) cLeft.append(thinkBtn);
+  else { const sendEl = $("c-send"); if (sendEl && sendEl.parentNode) sendEl.parentNode.insertBefore(thinkBtn, sendEl); }
   requestAnimationFrame(renderLater);  // messages still queued from before a reload
   const queue = []; // photos waiting in the composer: {blob, view, type}
   function sizeTa() {
