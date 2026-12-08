@@ -613,78 +613,29 @@
     const emptyMsg = el("p", "ax-note", "No matching settings."); emptyMsg.hidden = true;
     box.append(searchWrap, deepSec, deepGroup, emptyMsg);
 
-    const capRow = el("button", "st-row ios-row"); capRow.type = "button";
-    const capTxt = el("div", "st-txt");
-    capTxt.append(el("b", null, "Worker Cap"), el("span", null, "Daily budget for background workers"));
-    capValEl = el("span", "ios-val", fmtCap(cap));
-    capRow.append(rowIcon("cap"), capTxt, capValEl, el("span", "st-chev", "›"));
-    capRow.addEventListener("click", () => T.open("workers"));
-
-    const runner = runnerRow(cap, setCap);
-    runnerSync = v => runner.sync(v);
-
-    // 1. Intelligence & Models
-    const intelRows = [
-      navRow("Models", "Primary model routing, tiers and provider check", "models", "model", modelVal),
-    ];
-    if (ollama && ollama.installed) {
-      const olVal = ollama.running
-        ? (ollama.models && ollama.models.length ? `${ollama.models.length} ready` : "Running")
-        : "Stopped";
-      const olRow = el("button", "st-row ios-row"); olRow.type = "button";
-      const ot = el("div", "st-txt");
-      ot.append(el("b", null, "Local Models (Ollama)"), el("span", null, "Managed by Theta · Download & run private AI on your GPU"));
-      olRow.append(rowIcon("model"), ot, el("span", "ios-val", olVal), el("span", "st-chev", "›"));
-      olRow.addEventListener("click", () => T.open("ollama-mgr"));
-      intelRows.push(olRow);
-    }
-    if (window.thetaDesktop && window.thetaDesktop.openApiConfig) {
-      const apiRow = el("button", "st-row ios-row"); apiRow.type = "button";
-      const at = el("div", "st-txt");
-      at.append(el("b", null, "AI Providers & Keys"), el("span", null, "DeepSeek, Anthropic, Gemini, MiniMax, Tavily & Garage Gym"));
-      apiRow.append(rowIcon("model"), at, el("span", "st-chev", "›"));
-      apiRow.addEventListener("click", () => window.thetaDesktop.openApiConfig());
-      intelRows.push(apiRow);
-    }
-    group("Intelligence & Models", intelRows);
-
-    // 2. Autonomy & Safety
-    group("Autonomy & Safety", [
-      runner.row,
-      capRow,
-      navRow("Approval Gates & Security", "Ask first rules, passkeys and sign-in", "security", "gates", gatesVal),
-    ]);
-
-    // 3. You & Theta
-    group("You & Theta", [
-      navRow("Profile", "Name, photo, phone and time zone", "profile", "profile", profileVal),
-      navRow("Personalization", "Tone, instructions and preferences", "personalize", "personalize", ""),
-      navRow("Memory", "What Theta remembers about you", "memory", "memory", ""),
-      navRow("Places", "Home, work and places you go", "places", "places", ""),
-      navRow("Chips & Skills", "Shortcuts and reusable skills", "chips", "chips", ""),
-    ]);
-
-    // 4. App & Display
     const appsRow = el("button", "st-row ios-row"); appsRow.type = "button";
     const apTxt = el("div", "st-txt");
-    apTxt.append(el("b", null, "Connected Apps"), el("span", null, "Google, Calendar, Gmail and integrations"));
+    apTxt.append(el("b", null, "Apps & Connections"), el("span", null, "Google, Calendar, Calls, Browser, Bank, Contacts & MCP"));
     appsRow.append(rowIcon("apps"), apTxt);
     if (appsVal) appsRow.append(el("span", "ios-val", appsVal));
     appsRow.append(el("span", "st-chev", "›"));
     appsRow.addEventListener("click", () => T.open("apps"));
 
-    group("App & Display", [
-      navRow("General & Look", "Theme color, HDR, developer details and feedback", "general", "look", lookVal),
+    // Clean 9-page Settings layout (everything grouped inside its dedicated page)
+    group("Theta", [
+      navRow("Theta & Models", "Routing, local GPU models, keys, thinking & workers", "models", "model", modelVal),
+      navRow("Security", "Approval rules, passkeys, sign-in and location", "security", "gates", gatesVal),
+      navRow("Profile", "Name, contact, time zone, tone, instructions & places", "profile", "profile", profileVal),
+      navRow("Memory", "Saved memories, learning queue & people notes", "memory", "memory", ""),
+      navRow("Chips & Skills", "Quick chips and saved prompt shortcuts", "chips", "chips", ""),
+    ]);
+
+    group("App & Data", [
+      navRow("General & Look", "Theme color, orb style, Home display & developer tools", "general", "look", lookVal),
       navRow("Notifications", "Push alerts, proactive check-ins and quiet hours", "notifications", "notifications", notifVal),
       appsRow,
-      navRow("Data, Usage & Backups", "Token cost, local storage and .db backups", "data", "data", ""),
+      navRow("Data, Usage & Backups", "Token usage, .db backups and Log Out", "data", "data", ""),
     ]);
-    // Account: Log out (it lived on the old Settings list, retired Dec 2)
-    const out = el("button", "st-row ios-row st-danger"); out.type = "button";
-    const ot = el("div", "st-txt"); ot.append(el("b", null, "Log out"), el("span", null, "Your chats and memory stay on Theta"));
-    out.append(rowIcon("logout"), ot);
-    out.addEventListener("click", () => T.logout && T.logout());
-    group("Account", [out]);
 
     function filterSettings() {
       const q = sInp.value.trim().toLowerCase();

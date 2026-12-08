@@ -87,10 +87,148 @@
     const x = $(id) && $(id).querySelector(".sheet-head > .round");
     if (x && T.drawerButton) { const b = T.drawerButton(); if (b) x.replaceWith(b); }
   }
-  moveSec("security", "Location", "places");
-  moveSec("security", "Sign-in", "profile");
-  const fillWork = joinTab("agentwork", null, "settings-top", "Workers");
-  // the Settings list has no open event of its own here: fill the Workers section when the list shows
-  const st = $("settings-top");
-  if (st && fillWork) new MutationObserver(() => { if (!st.hidden) fillWork(); }).observe(st, {attributes: true, attributeFilter: ["hidden"]});
+  // Keep Location and Sign-in inside Security (per sorted Settings layout),
+  // and merge Personalization + Places into Profile, Workers into Theta & Models.
+  joinTab("personalize", "profile", null, "Personalization");
+  joinTab("places", "profile", null, "Places");
+  joinTab("agentwork", "models", null, "Background Runner & Workers");
+
+  // Helper: mount a persistent grouped card section inside any Settings tab
+  function tabSection(hostTab, id, title, fill) {
+    const target = $("tab-" + hostTab); if (!target) return;
+    const wrap = T.el("section", "condensed"); wrap.dataset.from = id;
+    const h = T.el("h3", "sec", title), g = T.el("div", "group");
+    wrap.append(h, g);
+    const keep = () => { if (!target.contains(wrap)) target.append(wrap); };
+    keep(); new MutationObserver(keep).observe(target, {childList: true});
+    const run = () => { keep(); fill(g); };
+    T.on("settings-page", d => { if (d && d.page === hostTab) setTimeout(run, 40); });
+    return run;
+  }
+
+  // 1. Theta & Models: Local GPU Models, Cloud LLM Keys, Default Thinking Effort
+  tabSection("models", "models-local", "Local GPU, Keys & Thinking", g => {
+    g.replaceChildren();
+    const row = (bText, sText, btnText, onClick) => {
+      const r = T.el("div", "row-set"), t = T.el("div", "txt");
+      t.append(T.el("b", null, bText), T.el("span", null, sText));
+      const b = T.el("button", "btn-dark", btnText); b.type = "button";
+      b.addEventListener("click", onClick);
+      r.append(t, b); return r;
+    };
+    g.append(row("Installed GPU Models (Ollama)", "Manage local models, VRAM & downloads", "Manage", () => T.open("ollama-mgr")));
+    if (window.thetaDesktop && window.thetaDesktop.openApiConfig) {
+      g.append(row("Cloud LLM Keys & Local URL", "DeepSeek, Anthropic, Gemini, MiniMax & Ollama URL", "Configure", () => window.thetaDesktop.openApiConfig()));
+    }
+    const tr = T.el("div", "row-set"), tt = T.el("div", "txt");
+    tt.append(T.el("b", null, "Default Thinking Effort"), T.el("span", null, "Controls local & cloud reasoning depth"));
+    const sel = T.el("select"); sel.setAttribute("aria-label", "Default Thinking Effort");
+    for (const [val, lbl] of [["auto", "Auto (Smart)"], ["low", "Low (Fast)"], ["medium", "Medium"], ["high", "High (Deep)"]]) {
+      const o = T.el("option", null, lbl); o.value = val; sel.append(o);
+    }
+    try { sel.value = localStorage.getItem("protos:think") || "auto"; } catch (e) {}
+    sel.addEventListener("change", () => {
+      try { localStorage.setItem("protos:think", sel.value); } catch (e) {}
+      T.toast("Thinking effort set to " + sel.value + ".");
+    });
+    tr.append(tt, sel);
+    g.append(tr);
+  });
+
+  // 2. Memory: Post-Turn Learning Queue (Approve / Reject auto-distilled facts & skills)
+  tabSection("memory", "learn-queue", "Learning Queue", async g => {
+    g.replaceChildren(T.el("div", "row-set", "Checking learned proposals…"));
+    try {
+      const res = await T.api("/api/learn/pending");
+      const items = (res && res.pending) || [];
+      g.replaceChildren();
+      if (!items.length) {
+        const r = T.el("div", "row-set"), t = T.el("div", "txt");
+        t.append(T.el("b", null, "No pending updates"), T.el("span", null, "When Theta learns a new preference or playbook, it appears here for 1-tap approval."));
+        r.append(t); g.append(r); return;
+      }
+      for (const p of items) {
+        const r = T.el("div", "row-set"), t = T.el("div", "txt");
+        const title = p.kind === "skill" ? `Skill: ${p.skill_name || "update"}` : `${String(p.kind || "memory").toUpperCase()}.md`;
+        t.append(T.el("b", null, title), T.el("span", null, p.fact || p.skill_description || p.reason || ""));
+        const acts = T.el("div", null); acts.style.cssText = "display:flex;gap:6px;flex:none;";
+        const okBtn = T.el("button", "btn-dark", "Approve"); okBtn.type = "button";
+        const noBtn = T.el("button", "btn-dark", "Reject"); noBtn.type = "button";
+        const decide = async dec => {
+          okBtn.disabled = noBtn.disabled = true;
+          try { await T.post("/api/learn/pending", {id: p.id, decision: dec}); r.remove(); T.toast(dec === "approve" ? "Applied." : "Dismissed."); }
+          catch (e) { okBtn.disabled = noBtn.disabled = false; T.toast("Failed to save."); }
+        };
+        okBtn.addEventListener("click", () => decide("approve"));
+        noBtn.addEventListener("click", () => decide("reject"));
+        acts.append(okBtn, noBtn);
+        r.append(t, acts); g.append(r);
+      }
+    } catch (e) {
+      g.replaceChildren();
+      const r = T.el("div", "row-set"), t = T.el("div", "txt");
+      t.append(T.el("b", null, "Learning Queue"), T.el("span", null, "Unavailable offline."));
+      r.append(t); g.append(r);
+    }
+  });
+
+  // 3. Apps & Connections: Search & Tools Keys + MCP Connections manager
+  section("apps", "MCP Connections & Tool Keys", async box => {
+    const g = T.el("div", "group");
+    box.replaceChildren(g);
+    if (window.thetaDesktop && window.thetaDesktop.openApiConfig) {
+      const kr = T.el("div", "row-set"), kt = T.el("div", "txt");
+      kt.append(T.el("b", null, "Search & Tools Keys"), T.el("span", null, "Tavily web search, Garage Gym & external tool keys"));
+      const kb = T.el("button", "btn-dark", "Configure"); kb.type = "button";
+      kb.addEventListener("click", () => window.thetaDesktop.openApiConfig());
+      kr.append(kt, kb); g.append(kr);
+    }
+    try {
+      const res = await T.api("/api/mcp/servers");
+      const srvs = (res && res.servers) || {};
+      const names = Object.keys(srvs);
+      if (!names.length) {
+        const er = T.el("div", "row-set"), et = T.el("div", "txt");
+        et.append(T.el("b", null, "No MCP servers connected"), T.el("span", null, "Add a stdio MCP server below (saved to ~/.config/theta-protos/mcp.json)."));
+        er.append(et); g.append(er);
+      }
+      for (const name of names) {
+        const spec = srvs[name] || {};
+        const r = T.el("div", "row-set"), t = T.el("div", "txt");
+        t.append(T.el("b", null, name), T.el("span", null, [spec.command].concat(spec.args || []).join(" ")));
+        const del = T.el("button", "btn-dark", "Remove"); del.type = "button";
+        del.addEventListener("click", async () => {
+          const next = Object.assign({}, srvs); delete next[name];
+          try { await T.post("/api/mcp/servers", {mcpServers: next}); r.remove(); T.toast("Removed MCP server " + name); }
+          catch (e) { T.toast("Couldn't remove server."); }
+        });
+        r.append(t, del); g.append(r);
+      }
+      // Inline Add MCP Server row
+      const addRow = T.el("div", "row-set"); addRow.style.cssText = "flex-direction:column;align-items:stretch;gap:8px;";
+      const nIn = T.el("input"); nIn.placeholder = "Server name (e.g. filesystem)"; nIn.style.cssText = "padding:8px 10px;border-radius:10px;background:#141417;border:1px solid rgba(255,255,255,.12);color:var(--text);font:inherit;";
+      const cIn = T.el("input"); cIn.placeholder = "Command & args (e.g. npx -y @modelcontextprotocol/server-filesystem /tmp)"; cIn.style.cssText = "padding:8px 10px;border-radius:10px;background:#141417;border:1px solid rgba(255,255,255,.12);color:var(--text);font:inherit;";
+      const addBtn = T.el("button", "btn-dark", "+ Add MCP Server"); addBtn.type = "button";
+      addBtn.addEventListener("click", async () => {
+        const nm = nIn.value.trim(), parts = cIn.value.trim().split(/\s+/).filter(Boolean);
+        if (!nm || !parts.length) { T.toast("Enter a server name and command."); return; }
+        const next = Object.assign({}, srvs, {[nm]: {command: parts[0], args: parts.slice(1)}});
+        try { await T.post("/api/mcp/servers", {mcpServers: next}); T.toast("Added MCP server " + nm); nIn.value = ""; cIn.value = ""; }
+        catch (e) { T.toast("Couldn't save MCP server."); }
+      });
+      addRow.append(nIn, cIn, addBtn);
+      g.append(addRow);
+    } catch (e) {}
+  });
+
+  // 4. Data, Usage & Backups: Log Out grouped inside Data
+  tabSection("data", "data-account", "Account", g => {
+    g.replaceChildren();
+    const r = T.el("div", "row-set"), t = T.el("div", "txt");
+    t.append(T.el("b", null, "Log out"), T.el("span", null, "Your chats and memory stay on Theta"));
+    const b = T.el("button", "btn-dark", "Log out"); b.type = "button";
+    b.style.color = "#ff453a";
+    b.addEventListener("click", () => T.logout && T.logout());
+    r.append(t, b); g.append(r);
+  });
 })();

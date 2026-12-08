@@ -2017,8 +2017,8 @@
   // ---------------------------------------------------------------- Settings: a list of pages (like iOS Settings)
   // "root" is the list; each row opens a page (tab-<id>). Features fill pages with Theta.settings(title, page).
   const TABS = ["root", "profile", "personalize", "places", "memory", "chips", "agentwork", "notifications", "usage", "data", "security", "connections", "models", "general"];
-  const TAB_TITLE = {root: "Settings", profile: "Profile", personalize: "Personalization", places: "Places", memory: "Memory", chips: "Chips", agentwork: "Workers and routines",
-    notifications: "Notifications", usage: "Usage", data: "Data, Usage & Backups", security: "Approval Gates & Security", connections: "Apps", models: "Models", general: "General & Look"};
+  const TAB_TITLE = {root: "Settings", profile: "Profile", personalize: "Profile", places: "Profile", memory: "Memory", chips: "Chips & Skills", agentwork: "Theta & Models",
+    notifications: "Notifications", usage: "Data, Usage & Backups", data: "Data, Usage & Backups", security: "Security", connections: "Apps & Connections", models: "Theta & Models", general: "General & Look"};
   let settingsTab = "root";
   function setTab(tab) {
     if (!TABS.includes(tab)) tab = "root";
