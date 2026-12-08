@@ -19,7 +19,7 @@
 #chat-name .ms-dot.local { background: var(--good); }
 #chat-name .ms-chev { color: var(--muted); font-size: 11px; margin-left: 1px; }
 .ms-pop {
-  position: fixed; z-index: 80; width: min(280px, 88vw); max-height: 62vh; overflow-y: auto;
+  position: fixed; z-index: 95; width: min(290px, 88vw); max-height: 62vh; overflow-y: auto;
   background: #0d0d10; border: 1px solid rgba(255,255,255,.14); border-radius: 16px;
   box-shadow: 0 18px 48px rgba(0,0,0,.78); padding: 6px;
 }
@@ -103,8 +103,9 @@
   };
 
   let botsCache = [];
-  const activeBotId = () => (T.state && T.state.bot) || "theta";
+  const activeBotId = () => (T.agents && T.agents.current && T.agents.current()) || (T.state && T.state.bot) || "theta";
   const currentBot = () => botsCache.find(b => b.id === activeBotId()) || null;
+  const parseBots = r => Array.isArray(r) ? r : ((r && (r.bots || r.agents)) || []);
 
   function syncBtn() {
     const b = currentBot();
@@ -118,7 +119,7 @@
     if (T.state && T.state.demo) return;
     try {
       const r = await T.api("/api/bots");
-      botsCache = (r && r.bots) || [];
+      botsCache = parseBots(r);
       syncBtn();
     } catch {}
   }
@@ -126,17 +127,25 @@
   async function pick(prov, name) {
     pop.hidden = true;
     const bid = activeBotId();
+    // Optimistic UI update so the button swaps immediately on click
+    lbl.textContent = shortName(prov, name);
+    if (icoEl) icoEl.replaceChildren(modelLogo(prov, name));
     try {
-      await T.post("/api/bots/" + encodeURIComponent(bid), {
+      const updated = await T.post("/api/bots/" + encodeURIComponent(bid), {
         model_provider: prov,
         model_name: name,
         local_only: prov === "local",
         local_model: prov === "local" ? name : "",
       });
+      if (updated && updated.id) {
+        const idx = botsCache.findIndex(b => b.id === updated.id);
+        if (idx >= 0) botsCache[idx] = updated; else botsCache.push(updated);
+      }
       if (T.agents && T.agents.reload) { await T.agents.reload(); T.agents.apply && T.agents.apply(); }
       await refreshBots();
       T.toast("Model: " + shortName(prov, name));
     } catch {
+      await refreshBots();
       T.toast("Couldn't switch model.", 2600);
     }
   }
@@ -155,7 +164,7 @@
       T.api("/api/desktop/ollama").catch(() => null),
       T.api("/api/models/status").catch(() => null),
     ]);
-    if (botsRes && botsRes.bots) botsCache = botsRes.bots;
+    if (botsRes) botsCache = parseBots(botsRes);
     syncBtn();
     const cur = currentBot();
     const curProv = (cur && (cur.model_provider || (cur.local_only ? "local" : ""))) || "";
