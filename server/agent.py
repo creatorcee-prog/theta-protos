@@ -263,6 +263,49 @@ def _is_context_model_error(e):
     return getattr(e, "status", None) == 413 or bool(_CONTEXT_ERR.search(str(e)))
 
 
+def _maybe_compact_mid_turn(msgs, provider, emit=None):
+    """Codex-style mid-turn auto-compaction: when a long local agent loop exceeds ~75%
+    of num_ctx, fold middle tool rounds into a compact progress block while pinning the
+    system prompt, the original user goal, and the latest 4 messages."""
+    if provider != "local" or len(msgs) <= 8:
+        return False
+    num_ctx = int(os.environ.get("OLLAMA_CONTEXT_LENGTH") or "16384")
+    char_limit = int(num_ctx * 4 * 0.75)
+    total_chars = sum(len(str(m.get("content") or "")) for m in msgs)
+    if total_chars < char_limit:
+        return False
+    # Pin system prompt + earliest user goal + latest 4 messages
+    head_end = 2 if len(msgs) >= 2 else 1
+    tail_start = max(head_end + 1, len(msgs) - 4)
+    middle = msgs[head_end:tail_start]
+    if len(middle) < 2:
+        return False
+    bullets = []
+    for m in middle:
+        role = m.get("role")
+        if role == "assistant" and m.get("tool_calls"):
+            names = ", ".join(c.get("name", "?") for c in m["tool_calls"])
+            bullets.append(f"- Called tools: {names}")
+        elif role == "tool":
+            snip = " ".join(str(m.get("content") or "").split())[:160]
+            bullets.append(f"- Tool result: {snip}")
+        elif role in ("user", "assistant"):
+            snip = " ".join(str(m.get("content") or "").split())[:140]
+            if snip:
+                bullets.append(f"- {role}: {snip}")
+    compacted = {
+        "role": "system",
+        "content": (
+            "<compacted_progress>\nEarlier tool steps in this turn were compacted to preserve context budget "
+            "(the original user goal above still applies):\n" + "\n".join(bullets[-14:]) + "\n</compacted_progress>"
+        ),
+    }
+    msgs[head_end:tail_start] = [compacted]
+    if callable(emit):
+        emit("note", {"text": "Compacted earlier tool steps to keep context crisp."})
+    return True
+
+
 def _after_step(results, calls, msgs, fails, info, route, cands, ci, emit):
     """Watch for a stuck turn: the same calls again, steps where every tool failed, or the same tool failing
     repeatedly. Tell the model to change approach (not retry), and move to a stronger model when one is set up."""
@@ -365,18 +408,21 @@ def _run_tools(calls, ctx, emit, info, deadline):
         def work(i=i, c=c):
             bot_id = (ctx or {}).get("bot") or "theta"
             prov = info.get("provider") or ""
+            run_args = c.get("args") or {}
             try:
                 from . import hooks
-                blocked = hooks.on_pre_tool(bot_id, c["name"], c.get("args") or {}, provider=prov)
+                blocked, run_args = hooks.on_pre_tool_decide(bot_id, c["name"], run_args, provider=prov)
                 if blocked:
                     results[i] = (c, False, f"Blocked by hook: {blocked}")
                     return
             except Exception:  # noqa: BLE001
                 pass
-            ok, out_txt = tools.execute(c["name"], c.get("args") or {}, ctx)
+            ok, out_txt = tools.execute(c["name"], run_args, ctx)
             try:
                 from . import hooks
-                out_txt = hooks.on_post_tool(bot_id, c["name"], c.get("args") or {}, out_txt, provider=prov)
+                if not ok:
+                    out_txt = hooks.on_tool_error(bot_id, c["name"], run_args, out_txt, provider=prov)
+                out_txt = hooks.on_post_tool(bot_id, c["name"], run_args, out_txt, provider=prov)
             except Exception:  # noqa: BLE001
                 pass
             results[i] = (c, ok, out_txt)
@@ -861,6 +907,7 @@ def run(route, messages, emit, info=None, ctx=None, on_tool_start=None, max_step
                         except Exception:  # noqa: BLE001
                             pass
         _after_step(results, calls, msgs, fails, info, route, cands, ci, emit)
+        _maybe_compact_mid_turn(msgs, info.get("provider") or "", emit)
         try:
             from . import hooks
             hooks.run_after_step(results, msgs, fails, ctx)

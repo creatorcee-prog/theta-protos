@@ -280,6 +280,19 @@ def system_prompt(bot="theta", now=None, extra=None, tools=True, scoped=False, l
         about, mem_on = "", True
     if about:
         parts.append(about)
+    try:
+        from . import skills
+        umd = skills.user_md()
+        mmd = skills.memory_md()
+        sidx = skills.index_block()
+    except Exception:  # noqa: BLE001
+        umd, mmd, sidx = "", "", ""
+    if umd:
+        parts.append(umd)
+    if mmd:
+        parts.append(mmd)
+    if tools and sidx:
+        parts.append(sidx)
     mem = memory.block() if mem_on else ""
     if mem:
         parts.append("What you remember about them (use naturally, don't recite):\n" + mem)

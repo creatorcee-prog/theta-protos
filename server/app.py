@@ -668,6 +668,11 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
     try:
         from . import hooks
         out = hooks.on_stop(bot, out, info.get("tools") or [], provider=log_row.get("provider") or provider)
+        try:
+            from . import learn
+            learn.maybe_learn_async(bot, text, out, info.get("tools") or [], had_error=bool(info.get("error")))
+        except Exception:
+            pass
     except Exception:  # noqa: BLE001
         pass
     reply = db.add_message(bot, "assistant", out, rmeta)
@@ -1742,6 +1747,18 @@ def api(req, start):
     if p == "/api/hooks" and m == "GET":
         from . import hooks
         return hooks.route_hooks(req, start)
+    if p == "/api/research":
+        from . import deep_research
+        return deep_research.route_research(req, start)
+    if p == "/api/learn/pending":
+        from . import learn
+        return learn.route_learn(req, start)
+    if p == "/api/harness/loop":
+        from . import harness_loop
+        return harness_loop.route_loop(req, start)
+    if p == "/api/skills" and m == "GET":
+        from . import skills
+        return respond_json(start, {"skills": skills.list_skills()})
     if p == "/api/transcribe" and m == "POST":
         return transcribe_route(req, start)
     if p == "/api/bots" or p.startswith("/api/bots/"):

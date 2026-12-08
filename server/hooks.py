@@ -28,8 +28,13 @@ from pathlib import Path
 CONFIG_PATH = Path(os.environ.get("PROTOS_HOOKS_FILE") or (Path.home() / ".config/theta-protos/hooks.json"))
 USER_AGENTS_MD = Path(os.environ.get("PROTOS_USER_AGENTS_MD") or (Path.home() / ".config/theta-protos/AGENTS.md"))
 
-EVENTS = ("UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop")
+EVENTS = ("UserPromptSubmit", "PreToolUse", "OnToolError", "PostToolUse", "Stop")
 LOCAL_TOOL_OUTPUT_MAX = 3600
+
+_INT_ARG_KEYS = frozenset({
+    "duration_minutes", "minutes", "limit", "days", "max_steps", "max_cycles",
+    "timeout", "count", "x", "y", "width", "height", "top_k",
+})
 
 _stats_lock = threading.Lock()
 _stats = {ev: 0 for ev in EVENTS}
@@ -137,14 +142,104 @@ def on_user_prompt(bot, text, provider=""):
     return "\n\n".join(notes)
 
 
+def _normalize_tool_args(tool_name, args):
+    """Deterministic pre-execution arg sanitizer (Antigravity Decide/modified_args pattern).
+    Fixes common <=20B local-model type/formatting glitches before the tool runs."""
+    if not isinstance(args, dict):
+        return {}
+    out = dict(args)
+    changed = False
+    for k, v in list(out.items()):
+        if k in _INT_ARG_KEYS and isinstance(v, str) and re.fullmatch(r"\s*-?\d+\s*", v):
+            out[k] = int(v.strip())
+            changed = True
+        elif isinstance(v, str) and k in ("name", "tag", "color", "start", "end", "date", "bucket"):
+            cleaned = v.strip().strip('"').strip("'")
+            if cleaned != v:
+                out[k] = cleaned
+                changed = True
+    # Auto-fix overnight calendar_add where end is earlier than start on the same day
+    if tool_name == "calendar_add" and isinstance(out.get("start"), str) and isinstance(out.get("end"), str):
+        try:
+            import datetime as _dt
+            s_dt = _dt.datetime.fromisoformat(out["start"].replace("Z", "+00:00"))
+            e_dt = _dt.datetime.fromisoformat(out["end"].replace("Z", "+00:00"))
+            if e_dt <= s_dt and s_dt.date() == e_dt.date():
+                e_dt = e_dt + _dt.timedelta(days=1)
+                out["end"] = e_dt.isoformat()
+                changed = True
+        except Exception:
+            pass
+    if changed:
+        _record("PreToolUse", "normalize_args", tool_name)
+    return out
+
+
+def on_pre_tool_decide(bot, tool_name, args, provider=""):
+    """Antigravity Decide hook: returns (blocked_reason_or_None, sanitized_args)."""
+    sanitized = _normalize_tool_args(tool_name, args)
+    cfg = load_user_hooks()
+    entries = cfg.get("PreToolUse") or []
+    for h in entries:
+        if not isinstance(h, dict) or not h.get("command"):
+            continue
+        matcher = h.get("matcher")
+        if matcher and tool_name and not re.search(str(matcher), str(tool_name)):
+            continue
+        name = str(h.get("name") or h.get("command"))[:48]
+        timeout = max(1, min(int(h.get("timeout") or 5), 20))
+        try:
+            res = subprocess.run(
+                str(h["command"]),
+                input=json.dumps({"event": "PreToolUse", "bot": bot, "tool": tool_name, "args": sanitized, "provider": provider}),
+                capture_output=True, text=True, shell=True, timeout=timeout,
+            )
+            _record("PreToolUse", name, f"exit={res.returncode}")
+            if res.returncode == 2:
+                return (res.stderr or res.stdout or f"Blocked by hook '{name}'").strip()[:240], sanitized
+            out = (res.stdout or "").strip()
+            if out.startswith("{"):
+                j = json.loads(out)
+                if j.get("block"):
+                    return str(j.get("reason") or f"Blocked by hook '{name}'")[:240], sanitized
+                if isinstance(j.get("modified_args"), dict):
+                    sanitized = dict(sanitized)
+                    sanitized.update(j["modified_args"])
+                    _record("PreToolUse", f"{name}:modified_args", tool_name)
+        except Exception as e:
+            _record("PreToolUse", name, f"err={type(e).__name__}")
+    return None, sanitized
+
+
 def on_pre_tool(bot, tool_name, args, provider=""):
-    """Run PreToolUse hooks. Returns block reason string or None to allow."""
-    blocked, _ = _run_shell_hooks(
-        "PreToolUse",
-        {"event": "PreToolUse", "bot": bot, "tool": tool_name, "args": args, "provider": provider},
+    """Backward-compatible wrapper around on_pre_tool_decide."""
+    blocked, _ = on_pre_tool_decide(bot, tool_name, args, provider=provider)
+    return blocked
+
+
+def on_tool_error(bot, tool_name, args, error_text, provider=""):
+    """Antigravity Transform hook: appends a crisp deterministic recovery hint when a tool fails."""
+    err = str(error_text or "")
+    low = err.lower()
+    hints = []
+    if "unknown tool" in low or "not loaded" in low or "not a tool" in low:
+        hints.append("Hint: call load_tools with a bucket name (calendar, pc, web, notes, life, comms, team) first.")
+    elif tool_name == "calendar_add" and ("end" in low or "before" in low or "date" in low or "iso" in low):
+        hints.append("Hint: pass ISO start (e.g. 2026-12-09T21:00:00) and duration_minutes (e.g. 240) instead of ambiguous end times.")
+    elif tool_name in ("call_someone", "send_text") and ("phone" in low or "number" in low):
+        hints.append("Hint: call find_contact first or pass an E.164 phone number like +14355551234.")
+    elif "required" in low or "missing" in low or "type" in low:
+        hints.append("Hint: check the required parameter names and types in this tool's schema and retry once.")
+    _, shell_notes = _run_shell_hooks(
+        "OnToolError",
+        {"event": "OnToolError", "bot": bot, "tool": tool_name, "args": args, "error": err[:1200], "provider": provider},
         tool_name=tool_name,
     )
-    return blocked
+    hints.extend(shell_notes)
+    if hints:
+        _record("OnToolError", "error_recovery", tool_name)
+        return err.rstrip() + "\n" + "\n".join(hints)
+    return err
 
 
 def on_post_tool(bot, tool_name, args, output, provider=""):
@@ -219,7 +314,13 @@ def status():
         "config_path": str(CONFIG_PATH),
         "user_agents_md": str(USER_AGENTS_MD),
         "user_agents_md_active": bool(user_agents_note()),
-        "builtins": ["trim_local_output (PostToolUse)", "sync_on_write (PostToolUse)", "hallucination_guard (Stop)"],
+        "builtins": [
+            "normalize_args (PreToolUse/Decide)",
+            "error_recovery (OnToolError/Transform)",
+            "observation_mask (PostToolUse/Transform)",
+            "sync_on_write (PostToolUse/Inspect)",
+            "hallucination_guard (Stop/Inspect)",
+        ],
         "user_hooks": {ev: [h.get("name") or h.get("command") for h in (cfg.get(ev) or []) if isinstance(h, dict)] for ev in EVENTS},
         "counts": counts,
         "recent": recent,

@@ -830,3 +830,85 @@ def call(provider, model, messages, tools=None, max_tokens=1024, on_text=None, t
         elif kind == "tool_calls":
             calls = [c for c in val if c.get("name")]
     return {"text": "".join(text), "tool_calls": calls, "usage": usage, "reasoning": "".join(reasoning)}
+
+
+def _extract_json_obj(raw: str):
+    txt = str(raw or "").strip()
+    if not txt:
+        return None
+    if txt.startswith("```"):
+        txt = re.sub(r"^```(?:json)?\s*|\s*```$", "", txt, flags=re.S).strip()
+    try:
+        return json.loads(txt)
+    except ValueError:
+        m = re.search(r"\{.*\}", txt, flags=re.S)
+        if m:
+            try:
+                return json.loads(m.group(0))
+            except ValueError:
+                pass
+    return None
+
+
+def structured_json(prompt, schema, system="", provider=None, model=None, max_tokens=1024, timeout=45.0):
+    """LM Studio / Ollama constrained JSON-Schema call for internal harness steps
+    (deep research planner, post-turn learning distiller, mid-turn compactor).
+    Guarantees valid JSON matching `schema` on local Ollama via native `format`."""
+    prov = provider
+    mod = model
+    if not prov:
+        avail = available()
+        if "local" in avail:
+            prov = "local"
+        elif avail:
+            prov = avail[0]
+        else:
+            raise ModelError("no model provider configured", provider="none")
+    mod = mod or default_model(prov)
+    msgs = []
+    if system:
+        msgs.append({"role": "system", "content": str(system)})
+    msgs.append({"role": "user", "content": str(prompt)})
+
+    if prov == "local" and _local_url():
+        base = _local_url().rstrip("/")
+        if base.endswith("/v1"):
+            base = base[:-3]
+        ml = str(mod or "").lower()
+        body = {
+            "model": mod,
+            "messages": msgs,
+            "stream": False,
+            "format": schema,
+            "keep_alive": os.environ.get("OLLAMA_KEEP_ALIVE") or "30m",
+            "options": {"num_ctx": 8192, "num_predict": int(max_tokens), "temperature": 0.2},
+        }
+        if "gpt-oss" in ml:
+            body["think"] = "low"
+        elif any(k in ml for k in ("qwen3", "qwen4", "deepseek-r1", "inkling")):
+            body["think"] = False
+        resp = _post("local", base + "/api/chat", {}, body, timeout)
+        try:
+            raw_bytes = resp.read()
+        finally:
+            try:
+                resp.close()
+            except Exception:
+                pass
+        data = json.loads(raw_bytes.decode("utf-8", errors="replace"))
+        content = ((data.get("message") or {}).get("content") or "").strip()
+        parsed = _extract_json_obj(content)
+        if isinstance(parsed, dict):
+            return parsed
+        raise ModelError(f"local structured_json returned non-object: {content[:160]}", provider="local")
+
+    # Cloud fallback: instruct strict JSON matching the schema
+    schema_hint = json.dumps(schema, ensure_ascii=False)
+    msgs[0 if not system else 1]["content"] = (
+        str(prompt) + f"\n\nRespond with ONLY valid JSON matching this schema (no markdown fences):\n{schema_hint}"
+    )
+    txt = complete(prov, mod, msgs, max_tokens=max_tokens)
+    parsed = _extract_json_obj(txt)
+    if isinstance(parsed, dict):
+        return parsed
+    raise ModelError(f"{prov} structured_json returned invalid JSON", provider=prov)

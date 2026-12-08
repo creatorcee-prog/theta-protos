@@ -466,6 +466,16 @@ def _ext():
                 BY_NAME[t["name"]] = t
     except Exception as e:  # noqa: BLE001
         print(f"[protos] feature tools failed to load: {e!r}")
+    for mod_name, attr in (("skills", "SKILL_TOOLS"), ("deep_research", "RESEARCH_TOOLS"), ("harness_loop", "LOOP_TOOLS")):
+        try:
+            mod = __import__(f"{__package__}.{mod_name}", fromlist=[attr])
+            for t in getattr(mod, attr, ()):
+                if t.get("name") and t["name"] not in BY_NAME:
+                    TOOLS.append(t)
+                    BY_NAME[t["name"]] = t
+        except Exception as e:  # noqa: BLE001
+            if not isinstance(e, ModuleNotFoundError):
+                print(f"[protos] {mod_name} tools failed to load: {e!r}")
 
 
 def _ext_reset():
@@ -481,7 +491,7 @@ def _ext_reset():
 # guide by name and one line, and the model loads any of them with load_tools (agent.py adds them next step)
 CORE = ("web_search", "remind_me", "reminders", "memory_edit", "plan_update", "history_search", "weather", "show_card", "react",
         "browse_open", "browse_act", "browse_batch", "browse_submit", "browse_sign_in", "browse_screenshot", "chip_open",
-        "find_contact", "file_read", "home_post", "progress_update", "load_tools", "voice_note",
+        "find_contact", "file_read", "home_post", "progress_update", "load_tools", "load_skill", "voice_note",
         # workers and the team's filed findings, always: start_job came only with words like "job" or "worker",
         # so Theta almost never handed work off (the one worker in use started from "find IT jobs")
         "start_job", "trail_search",
@@ -498,15 +508,15 @@ GROUPS = [(r"\b(e-?mails?|gmail|inbox|unsubscribe|newsletters?|drafts?|repl(y|ie
           (r"\b(text|sms|call|phone|ring)\b", ("send_text", "call_me", "call_someone", "find_contact", "save_contact")),
           (r"\b(routine|every (day|morning|week|night)|daily|weekly|workflow)\b",
            ("routine_create", "routine_list", "routine_delete", "routine_run_now", "workflow_save", "workflow_run", "workflow_list")),
-          (r"\b(research|compare|deep dive|look into|investigate)\b", ("research",)),
+          (r"\b(research|compare|deep dive|look into|investigate)\b", ("research", "deep_research")),
           (r"\b(image|picture|draw|photo of|illustration)\b", ("generate_image",)),
           (r"\b(bank|money|spent|spending|balance|subscriptions?|charges?)\b", ("bank_accounts", "bank_transactions")),
-          (r"\b(chip|skill|playbook)\b", ("chip_save",))]
+          (r"\b(chip|skill|playbook)\b", ("chip_save", "load_skill", "skill_manage"))]
 
 
 LEAN_CORE = (
     "web_search", "remind_me", "reminders", "calendar_list", "calendar_add", "calendar_move", "calendar_delete",
-    "memory_edit", "history_search", "weather", "load_tools",
+    "memory_edit", "history_search", "weather", "load_tools", "load_skill",
 )
 
 
@@ -594,16 +604,16 @@ BUCKETS = [
      ("calendar_list", "calendar_add", "calendar_move", "calendar_delete", "calendar_invite", "remind_me", "reminders", "routine_create", "routine_list", "routine_delete", "routine_run_now")),
     ("pc", "Your KDE Linux PC (apps, shell, screen, GUI)",
      ("pc_open", "pc_run", "pc_screenshot", "pc_act", "pc_windows", "pc_focus_window", "pc_ui_tree", "pc_list_dir", "pc_read_file", "pc_write_file", "pc_find_files", "pc_mouse_stroke", "pc_clipboard_get", "pc_clipboard_set", "pc_get_attention", "pc_notify", "pc_system_info")),
-    ("web", "Web search, research & Theta's browser",
-     ("web_search", "research", "browse_open", "browse_act", "browse_batch", "browse_submit", "browse_sign_in", "browse_screenshot")),
+    ("web", "Web search, deep research & Theta's browser",
+     ("web_search", "deep_research", "research", "browse_open", "browse_act", "browse_batch", "browse_submit", "browse_sign_in", "browse_screenshot")),
     ("notes", "Obsidian vault, memory, past chats & skills",
-     ("obsidian_search", "obsidian_read", "obsidian_add", "memory_edit", "history_search", "plan_update", "chip_open", "chip_save", "save_skill")),
+     ("obsidian_search", "obsidian_read", "obsidian_add", "memory_edit", "history_search", "plan_update", "chip_open", "chip_save", "load_skill", "skill_manage", "save_skill")),
     ("life", "Daily info, health, media, stocks & images",
      ("weather", "vantage_now", "library_list", "library_update", "releases_list", "media_lookup", "stock_quote", "stock_watch", "atlas_compare", "focus", "generate_image")),
     ("comms", "Email, Drive, SMS, calls & iCloud",
      ("gmail_search", "gmail_read", "gmail_draft", "gmail_reply_draft", "send_email_draft", "gmail_archive", "drive_search", "drive_read", "docs_create", "slides_create", "send_text", "call_me", "call_someone", "find_contact", "icloud_events", "icloud_event_add", "icloud_event_delete")),
-    ("team", "Background workers, workflows & MCP",
-     ("start_job", "jobs", "agent_send", "workflow_save", "workflow_list", "workflow_run", "mcp_list_tools", "mcp_call")),
+    ("team", "Background workers, autonomous loops, workflows & MCP",
+     ("start_job", "harness_loop", "jobs", "agent_send", "workflow_save", "workflow_list", "workflow_run", "mcp_list_tools", "mcp_call")),
 ]
 _BUCKET_MAP = {name: tlist for name, _desc, tlist in BUCKETS}
 
