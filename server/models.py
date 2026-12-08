@@ -409,8 +409,23 @@ def _ollama_gen(provider, model, messages, max_tokens, tools=None, usage=None, t
     }
     if tools and tool_choice != "none":
         body["tools"] = _openai_tools(tools)
+    def _is_complex_turn():
+        last_user = ""
+        for m in reversed(messages or []):
+            if m.get("role") == "user":
+                last_user = str(m.get("content") or "").strip()
+                break
+        complex_rx = r"\b(code|debug|fix|build|plan|analy[sz]e|compare|explain|prove|calculate|solve|refactor|design|architect|step by step|think|reason|research|write a |script|function|error|bug)\b"
+        return (len(last_user) > 220) or bool(re.search(complex_rx, last_user, re.I))
+
     if "gpt-oss" in ml:
-        body["think"] = {"off": "low", "low": "low", "medium": "medium", "high": "high"}.get(eff, "medium")
+        if eff in ("off", "low"):
+            body["think"] = "low"
+        elif eff in ("medium", "high"):
+            body["think"] = eff
+        else:
+            # Smart auto: low effort on quick chat / single-step turns for fast TTFT, medium on complex tasks
+            body["think"] = "medium" if _is_complex_turn() else "low"
     elif any(k in ml for k in ("qwen3", "qwen4", "deepseek-r1", "inkling")):
         if eff == "off":
             body["think"] = False
@@ -418,14 +433,7 @@ def _ollama_gen(provider, model, messages, max_tokens, tools=None, usage=None, t
             body["think"] = True
         else:
             # Smart auto/low: skip slow hidden <think> monologue on short casual messages so TTFT is ~1s instead of ~10s
-            last_user = ""
-            for m in reversed(messages or []):
-                if m.get("role") == "user":
-                    last_user = str(m.get("content") or "").strip()
-                    break
-            complex_rx = r"\b(code|debug|fix|build|plan|analy[sz]e|compare|explain|prove|calculate|solve|refactor|design|architect|step by step|think|reason|research|write a |script|function|error|bug)\b"
-            is_complex = (len(last_user) > 220) or bool(re.search(complex_rx, last_user, re.I))
-            body["think"] = is_complex
+            body["think"] = _is_complex_turn()
     resp = _post(provider, url, {}, body, max(float(timeout or 0), 300.0))
     _set_usage(usage)
     calls = []
