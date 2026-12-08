@@ -598,6 +598,10 @@
       const t = el("div", "texted" + (opts.fresh ? " fresh" : ""), "Theta texted you · " + fmtTime(m.t || Date.now() / 1000));
       row.append(t);
     }
+    if (m.role === "assistant" && !meta.ack && !meta.task && Array.isArray(meta.trace) && meta.trace.length) {
+      const td = traceDropdown(meta);
+      if (td) row.append(td);
+    }
     let main, all;
     if (meta.task && typeof meta.task === "object") { main = taskCard(m); all = [main]; }
     else { all = bubbles(m); main = all.find(b => b.classList.contains("text")) || all[0]; }
@@ -655,8 +659,71 @@
     b.setAttribute("aria-label", (live ? "Theta is " : "What Theta did: ") + text);
     return b;
   }
+  // ---- Gemini-style Thoughts & Actions dropdown (max 7 words on summary & each action)
+  function maxWords(s, n) {
+    return String(s || "").trim().split(/\s+/).filter(Boolean).slice(0, n || 7).join(" ");
+  }
+  function traceDropdown(meta) {
+    const steps = Array.isArray(meta.trace) ? meta.trace : [];
+    const thoughts = [], actions = [];
+    for (const st of steps) {
+      if (st && st.thought && String(st.thought).trim()) thoughts.push(String(st.thought).trim());
+      if (st && Array.isArray(st.actions)) {
+        for (const a of st.actions) if (a && (a.summary || a.name)) actions.push(a);
+      }
+    }
+    if (!thoughts.length && !actions.length) return null;
+    const ms = meta.timing && meta.timing.total_ms ? Math.round(meta.timing.total_ms / 1000) : 0;
+    const dur = ms >= 1 ? `${ms}s` : "";
+    let label = "Show thinking";
+    if (thoughts.length && actions.length) {
+      label = `Thought · ${actions.length} ${actions.length === 1 ? "action" : "actions"}${dur ? " · " + dur : ""}`;
+    } else if (actions.length === 1) {
+      label = maxWords(actions[0].summary || actions[0].name, 7);
+    } else if (actions.length > 1) {
+      label = `${actions.length} actions${dur ? " · " + dur : ""}`;
+    } else if (dur) {
+      label = `Show thinking · ${dur}`;
+    }
+    label = maxWords(label, 7);
+    const box = el("div", "think-dd");
+    const btn = el("button", "think-sum");
+    btn.type = "button";
+    btn.setAttribute("aria-expanded", "false");
+    const dot = el("span", "think-dot"); dot.setAttribute("aria-hidden", "true");
+    const chev = svg("i-chev"); chev.classList.add("think-chev");
+    btn.append(dot, el("span", "think-lbl", label), chev);
+    const body = el("div", "think-body");
+    body.hidden = true;
+    let built = false;
+    const build = () => {
+      if (actions.length) {
+        const aWrap = el("div", "think-acts");
+        for (const a of actions) {
+          const r = el("div", "think-act" + (a.ok === false ? " err" : ""));
+          const stDot = el("span", "ta-dot"); stDot.setAttribute("aria-hidden", "true");
+          r.append(stDot, el("span", null, maxWords(a.summary || ("Used " + String(a.name || "").replace(/_/g, " ")), 7)));
+          aWrap.append(r);
+        }
+        body.append(aWrap);
+      }
+      if (thoughts.length) {
+        const tWrap = el("div", "think-txt", thoughts.join("\n\n"));
+        body.append(tWrap);
+      }
+      built = true;
+    };
+    btn.addEventListener("click", () => {
+      if (!built) build();
+      body.hidden = !body.hidden;
+      btn.setAttribute("aria-expanded", String(!body.hidden));
+      box.classList.toggle("open", !body.hidden);
+    });
+    box.append(btn, body);
+    return box;
+  }
   // ---- the dropdown under a message: "3 events · 70° clear · 4 sources ⌄", opening to one compact row each
-  const TRAY = new Set(["event", "weather", "email", "link", "place", "stock", "quote"]);
+  const TRAY = new Set(["event", "weather", "email", "link", "place", "stock", "quote", "table", "steps", "comparison", "summary", "receipt", "note"]);
   const compactKinds = {};  // one-line renderers (cards.js): Theta.compact(type, fn)
   function tray(cards, sources, m) {
     const uniq = [], seen = new Set();

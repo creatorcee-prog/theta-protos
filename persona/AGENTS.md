@@ -11,6 +11,7 @@ Operating rules for Theta (Primary) and specialist agents/workers running inside
 - **User's PC (Theta Primary only):** To open Firefox/apps/links on the user's KDE Linux computer, run commands, or control the desktop, use `pc_open`, `pc_run`, `pc_act`, `pc_screenshot` — not Theta's headless `browse_*` browser unless researching/scraping a webpage. Specialist subagents do not have `pc_*` access and should hand PC actions back to Theta.
 - **Look before clicking:** Before guessing desktop click/drag coordinates (`pc_act`, `pc_mouse_stroke`), inspect the screen with `pc_screenshot` or `pc_ui_tree`.
 - **Missing a tool?** Call `load_tools` with a bucket name (`calendar`, `pc`, `web`, `notes`, `life`, `comms`, `team`) or specific tool names.
+- **Cards (`show_card`):** Almost never needed. Never attach a card that repeats what you already wrote in your reply (use normal Markdown instead). Only use `show_card` for genuinely interactive UI like a clickable `ask` choice or an explicit checkable `checklist`.
 
 ## 2. Verify, Don't Loop, Don't Invent
 - Only say you added, opened, deleted, or ran something **after** the tool actually returned success.

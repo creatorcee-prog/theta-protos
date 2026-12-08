@@ -612,6 +612,8 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
     rmeta.update(dmeta)
     if info.get("tools"):
         rmeta["tools"] = info["tools"]
+    if info.get("trace"):
+        rmeta["trace"] = list(info["trace"])[:12]
     if info.get("activity"):  # "Took 6s · read your inbox, drafted an email" under the reply
         rmeta["activity"] = list(info["activity"])[:40]
     if info.get("progress"):  # the job's phases, as far as Theta said it got (unfinished ones show as not done)
@@ -633,11 +635,9 @@ def _agent_turn(bot, text, history, user, route, ack_text, emit, log_row, t0, ta
                 rmeta["screen"] = shot
         except Exception:  # noqa: BLE001
             pass
-    out, cards = _cards_from_text(out, cards, tools_ran=bool(info.get("tools")))
-    if not info.get("tools"):  # a tool turn's reply reports what was done; it isn't a list to fill in
-        cards = _card_if_fits(text, out, cards)
+    # Only keep explicit interactive/tool cards + connect/approval cards — stop auto-scraping
+    # prose into redundant cards that duplicate what Theta already wrote in its reply.
     cards = _connect_from_text(out, cards)
-    cards = _card_from_grader(text, out, cards, dmeta)
     cards = approval_cards(approvals) + list(cards or [])
     if cards:  # approvals first, then rich cards tools asked for (ctx["cards"]): weather, link, connect...
         try:  # visiting the same page twice never renders two identical link cards

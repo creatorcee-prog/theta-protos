@@ -495,16 +495,12 @@ def _show_card(args, ctx):
 
 
 def _tool_doc():
-    return ("Attach a card to your reply: a small panel the app draws under your text, for things that read "
-            "better as a card than as prose (a forecast, a ticker, a place with directions, an event to add, a "
-            "list to tick, a comparison table, a link). Your text still answers; the card supports it. Use "
-            "it only with facts you got from a tool or the user in this conversation: never invent numbers, "
-            "links or events to fill one. At most a few per reply. Pass type and card (that type's fields):\n"
-            + "\n".join("- " + v["doc"] for v in TYPES.values())
-            + "\nExample: {\"type\": \"weather\", \"card\": {\"place\": \"Denver\", \"temp\": 31, \"condition\": "
-            "\"sunny\", \"hi\": 44, \"lo\": 22}}.\nWhen a tool says something isn't connected or set up, the app "
-            "already shows a connect card: tell the user plainly that it isn't set up and nothing was done. Never "
-            "say it worked.")
+    return ("Attach an interactive UI card ONLY when plain text cannot do the job: a clickable decision (`ask`), "
+            "an explicit interactive `checklist` the user asked to check off, or a `connect` prompt. "
+            "NEVER call show_card to repeat information you already wrote in your reply (no redundant steps, "
+            "comparison, table, link, or quote cards — write clean markdown in your reply instead). "
+            "Never invent numbers or links. Pass type and card:\n"
+            + "\n".join("- " + v["doc"] for v in TYPES.values()))
 
 
 TOOLS = [
@@ -523,9 +519,7 @@ TOOLS = [
          "required": ["type", "card"]}},
 ]
 
-RELEVANT = (r"\b(weather|forecast|temperature|stocks?|ticker|share price|directions|address|checklist|"
-            r"compare|comparison|table|itinerary|steps|step by step|how (?:do|can|should) i|how to|where is|"
-            r"where's|recipe|packing|to-?do list|pros and cons|vs\.?|versus)\b")
+RELEVANT = r"\b(weather|forecast|temperature|checklist|to-?do list|packing list)\b"
 
 
 # ---------------------------------------------------------------- connect cards

@@ -306,6 +306,50 @@ def _maybe_compact_mid_turn(msgs, provider, emit=None):
     return True
 
 
+def _max_words(text, limit=7):
+    words = str(text or "").strip().split()
+    return " ".join(words[:limit])
+
+
+def _short_action_summary(name, args):
+    a = args if isinstance(args, dict) else {}
+    n = str(name or "")
+    if n == "web_search":
+        return _max_words(f"Searched web: {a.get('query') or ''}")
+    if n == "deep_research":
+        return _max_words(f"Deep research: {a.get('topic') or ''}")
+    if n == "calendar_add":
+        return _max_words(f"Added event: {a.get('title') or a.get('summary') or 'calendar'}")
+    if n == "calendar_list":
+        return "Checked calendar schedule"
+    if n == "calendar_move":
+        return "Rescheduled calendar event"
+    if n == "calendar_delete":
+        return "Deleted calendar event"
+    if n == "remind_me":
+        return _max_words(f"Set reminder: {a.get('text') or ''}")
+    if n == "pc_open":
+        return _max_words(f"Opened {a.get('target') or a.get('url') or 'app'} on PC")
+    if n == "pc_run":
+        return _max_words(f"Ran PC command: {a.get('cmd') or a.get('command') or ''}")
+    if n == "pc_screenshot":
+        return "Captured PC screenshot"
+    if n == "pc_act":
+        return "Interacted with PC screen"
+    if n == "call_me":
+        return "Called your phone"
+    if n == "call_someone":
+        return _max_words(f"Called {a.get('name') or a.get('to') or 'contact'}")
+    if n == "load_skill":
+        return _max_words(f"Loaded {a.get('name') or ''} skill")
+    if n == "load_tools":
+        ns = ", ".join(str(x) for x in (a.get("names") or [])[:3])
+        return _max_words(f"Loaded tools: {ns}")
+    if n == "weather":
+        return _max_words(f"Checked weather {a.get('place') or ''}")
+    return _max_words(f"Used {n.replace('_', ' ')}")
+
+
 def _after_step(results, calls, msgs, fails, info, route, cands, ci, emit):
     """Watch for a stuck turn: the same calls again, steps where every tool failed, or the same tool failing
     repeatedly. Tell the model to change approach (not retry), and move to a stronger model when one is set up."""
@@ -865,6 +909,13 @@ def run(route, messages, emit, info=None, ctx=None, on_tool_start=None, max_step
                 msgs.append({"role": "user", "content": CHECK_NOTE.format(what=what)})
                 continue
         if not calls or final:
+            thought_txt = (res.get("reasoning") or "").strip()
+            if thought_txt:
+                info.setdefault("trace", []).append({
+                    "step": info["steps"],
+                    "thought": thought_txt[:1800],
+                    "actions": [],
+                })
             break
         if info["steps"] == 1 and not info["emitted"] and on_tool_start:
             on_tool_start(calls)
@@ -873,6 +924,14 @@ def run(route, messages, emit, info=None, ctx=None, on_tool_start=None, max_step
         msgs.append({"role": "assistant", "content": res.get("text") or "", "tool_calls": calls,
                      "reasoning": res.get("reasoning") or ""})
         results = _run_tools(calls, ctx, emit, info, deadline)
+        info.setdefault("trace", []).append({
+            "step": info["steps"],
+            "thought": (res.get("reasoning") or "").strip()[:1800],
+            "actions": [
+                {"name": c["name"], "ok": bool(ok), "summary": _short_action_summary(c["name"], c.get("args") or {})}
+                for c, ok, _ in results
+            ],
+        })
         for c, ok, text in results:
             msgs.append({"role": "tool", "tool_call_id": c["id"], "name": c["name"],
                          "content": tools.wrap(c["name"], text, ok)})

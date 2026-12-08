@@ -809,6 +809,26 @@ html.p3 { --im-blue: color(display-p3 0.0392 0.5176 1); }
 
 
 /* the dropdown under a message: what it brought (events, weather, emails, links) and its sources, folded */
+/* Gemini-style collapsible Thoughts & Actions dropdown above assistant replies */
+.think-dd { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 0 0 6px; max-width: 90%; }
+.think-sum { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px 5px 9px; border: 1px solid rgba(255,255,255,.09);
+  border-radius: 999px; background: #0a0a0c; color: var(--text-2); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer;
+  transition: border-color .15s ease, color .15s ease; }
+.think-sum:hover { border-color: rgba(79,211,255,.35); color: var(--text); }
+.think-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent, #4fd3ff); box-shadow: 0 0 6px rgba(79,211,255,.65); flex: none; }
+.think-chev { width: 13px; height: 13px; color: var(--muted); transition: transform .18s ease; flex: none; }
+.think-dd.open .think-chev { transform: rotate(180deg); }
+.think-body { width: 100%; max-width: 520px; padding: 9px 12px; border-radius: 12px; background: #0a0a0c;
+  border: 1px solid rgba(255,255,255,.08); border-left: 2px solid rgba(79,211,255,.45);
+  display: flex; flex-direction: column; gap: 8px; }
+.think-acts { display: flex; flex-direction: column; gap: 4px; }
+.think-act { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--text-2); line-height: 1.35; }
+.think-act .ta-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--good, #34c759); flex: none; }
+.think-act.err .ta-dot { background: #ff453a; }
+.think-txt { font-size: 12px; color: var(--muted); line-height: 1.48; white-space: pre-wrap; max-height: 220px; overflow-y: auto;
+  padding-top: 4px; border-top: 1px solid rgba(255,255,255,.06); }
+.think-body > .think-txt:first-child { padding-top: 0; border-top: 0; }
+
 .tray { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 6px 0 2px; max-width: 88%; }
 .tray-sum { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 34px; padding: 6px 12px 6px 14px; border: 0; border-radius: 999px;
   background: #1c1c1e; color: var(--text-2); font: inherit; font-size: var(--fs-sm); }

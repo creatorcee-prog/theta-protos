@@ -490,7 +490,7 @@ def _ext_reset():
 
 # ---- progressive disclosure: a turn starts with CORE plus the tools its words call for; the rest are listed in the
 # guide by name and one line, and the model loads any of them with load_tools (agent.py adds them next step)
-CORE = ("web_search", "remind_me", "reminders", "memory_edit", "plan_update", "history_search", "weather", "show_card", "react",
+CORE = ("web_search", "remind_me", "reminders", "memory_edit", "plan_update", "history_search", "weather", "react",
         "browse_open", "browse_act", "browse_batch", "browse_submit", "browse_sign_in", "browse_screenshot", "chip_open",
         "find_contact", "file_read", "home_post", "progress_update", "load_tools", "load_skill", "voice_note",
         # workers and the team's filed findings, always: start_job came only with words like "job" or "worker",
