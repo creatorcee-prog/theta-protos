@@ -38,6 +38,7 @@
   const http = (path, init) => (S.demo ? window.ThetaDemo.fetch : realFetch)(path, Object.assign({credentials: "same-origin"}, init || {}));
   class AuthError extends Error {}
   async function api(path, init) {
+    if (!S.authed && !/^\/api\/(health|login|passkeys\/)/.test(String(path || ""))) throw new AuthError("sign in");
     const r = await http(path, init);
     if (r.status === 401) { needLogin(); throw new AuthError("sign in"); }
     if (!r.ok) { // the server's reason when it gives one ({"error": "..."}), so a toast can say what to fix
@@ -1435,7 +1436,7 @@
   ta.addEventListener("input", () => { sizeTa(); if (orbs.head.state === "waiting") setStatus("idle"); });
   ta.addEventListener("keydown", e => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing && HOVER.matches) { e.preventDefault(); form.requestSubmit(); return; }
-    if ((e.key === "Tab" || e.key === "ArrowRight") && !ta.value && suggestion && !e.shiftKey) {  // take the suggestion to change it
+    if (e.key === "ArrowRight" && !ta.value && suggestion && !e.shiftKey) {  // ArrowRight accepts ghost suggestion without trapping Tab focus
       e.preventDefault(); ta.value = suggestion; sizeTa();
     }
   });
@@ -2246,6 +2247,7 @@
     return `Theta ${APP_VERSION} · ${srv}` + (stale ? " · update pending: close and reopen" : "");
   }
   function showLogin() {
+    document.documentElement.classList.add("ds-unauthed");
     for (const s of SHEETS) $(s).hidden = true;
     show("login");
     if (!loginOrb) loginOrb = ThetaOrb.mount($("login-orb"), {dots: 420, scale: 1.1});
@@ -2260,7 +2262,9 @@
       const r = await http("/api/login", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({key})});
       if (!r.ok) { $("login-err").textContent = r.status === 401 || r.status === 403 ? "That key didn't work." : `Theta answered ${r.status}. Try again.`; loginOrb && loginOrb.ring(8); return; }
       S.authed = true; $("login-key").value = "";
+      document.documentElement.classList.remove("ds-unauthed");
       await loadAll();
+      Theta.emit("authed");
       history.replaceState({v: "home"}, "", location.href); show("home");
     } catch (err) { $("login-err").textContent = "Can't reach Theta right now."; }
   });

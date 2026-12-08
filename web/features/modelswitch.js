@@ -31,6 +31,10 @@
   width: 100%; text-align: left; padding: 8px 10px; border-radius: 10px;
   background: transparent; border: 0; color: var(--text); font-size: 13px; cursor: pointer;
 }
+@media (max-width: 999px), (pointer: coarse) {
+  .ms-item { min-height: 44px; padding: 10px 12px; }
+  .ms-eff-btn { min-height: 44px !important; }
+}
 .ms-item:hover { background: rgba(255,255,255,.07); }
 .ms-item.on { background: rgba(79,211,255,.14); color: var(--accent); font-weight: 600; }
 .ms-item small { color: var(--muted); font-size: 11px; flex: none; }
@@ -123,8 +127,19 @@
   }
 
   const pop = el("div", "ms-pop");
+  pop.setAttribute("role", "menu");
+  pop.setAttribute("aria-label", "Model and thinking effort");
   pop.hidden = true;
+  btn.setAttribute("aria-haspopup", "menu");
+  btn.setAttribute("aria-expanded", "false");
   document.body.append(pop);
+
+  function closePop(restoreFocus = false) {
+    if (pop.hidden) return;
+    pop.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+    if (restoreFocus) btn.focus();
+  }
 
   const shortName = (prov, name) => {
     if (!prov && !name) return "Auto";
@@ -149,7 +164,7 @@
   }
 
   async function refreshBots() {
-    if (T.state && T.state.demo) return;
+    if (T.state && (T.state.demo || !T.state.authed)) return;
     try {
       const r = await T.api("/api/bots");
       botsCache = parseBots(r);
@@ -158,7 +173,7 @@
   }
 
   async function pick(prov, name) {
-    pop.hidden = true;
+    closePop(true);
     const bid = activeBotId();
     // Optimistic UI update so the button swaps immediately on click
     lbl.textContent = shortName(prov, name);
@@ -191,6 +206,7 @@
     pop.style.bottom = Math.max(12, window.innerHeight - r.top + 8) + "px";
     pop.replaceChildren(el("div", "ms-sec", "Loading models…"));
     pop.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
 
     const [botsRes, olRes, stRes] = await Promise.all([
       T.api("/api/bots").catch(() => null),
@@ -210,13 +226,16 @@
       row.style.cssText = "display:flex;gap:4px;padding:2px 6px 6px;";
       const curEff = window.__thetaThink.get();
       for (const [val, text] of window.__thetaThink.cycle) {
-        const eb = el("button", "ms-item" + (val === curEff ? " on" : ""), text);
+        const eb = el("button", "ms-item ms-eff-btn" + (val === curEff ? " on" : ""), text);
         eb.type = "button";
+        eb.setAttribute("role", "menuitemradio");
+        eb.setAttribute("aria-checked", val === curEff ? "true" : "false");
         eb.style.cssText = "flex:1;justify-content:center;padding:5px 4px;font-size:11.5px;";
         eb.addEventListener("click", () => {
           window.__thetaThink.set(val);
-          row.querySelectorAll("button").forEach(x => x.classList.remove("on"));
+          row.querySelectorAll("button").forEach(x => { x.classList.remove("on"); x.setAttribute("aria-checked", "false"); });
           eb.classList.add("on");
+          eb.setAttribute("aria-checked", "true");
         });
         row.append(eb);
       }
@@ -225,7 +244,9 @@
     const addItem = (title, sub, prov, name) => {
       const b = el("button", "ms-item");
       b.type = "button";
+      b.setAttribute("role", "menuitemradio");
       const on = (prov === curProv && name === curName);
+      b.setAttribute("aria-checked", on ? "true" : "false");
       if (on) b.classList.add("on");
       const left = el("span", null);
       left.style.cssText = "display:inline-flex;align-items:center;gap:8px;min-width:0;line-height:1;";
@@ -270,13 +291,14 @@
 
   btn.addEventListener("click", e => {
     e.stopPropagation();
-    if (!pop.hidden) { pop.hidden = true; return; }
+    if (!pop.hidden) { closePop(false); return; }
     openPop();
   });
   document.addEventListener("click", e => {
-    if (!pop.hidden && !pop.contains(e.target) && e.target !== btn && !btn.contains(e.target)) pop.hidden = true;
+    if (!pop.hidden && !pop.contains(e.target) && e.target !== btn && !btn.contains(e.target)) closePop(false);
   });
-  document.addEventListener("keydown", e => { if (e.key === "Escape" && !pop.hidden) pop.hidden = true; });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !pop.hidden) closePop(true); });
   T.on("sync", () => refreshBots());
+  T.on("authed", () => refreshBots());
   setTimeout(refreshBots, 600);
 })();

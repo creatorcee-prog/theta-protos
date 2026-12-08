@@ -41,7 +41,7 @@
 .apl-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px 7px 16px; min-height: 44px; }
 .apl-row + .apl-row { border-top: 1px solid var(--fill); }
 .apl-txt { flex: 1; min-width: 0; text-align: left; color: var(--text); }
-.apl-txt b { display: block; font-weight: 500; font-size: var(--fs-m); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.apl-txt b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-weight: 500; font-size: var(--fs-m); line-height: 1.3; overflow: hidden; white-space: normal; }
 .apl-txt small { display: block; color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .apl-dot { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none; }
 .apl-dot svg { width: 16px; height: 16px; }

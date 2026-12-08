@@ -78,6 +78,7 @@ button.ds-hw-card:hover { border-top-color: rgba(79,211,255,.42); background: tr
   display: flex; align-items: center; justify-content: space-between;
   font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
   color: var(--muted); margin: 18px 0 10px;
+  padding-bottom: 8px; border-bottom: 1px solid rgba(255, 255, 255, .08);
 }
 .ds-news-grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
@@ -319,8 +320,8 @@ html.ds-frameless #app {
     color: var(--accent);
     border-color: rgba(79, 211, 255, .34);
   }
-  /* Instant clean hover flyout tooltip when rail is collapsed */
-  html:not(.ds-rail-wide) .ds-rail-btn[data-tip]:hover::after {
+  /* Instant clean hover flyout tooltip when rail is collapsed (hidden while drawer popover is open) */
+  html:not(.ds-rail-wide):not(.ds-drawer-pop) .ds-rail-btn[data-tip]:hover::after {
     content: attr(data-tip);
     position: absolute; left: calc(100% + 10px); top: 50%; transform: translateY(-50%);
     background: #1c1c1e; color: var(--text); border: 1px solid rgba(255,255,255,.14);
@@ -328,6 +329,12 @@ html.ds-frameless #app {
     white-space: nowrap; pointer-events: none; z-index: 80;
     box-shadow: 0 8px 24px rgba(0,0,0,.55);
   }
+  /* Hide desktop chrome completely on the login screen */
+  html.ds-unauthed #ds-rail,
+  html.ds-unauthed #ds-modular,
+  html.ds-unauthed #ds-chat-resizer,
+  html.ds-unauthed #ds-mod-resizer { display: none !important; }
+  html.ds-unauthed #login { left: 0 !important; right: 0 !important; }
   .ds-rail-btn .ds-vdot {
     position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%;
     background: var(--good); box-shadow: 0 0 8px var(--good);
@@ -427,12 +434,13 @@ html.ds-frameless #app {
     root.style.setProperty("--ds-chat-w", cw + "px");
     root.style.setProperty("--ds-mod-w", mw + "px");
     root.style.setProperty("--ds-right", (cw + mw) + "px");
-    if (chatRailBtn) chatRailBtn.classList.toggle("on", chatOpen);
-    if (modRailBtn) modRailBtn.classList.toggle("on", modOpen);
+    if (chatRailBtn) { chatRailBtn.classList.toggle("on", chatOpen); chatRailBtn.setAttribute("aria-expanded", String(chatOpen)); }
+    if (modRailBtn) { modRailBtn.classList.toggle("on", modOpen); modRailBtn.setAttribute("aria-expanded", String(modOpen)); }
     if (expandRailBtn) {
       const lbl = expandRailBtn.querySelector(".ds-rail-lbl");
       if (lbl) lbl.textContent = railExpanded ? "Collapse" : "Labels";
       expandRailBtn.dataset.tip = railExpanded ? "Collapse sidebar" : "Show sidebar labels";
+      expandRailBtn.setAttribute("aria-expanded", String(railExpanded));
     }
     LS.set("chatOpen", chatOpen);
     LS.set("chatW", chatW);
@@ -463,12 +471,14 @@ html.ds-frameless #app {
     document.documentElement.classList.remove("ds-drawer-pop");
     const d = $("drawer");
     if (d && DESK.matches) d.inert = true;
+    if (typeof moreBtn !== "undefined" && moreBtn) moreBtn.setAttribute("aria-expanded", "false");
   }
 
   function toggleDrawerPop() {
     const on = document.documentElement.classList.toggle("ds-drawer-pop");
     const d = $("drawer");
     if (d) d.inert = !on;
+    if (typeof moreBtn !== "undefined" && moreBtn) moreBtn.setAttribute("aria-expanded", String(on));
     if (on && T.drawer && T.drawer.refresh) T.drawer.refresh();
   }
 
@@ -480,8 +490,8 @@ html.ds-frameless #app {
   const topGroup = el("div", "ds-rail-group");
   const orbBtn = el("button", "ds-rail-orb");
   orbBtn.type = "button";
-  orbBtn.title = "Theta Home (Matrix)";
-  orbBtn.setAttribute("aria-label", "Theta Home");
+  orbBtn.title = "Theta Overview";
+  orbBtn.setAttribute("aria-label", "Theta Overview");
   const railMatrix = document.createElement("canvas");
   railMatrix.width = 52; railMatrix.height = 52;
   railMatrix.setAttribute("aria-hidden", "true");
@@ -529,6 +539,8 @@ html.ds-frameless #app {
   moreBtn.type = "button";
   moreBtn.dataset.tip = "More · Agents, Shop, Atlas, Library";
   moreBtn.setAttribute("aria-label", "More menu");
+  moreBtn.setAttribute("aria-expanded", "false");
+  moreBtn.setAttribute("aria-haspopup", "menu");
   moreBtn.append(mkIcon(["M5 9h14", "M5 15h14"]), el("span", "ds-rail-lbl", "More"));
   moreBtn.addEventListener("click", toggleDrawerPop);
   topGroup.append(moreBtn);
@@ -874,11 +886,14 @@ html.ds-frameless #app {
   function markRail(override) {
     const cur = override || detectActive();
     for (const [id, b] of Object.entries(railBtns)) {
-      b.classList.toggle("on", id === cur);
+      const on = id === cur;
+      b.classList.toggle("on", on);
+      if (on) b.setAttribute("aria-current", "page");
+      else b.removeAttribute("aria-current");
     }
   }
   async function refreshVantageDot() {
-    if (!vantageDot) return;
+    if (!vantageDot || (T.state && !T.state.authed)) return;
     try {
       const r = await T.api("/api/vantage/level");
       if (r && r.configured) {
@@ -979,6 +994,7 @@ html.ds-frameless #app {
         }
       }, 80);
     };
+    if (T.state && !T.state.authed) return;
     try {
       const [homeData, vantageData, vitalsData, gymData, wsData, pcData] = await Promise.all([
         T.api("/api/home").catch(() => null),
@@ -1242,6 +1258,7 @@ html.ds-frameless #app {
   refreshVantageDot();
   renderHomeWidgets();
   T.on("sync", () => renderHomeWidgets());
+  T.on("authed", () => { refreshVantageDot(); renderHomeWidgets(); });
   setInterval(refreshVantageDot, 240000);
   setInterval(renderHomeWidgets, 300000);
 })();

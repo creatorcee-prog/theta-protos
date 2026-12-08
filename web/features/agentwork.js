@@ -85,7 +85,7 @@
     for (const e of (tr.entries || []).slice(0, 20)) fg.append(fileCard(e));
     if (!(tr.entries || []).length) fg.append(el("p", "acc-note", "Nothing filed yet. Agents and workers file what they find here, signed and tagged."));
     out.push(fg, el("p", "acc-note", "A trail gets stronger each time an agent uses what's filed, and fades when nobody does."));
-    if (T.workersGroup) out.unshift(el("h3", "sec", "How workers run"), T.workersGroup());  // budget, helpers, two drafts (were under Usage)
+    if (T.workersGroup) out.unshift(T.workersGroup());  // budget, helpers, two drafts (workersGroup already provides its own heading)
     page.replaceChildren(...out);
   }
 

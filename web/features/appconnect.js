@@ -434,7 +434,14 @@
     if (stHeadDone) return; stHeadDone = true;
     const stHead = stSh.root.querySelector(".sheet-head");
     const stHeadWrap = el("div", "st-head");
-    stHeadWrap.append(drawerBtn("st-menu"), el("h2", "st-title", "Settings"));
+    const closeBtn = el("button", "round pressable");
+    closeBtn.type = "button";
+    closeBtn.setAttribute("aria-label", "Close Settings");
+    closeBtn.setAttribute("data-close", "");
+    closeBtn.style.marginLeft = "auto";
+    closeBtn.append(T.svg("i-close"));
+    closeBtn.addEventListener("click", () => { if (T.close) T.close("settings-top"); else stSh.root.hidden = true; });
+    stHeadWrap.append(drawerBtn("st-menu"), el("h2", "st-title", "Settings"), closeBtn);
     stHead.replaceChildren(stHeadWrap);
   }
 
