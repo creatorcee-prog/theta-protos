@@ -445,24 +445,37 @@ def _run_tools(calls, ctx, emit, info, deadline):
             emit("tool", {"id": c["id"], "name": name, "state": "waiting" if ok else "done", "ok": ok})
             results[i] = (c, ok, text)
             continue
-        if tool is not None and tool.get("taint_gated"):
+        pol_dec = None
+        if tool is not None:
             try:
-                from . import approvals
-                is_tainted = approvals.tainted(info) or bool((ctx or {}).get("routine") or (ctx or {}).get("resume"))
+                from . import policies
+                pol_dec = policies.evaluate(name, c.get("args") or {}, ctx=ctx, info=info)
             except Exception:  # noqa: BLE001
-                is_tainted = True
-            if is_tainted:
-                ok, text = _approval(c, ctx, emit, info)
-                if ok:
-                    text += " It requires approval because this turn read untrusted external content or ran unattended."
-                emit("tool", {"id": c["id"], "name": name, "state": "waiting" if ok else "done", "ok": ok})
-                results[i] = (c, ok, text)
-                continue
+                pol_dec = None
+        if pol_dec and pol_dec.get("action") == "deny":
+            msg = pol_dec.get("reason") or "Blocked by permission policy."
+            emit("tool", {"id": c["id"], "name": name, "state": "done", "ok": False})
+            traj = info.get("_traj")
+            if traj:
+                traj.record_tool(info.get("steps", 0), c["id"], name, c.get("args") or {}, False, msg, 0, policy=pol_dec)
+            results[i] = (c, False, msg)
+            continue
+        if pol_dec and pol_dec.get("action") == "ask":
+            ok, text = _approval(c, ctx, emit, info)
+            if ok and pol_dec.get("reason"):
+                text += " " + pol_dec["reason"]
+            emit("tool", {"id": c["id"], "name": name, "state": "waiting" if ok else "done", "ok": ok})
+            traj = info.get("_traj")
+            if traj:
+                traj.record_tool(info.get("steps", 0), c["id"], name, c.get("args") or {}, ok, text, 0, policy=pol_dec)
+            results[i] = (c, ok, text)
+            continue
         emit("tool", {"id": c["id"], "name": name, "state": "running"})
         if tool is not None and tool.get("risk") == "write":
             info["side_effects"] = True
 
-        def work(i=i, c=c):
+        def work(i=i, c=c, pol_dec=pol_dec):
+            t_tool0 = time.monotonic()
             bot_id = (ctx or {}).get("bot") or "theta"
             prov = info.get("provider") or ""
             run_args = c.get("args") or {}
@@ -482,6 +495,10 @@ def _run_tools(calls, ctx, emit, info, deadline):
                 out_txt = hooks.on_post_tool(bot_id, c["name"], run_args, out_txt, provider=prov)
             except Exception:  # noqa: BLE001
                 pass
+            traj = info.get("_traj")
+            if traj:
+                traj.record_tool(info.get("steps", 0), c["id"], c["name"], run_args, ok, out_txt,
+                                 int((time.monotonic() - t_tool0) * 1000), policy=pol_dec)
             results[i] = (c, ok, out_txt)
         t = threading.Thread(target=work, name=f"tool-{name}", daemon=True)
         t.start()
@@ -719,6 +736,21 @@ def run(route, messages, emit, info=None, ctx=None, on_tool_start=None, max_step
         return [n for n in names if allowed(n)]
     ctx["load_tools"] = _load
     info["loaded"] = active
+    traj = None
+    try:
+        from . import trajectories
+        traj = trajectories.TrajectoryRecorder(
+            bot=ctx.get("bot") or "theta",
+            user_text=ctx.get("user_text") or _last_user_text(messages),
+            provider=getattr(route, "provider", ""),
+            model=getattr(route, "model", ""),
+            tier=getattr(route, "tier", ""),
+            active_tools=active,
+        )
+        info["_traj"] = traj
+        info["trajectory_id"] = traj.turn_id
+    except Exception:  # noqa: BLE001
+        traj = None
     msgs = _with_guide(messages)
     fails = {"streak": 0, "escalated": False, "last": None, "errors": []}
     deadline = time.monotonic() + turn_seconds
@@ -817,13 +849,21 @@ def run(route, messages, emit, info=None, ctx=None, on_tool_start=None, max_step
             on_text(chunk)
 
         models.set_reasoning_hook(_on_reasoning)
+        t_llm0 = time.monotonic()
+        if traj:
+            traj.record_llm_request(info["steps"], provider, model, msgs, [s.get("name") for s in specs], int(est_k * 1000))
         try:
             res = models.call(provider, model, msgs, specs, max_tokens, on_text=_on_text,
                               tool_choice="none" if final else "auto", timeout=remaining)
+            if traj:
+                traj.record_llm_response(info["steps"], res.get("text") or "", res.get("tool_calls") or [],
+                                         res.get("usage") or {}, int((time.monotonic() - t_llm0) * 1000))
         except Stopped:
             info["stopped"] = True
             break
         except models.ModelError as e:
+            if traj:
+                traj.record_llm_response(info["steps"], "", [], {}, int((time.monotonic() - t_llm0) * 1000), error=str(e)[:240])
             clean_slate = not info["emitted"] and not info["side_effects"] and not info["approvals"]
             step_untouched = (len(cleaner.full) == mark)
             if step_untouched and state["hold"]:
@@ -1015,4 +1055,8 @@ def run(route, messages, emit, info=None, ctx=None, on_tool_start=None, max_step
     state["over"] = True  # a background update line that lands after the reply is dropped
     info["cost_usd"] = models.cost(info.get("model"), info["usage"], info.get("provider"))
     info.pop("_act", None)
-    return cleaner.text()
+    final_txt = cleaner.text()
+    if traj:
+        traj.finish(info, final_txt)
+        info.pop("_traj", None)
+    return final_txt

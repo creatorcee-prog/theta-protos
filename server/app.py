@@ -1785,6 +1785,15 @@ def api(req, start):
     if p == "/api/verifier" and m == "GET":
         from . import verifier
         return verifier.route_verifier(req, start)
+    if p == "/api/sandbox" and m == "GET":
+        from . import sandbox
+        return sandbox.route_sandbox(req, start)
+    if p == "/api/policies":
+        from . import policies
+        return policies.route_policies(req, start)
+    if p == "/api/trajectories" or p.startswith("/api/trajectories/"):
+        from . import trajectories
+        return trajectories.route_trajectories(req, start)
     if p == "/api/transcribe" and m == "POST":
         return transcribe_route(req, start)
     if p == "/api/bots" or p.startswith("/api/bots/"):

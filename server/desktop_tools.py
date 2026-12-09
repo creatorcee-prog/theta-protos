@@ -821,13 +821,18 @@ def _pc_run(args, ctx):
     set_companion("working", f"Running: {cmd[:42]}", (ctx or {}).get("bot"), ttl=20.0)
     try:
         timeout = max(1, min(int(args.get("timeout") or 20), 60))
+        allow_net = bool(args.get("network", False))
         try:
-            res = subprocess.run(["bash", "-lc", cmd], cwd=str(cwd), capture_output=True, text=True, timeout=timeout)
+            from . import sandbox
+            res, sandboxed = sandbox.run_shell(cmd, cwd, timeout=timeout, network=allow_net)
         except subprocess.TimeoutExpired:
             raise ToolError(f"Command timed out after {timeout}s: {cmd}") from None
+        except RuntimeError as e:
+            raise ToolError(str(e)) from None
         out = (res.stdout or "") + (("\n[stderr]\n" + res.stderr) if res.stderr else "")
         out = out.strip() or "(no output)"
-        return f"Exit code: {res.returncode}\n{out}"
+        tag = " [sandboxed:bwrap]" if sandboxed else ""
+        return f"Exit code: {res.returncode}{tag}\n{out}"
     finally:
         finish_working()
 
