@@ -45,11 +45,11 @@ html.ds-home-fading #home {
   flex-direction: column;
   justify-content: space-between;
   container-type: inline-size;
-  max-width: 980px;
+  max-width: 1080px;
   width: 100%;
   min-height: 100%;
   margin: 0 auto;
-  padding: 28px 28px 8px;
+  padding: 24px 28px 8px;
   gap: 16px;
 }
 .ds-hm-stage {
@@ -84,11 +84,30 @@ html.qm-greet-solid .ds-hm-hello {
   background-clip: initial !important;
   color: var(--qm-greet, #4fd3ff) !important;
 }
-html.qm-home-has-bg #home {
-  background-image: linear-gradient(180deg, rgba(0, 0, 0, .50) 0%, rgba(0, 0, 0, .72) 100%), var(--qm-home-bg-img) !important;
+html.qm-home-has-bg body,
+html.qm-home-has-bg #app,
+html.qm-home-has-bg #home,
+html.qm-home-has-bg #chat,
+html.qm-home-has-bg .sheet.full {
+  background-image: linear-gradient(180deg, rgba(0, 0, 0, .54) 0%, rgba(0, 0, 0, .74) 100%), var(--qm-home-bg-img) !important;
   background-size: cover !important;
   background-position: center !important;
   background-attachment: fixed !important;
+  background-color: var(--qm-bg, #000000) !important;
+}
+html.qm-home-has-bg #ds-rail,
+html.qm-home-has-bg #drawer {
+  background: rgba(8, 8, 11, .76) !important;
+  -webkit-backdrop-filter: blur(18px) !important;
+  backdrop-filter: blur(18px) !important;
+}
+html.qm-home-has-bg .ds-hm-card {
+  background: rgba(20, 20, 24, .76) !important;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+html.qm-home-has-bg .ds-hm-card:hover {
+  background: rgba(28, 28, 35, .86) !important;
 }
 .ds-hm-sub {
   font-size: clamp(26px, 3.6vw, 42px);
@@ -125,7 +144,7 @@ html.qm-home-has-bg #home {
   flex-direction: column;
   justify-content: flex-start;
   gap: 10px;
-  min-height: 192px;
+  min-height: 220px;
   padding: 16px 16px 14px;
   border-radius: 18px;
   background: #141418;
@@ -144,7 +163,7 @@ html.qm-home-has-bg #home {
 .ds-hm-vis-row {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   min-width: 0;
   flex: 1;
 }
@@ -154,27 +173,27 @@ html.qm-home-has-bg #home {
   place-items: center;
 }
 .ds-hm-poster {
-  width: 66px; height: 96px;
-  border-radius: 10px;
+  width: 96px; height: 140px;
+  border-radius: 12px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, .12);
+  border: 1px solid rgba(255, 255, 255, .14);
   background: linear-gradient(160deg, #1b1b22, #0d0d11);
   display: flex; align-items: center; justify-content: center; text-align: center;
-  padding: 6px;
-  font-size: 10px; line-height: 1.3; color: rgba(255, 255, 255, .44);
+  padding: 8px;
+  font-size: 11px; line-height: 1.35; color: rgba(255, 255, 255, .48);
   flex: none;
 }
 .ds-hm-poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ds-hm-news-roll {
-  display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0;
   transition: opacity .28s ease;
 }
 .ds-hm-news-roll.fading { opacity: 0; }
 .ds-hm-news-thumb {
-  width: 72px; height: 72px; border-radius: 11px; flex: none; overflow: hidden;
+  width: 124px; height: 124px; border-radius: 14px; flex: none; overflow: hidden;
   background: linear-gradient(145deg, #1d1e26, #0d0e13);
-  border: 1px solid rgba(255, 255, 255, .10);
-  display: grid; place-items: center; font-size: 10px; font-weight: 700;
+  border: 1px solid rgba(255, 255, 255, .12);
+  display: grid; place-items: center; font-size: 12px; font-weight: 700;
   letter-spacing: .04em; text-transform: uppercase; color: var(--accent, #4fd3ff);
 }
 .ds-hm-news-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -1465,7 +1484,7 @@ html.ds-frameless #app {
   // Real 24-hour Solar Dot-Dial (same algorithm & palette as web/features/calendar.js)
   function mkCalendarDialCanvas(evs) {
     const cv = document.createElement("canvas");
-    cv.style.cssText = "width:92px;height:92px;display:block;";
+    cv.style.cssText = "width:132px;height:132px;display:block;";
     cv.setAttribute("aria-hidden", "true");
     // Parse event minutes on today's 24h dial
     const spans = [];
@@ -1535,8 +1554,8 @@ html.ds-frameless #app {
       g.fillStyle = "#fff"; g.beginPath(); g.arc(nx, ny, 2.2, 0, Math.PI * 2); g.fill();
       // Center time readout
       const hh = n.getHours() % 12 || 12, mm = String(n.getMinutes()).padStart(2, "0");
-      g.fillStyle = "rgba(255,255,255,.86)";
-      g.font = "600 11px -apple-system, system-ui, sans-serif";
+      g.fillStyle = "rgba(255,255,255,.90)";
+      g.font = "600 14px -apple-system, system-ui, sans-serif";
       g.textAlign = "center"; g.textBaseline = "middle";
       g.fillText(`${hh}:${mm}`, cx, cy);
     };
@@ -1544,9 +1563,9 @@ html.ds-frameless #app {
       const D = window.ThetaDots;
       if (D && D.widget) { D.widget(cv, draw).kick(); }
       else {
-        cv.width = 184; cv.height = 184;
+        cv.width = 264; cv.height = 264;
         const g = cv.getContext("2d");
-        if (g) { g.scale(2, 2); draw(g, 0, 92, 92); }
+        if (g) { g.scale(2, 2); draw(g, 0, 132, 132); }
       }
     };
     requestAnimationFrame(mount);
@@ -1557,9 +1576,9 @@ html.ds-frameless #app {
   let _worldJsonCache = null;
   function mkVantageGlobeCanvas(vantagePage, levelColor) {
     const wrap = el("div", null);
-    wrap.style.cssText = "width:96px;height:96px;position:relative;flex:none;";
+    wrap.style.cssText = "width:136px;height:136px;position:relative;flex:none;";
     const cv = document.createElement("canvas");
-    cv.style.cssText = "width:96px;height:96px;display:block;";
+    cv.style.cssText = "width:136px;height:136px;display:block;";
     cv.setAttribute("aria-hidden", "true");
     wrap.append(cv);
     const mountGlobe = () => {
@@ -1588,7 +1607,7 @@ html.ds-frameless #app {
   }
 
   function mkHealthRingsSvg(pct1, pct2) {
-    const s = svgEl("svg", { viewBox: "0 0 64 64", width: "74", height: "74", "aria-hidden": "true" });
+    const s = svgEl("svg", { viewBox: "0 0 64 64", width: "124", height: "124", "aria-hidden": "true" });
     const ring = (r, pct, col) => {
       const c = 2 * Math.PI * r;
       const fill = Math.max(0.08, Math.min(1, pct)) * c;
@@ -1606,7 +1625,7 @@ html.ds-frameless #app {
   // Real user spending chart from /api/habits {spending: {connected, months, top}}
   function mkRealSpendSvg(spendObj) {
     const months = (spendObj && Array.isArray(spendObj.months) ? spendObj.months : []).slice(0, 6).reverse();
-    const s = svgEl("svg", { viewBox: "0 0 84 64", width: "84", height: "64", "aria-hidden": "true" });
+    const s = svgEl("svg", { viewBox: "0 0 84 64", width: "136", height: "108", "aria-hidden": "true" });
     if (!months.length) {
       // Honest empty-state baseline bars when no bank/spending data is connected yet
       [12, 18, 14, 22, 16, 20].forEach((h, i) => {
@@ -1639,17 +1658,17 @@ html.ds-frameless #app {
 
   function mkMiniMatrixCanvas() {
     const cv = document.createElement("canvas");
-    cv.width = 144; cv.height = 144;
-    cv.style.cssText = "width:72px;height:72px;display:block;border-radius:12px;";
+    cv.width = 248; cv.height = 248;
+    cv.style.cssText = "width:124px;height:124px;display:block;border-radius:14px;";
     cv.setAttribute("aria-hidden", "true");
     const g = cv.getContext("2d");
     if (g && window.ThetaMatrix) {
       const hue = (window.ThetaOrb && window.ThetaOrb.look && window.ThetaOrb.look.hue) || 195;
-      window.ThetaMatrix.mini(g, 72, 72, 60, 2.0, { state: "idle", hue, alpha: 1 });
+      window.ThetaMatrix.mini(g, 124, 124, 104, 2.0, { state: "idle", hue, alpha: 1 });
     } else if (g) {
       for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) {
         g.fillStyle = (r === 2 && c === 2) ? "#fff" : "rgba(79,211,255,.55)";
-        g.beginPath(); g.arc(24 + c * 24, 24 + r * 24, (r === 2 && c === 2) ? 6 : 3.6, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.arc(40 + c * 42, 40 + r * 42, (r === 2 && c === 2) ? 10 : 6, 0, Math.PI * 2); g.fill();
       }
     }
     return cv;

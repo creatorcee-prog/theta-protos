@@ -595,7 +595,7 @@
     imgRow.style.cssText = "flex-direction:column;align-items:stretch;gap:10px;";
     const itop = el("div"); itop.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;";
     const itxt = el("div", "txt");
-    itxt.append(el("b", null, "Home background image"), el("span", null, "Optional photo behind Home with an automatic dark readability scrim"));
+    itxt.append(el("b", null, "Background image"), el("span", null, "Wallpaper behind Home, Chat, and all pages with an automatic dark readability scrim"));
     const ictrl = el("div"); ictrl.style.cssText = "display:flex;align-items:center;gap:6px;";
     const fileInp = el("input"); fileInp.type = "file"; fileInp.accept = "image/*"; fileInp.hidden = true;
     const pickImgBtn = el("button", "btn-dark", cur.homeImg ? "Change image" : "Choose image");
