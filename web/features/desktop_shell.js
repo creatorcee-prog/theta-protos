@@ -27,58 +27,244 @@
   const style = document.createElement("style");
   style.textContent = `
 #ds-rail, #ds-modular, #ds-chat-resizer, #ds-mod-resizer, #ds-titlebar { display: none; }
-/* Shared Home Widgets Dashboard (Desktop + iPhone PWA) */
+/* Gemini-inspired Minimal Home Canvas (Desktop + iPhone PWA) */
+#home {
+  transition: opacity 220ms cubic-bezier(.4, 0, .2, 1), transform 220ms cubic-bezier(.4, 0, .2, 1);
+}
+html.ds-home-fading #home {
+  opacity: 0 !important;
+  transform: translateY(-8px) scale(0.992) !important;
+  pointer-events: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  #home, html.ds-home-fading #home { transition: none !important; transform: none !important; }
+}
 #ds-home-widgets {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   container-type: inline-size;
-  max-width: 960px; width: 100%; margin: 0 auto;
-  padding: 4px 28px 36px;
+  max-width: 860px;
+  width: 100%;
+  min-height: calc(100% - 8px);
+  margin: 0 auto;
+  padding: 56px 28px 24px;
+  gap: 28px;
 }
-.ds-hw-head {
-  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
-  gap: 12px; margin-bottom: 16px;
+.ds-hm-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 26px;
+  min-height: 0;
 }
-.ds-hw-hello { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; color: var(--text); margin: 0; }
-.ds-hw-date { font-size: 13px; color: var(--muted); margin-top: 2px; }
-.ds-hw-wx {
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 6px 13px; border-radius: 999px;
-  background: #0a0a0c; border: 1px solid rgba(255,255,255,.10);
-  font-size: 12.5px; color: var(--text-2);
+.ds-hm-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 2px;
 }
-.ds-hw-wx b { color: var(--text); font-weight: 600; }
-.ds-hw-grid {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px; margin-bottom: 20px;
+.ds-hm-hello {
+  font-size: clamp(32px, 4.4vw, 50px);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+  margin: 0;
+  background: linear-gradient(95deg, #4fd3ff 0%, #8b7bff 48%, #e86f7c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  width: fit-content;
 }
-.ds-hw-card {
-  background: transparent; border: 0; border-top: 1px solid rgba(255,255,255,.09);
-  border-radius: 0; padding: 14px 4px 10px; text-align: left; width: 100%;
-  display: flex; flex-direction: column; gap: 6px;
-  transition: border-color .16s ease, opacity .16s ease;
+.ds-hm-sub {
+  font-size: clamp(26px, 3.6vw, 42px);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  color: rgba(255, 255, 255, .28);
+  margin: 0;
 }
-button.ds-hw-card:hover { border-top-color: rgba(79,211,255,.42); background: transparent; }
-.ds-hw-kicker {
-  display: flex; align-items: center; justify-content: space-between;
-  font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+.ds-hm-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, .48);
 }
-.ds-hw-val { font-size: 15px; font-weight: 650; color: var(--text); line-height: 1.3; }
-.ds-hw-sub { font-size: 12.5px; color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; }
-@container (max-width: 340px) {
-  .ds-hw-grid { grid-template-columns: 1fr; }
+.ds-hm-wx {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 10px; border-radius: 999px;
+  background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.09);
+  font-size: 12px; color: var(--text-2);
 }
-@container (max-width: 580px) {
-  .ds-news-grid { grid-template-columns: 1fr; }
+.ds-hm-wx b { color: var(--text); font-weight: 600; }
+.ds-hm-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
 }
-.ds-hw-list { display: grid; gap: 6px; margin-top: 2px; }
-.ds-hw-li { font-size: 12.5px; color: var(--text-2); display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
-.ds-hw-li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.ds-hw-li span:last-child { color: var(--muted); flex: none; font-variant-numeric: tabular-nums; }
-.ds-hw-sec-t {
-  display: flex; align-items: center; justify-content: space-between;
-  font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
-  color: var(--muted); margin: 18px 0 10px;
-  padding-bottom: 8px; border-bottom: 1px solid rgba(255, 255, 255, .08);
+.ds-hm-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 162px;
+  padding: 16px 16px 14px;
+  border-radius: 16px;
+  background: #141418;
+  border: 1px solid rgba(255, 255, 255, .07);
+  text-align: left;
+  width: 100%;
+  overflow: hidden;
+  cursor: pointer;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+.ds-hm-card:hover {
+  background: #1a1a20;
+  border-color: rgba(79, 211, 255, .34);
+  transform: translateY(-2px);
+}
+.ds-hm-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.ds-hm-card-t {
+  font-size: 14.5px;
+  font-weight: 550;
+  color: #f2f2f7;
+  line-height: 1.3;
+}
+.ds-hm-card-badge {
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  flex: none;
+}
+.ds-hm-card-body {
+  font-size: 12px;
+  line-height: 1.48;
+  color: rgba(255, 255, 255, .52);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  -webkit-mask-image: linear-gradient(180deg, #000 58%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 58%, transparent 100%);
+  flex: 1;
+}
+.ds-hm-card-li {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.ds-hm-card-li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-hm-card-li span:last-child { color: rgba(255,255,255,.36); flex: none; font-variant-numeric: tabular-nums; }
+.ds-hm-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ds-hm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .04);
+  border: 1px solid rgba(255, 255, 255, .08);
+  color: rgba(255, 255, 255, .74);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background .14s ease, border-color .14s ease, color .14s ease;
+}
+.ds-hm-pill:hover {
+  background: rgba(255, 255, 255, .08);
+  border-color: rgba(79, 211, 255, .32);
+  color: #fff;
+}
+.ds-hm-pill-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
+/* Bottom centered pill prompt bar (Gemini-style) */
+.ds-hm-dock {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+}
+.ds-hm-form {
+  width: 100%;
+  max-width: 780px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 7px 10px 7px 22px;
+  border-radius: 999px;
+  background: #141418;
+  border: 1px solid rgba(255, 255, 255, .10);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+  transition: border-color .16s ease, background .16s ease;
+}
+.ds-hm-form:focus-within {
+  border-color: rgba(79, 211, 255, .42);
+  background: #17171c;
+}
+.ds-hm-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+  color: #f5f5f7;
+  font: 400 15px/1.4 inherit;
+}
+.ds-hm-input::placeholder { color: rgba(255, 255, 255, .40); }
+.ds-hm-act {
+  width: 38px; height: 38px; min-width: 38px; min-height: 38px;
+  border-radius: 50%;
+  display: grid; place-items: center;
+  background: transparent; border: 0;
+  color: rgba(255, 255, 255, .64);
+  cursor: pointer;
+  transition: background .14s ease, color .14s ease;
+}
+.ds-hm-act:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+.ds-hm-act svg { width: 18px; height: 18px; }
+.ds-hm-send {
+  width: 38px; height: 38px; min-width: 38px; min-height: 38px;
+  border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--qm-btn, #4fd3ff);
+  color: var(--qm-btn-fg, #06080b);
+  border: 0;
+  cursor: pointer;
+  transition: opacity .14s ease, transform .14s ease;
+}
+.ds-hm-send:hover { opacity: .92; transform: scale(1.03); }
+.ds-hm-send svg { width: 18px; height: 18px; }
+.ds-hm-foot {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, .34);
+  text-align: center;
+}
+@container (max-width: 680px) {
+  .ds-hm-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 999px) {
+  #ds-home-widgets { padding: 72px 16px calc(var(--sab, 0px) + 18px); min-height: 100%; }
+  #home .home-mid, #home .home-composer, #home .home-modes, #home .home-bottom { display: none !important; }
+  .ds-hm-act, .ds-hm-send { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+  .ds-hm-pill { min-height: 40px; }
 }
 .ds-news-grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
@@ -229,16 +415,9 @@ html.ds-frameless #app {
     border-right: 1px solid rgba(255,255,255,.08) !important;
   }
   #home .home-bottom { max-width: 680px; margin-left: auto; margin-right: auto; left: 0; right: 0; }
-  /* Desktop Home: clean scrollable bento dashboard with Matrix hero + live widgets (no duplicate composer) */
-  #home .home-composer, #home .home-modes, #home .topbar { display: none !important; }
+  /* Desktop Home: Gemini-style minimal centered stage + 4 widget cards + bottom prompt pill */
+  #home .home-composer, #home .home-modes, #home .topbar, #home .home-mid, #home .home-bottom { display: none !important; }
   #home { overflow-y: auto !important; overflow-x: hidden !important; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.15) transparent; }
-  #home .home-mid {
-    position: relative !important; top: auto !important; bottom: auto !important;
-    padding: 20px 28px 10px !important;
-    -webkit-mask-image: none !important; mask-image: none !important;
-    display: flex !important; flex-direction: column !important; align-items: center !important;
-  }
-  #home .home-orb-wrap { width: 260px !important; height: 156px !important; }
 
   /* Center Main Canvas: All Feature Sheets open INSIDE center canvas, leaving Chat + Rail visible */
   .sheet.full {
@@ -979,20 +1158,47 @@ html.ds-frameless #app {
     homeSec.append(hwWrap);
   }
 
+  function fadeFromHome(afterFn) {
+    const rm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (rm) {
+      if (afterFn) afterFn();
+      return;
+    }
+    document.documentElement.classList.add("ds-home-fading");
+    setTimeout(() => {
+      if (afterFn) afterFn();
+      requestAnimationFrame(() => {
+        setTimeout(() => document.documentElement.classList.remove("ds-home-fading"), 60);
+      });
+    }, 190);
+  }
+
   async function renderHomeWidgets() {
     if (!hwWrap) return;
-    const askAbout = (title, url) => {
-      const prompt = url ? `Summarize this and give me the real takeaway: "${title}" (${url})` : `Tell me more about: ${title}`;
-      if (!DESK.matches && T.go) T.go("chat");
-      else if (!chatOpen) { chatOpen = true; applyLayout(); }
-      setTimeout(() => {
-        const inp = $("c-text"), form = $("composer");
-        if (inp && form) {
-          inp.value = prompt;
-          inp.dispatchEvent(new Event("input", { bubbles: true }));
-          if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event("submit", { cancelable: true }));
+    const sendFromHome = prompt => {
+      const text = String(prompt || "").trim();
+      if (!text) return;
+      fadeFromHome(() => {
+        if (!DESK.matches && T.go) T.go("chat");
+        else if (!chatOpen) { chatOpen = true; applyLayout(); }
+        setTimeout(() => {
+          const inp = $("c-text"), form = $("composer");
+          if (inp && form) {
+            inp.value = text;
+            inp.dispatchEvent(new Event("input", { bubbles: true }));
+            if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event("submit", { cancelable: true }));
+          }
+        }, 40);
+      });
+    };
+    const openWidget = target => {
+      fadeFromHome(() => {
+        if (target === "live" || target === "approvals") {
+          if (T.open) T.open(target);
+        } else {
+          goCenter(target);
         }
-      }, 80);
+      });
     };
     if (T.state && !T.state.authed) return;
     try {
@@ -1007,245 +1213,186 @@ html.ds-frameless #app {
       if (!homeData) return;
       hwWrap.replaceChildren();
 
-      // Header: Greeting + Date + Weather pill
-      const head = el("div", "ds-hw-head");
-      const hLeft = el("div", null);
-      hLeft.append(
-        el("h1", "ds-hw-hello", homeData.hello || "Theta"),
-        el("div", "ds-hw-date", homeData.date || "")
+      const stage = el("div", "ds-hm-stage");
+
+      // 1. Big Gemini-style 2-line greeting hero
+      const hero = el("div", "ds-hm-hero");
+      const rawHello = (homeData.hello || "Hello").trim();
+      hero.append(
+        el("h1", "ds-hm-hello", rawHello),
+        el("p", "ds-hm-sub", "How can Theta help today?")
       );
-      head.append(hLeft);
+      const meta = el("div", "ds-hm-meta");
+      if (homeData.date) meta.append(el("span", null, homeData.date));
       if (homeData.weather && homeData.weather.temp != null) {
         const w = homeData.weather;
-        const wx = el("div", "ds-hw-wx");
+        const wx = el("span", "ds-hm-wx");
         const b = el("b", null, `${Math.round(w.temp)}°${w.unit || "F"}`);
         const hiLo = (w.hi != null && w.lo != null) ? ` · H ${Math.round(w.hi)}° L ${Math.round(w.lo)}°` : "";
         wx.append(b, document.createTextNode(`${w.condition || ""}${hiLo}`));
-        head.append(wx);
+        meta.append(wx);
       }
-      hwWrap.append(head);
+      if (meta.childNodes.length) hero.append(meta);
+      stage.append(hero);
 
-      // Unified Morning Brief strip (Today + Health + Vantage + Approvals)
-      const brief = el("div");
-      brief.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 12px;";
-      const mkBriefPill = (dotColor, label, onClick) => {
-        const b = el("button"); b.type = "button";
-        b.style.cssText = "display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);color:var(--text);font:500 12.5px/1.2 inherit;cursor:pointer;";
-        const d = el("span"); d.style.cssText = `width:7px;height:7px;border-radius:50%;background:${dotColor};flex:none;`;
-        b.append(d, document.createTextNode(label));
-        b.addEventListener("click", onClick);
-        return b;
+      // 2. 4 compact rounded widget cards (click any -> Home fades into that page)
+      const cards = el("div", "ds-hm-cards");
+      const mkWidgetCard = (title, badgeText, badgeCls, bodyNodes, target) => {
+        const c = el("button", "ds-hm-card");
+        c.type = "button";
+        const top = el("div", "ds-hm-card-top");
+        top.append(el("div", "ds-hm-card-t", title));
+        if (badgeText) top.append(el("span", "ds-hm-card-badge" + (badgeCls ? " " + badgeCls : ""), badgeText));
+        const body = el("div", "ds-hm-card-body");
+        for (const n of bodyNodes) body.append(n);
+        c.append(top, body);
+        c.addEventListener("click", () => openWidget(target));
+        return c;
       };
-      const evCount = ((homeData.today && homeData.today.events) || []).length + ((homeData.today && homeData.today.reminders) || []).length;
-      const vLvl0 = (vantageData && vantageData.level) || "green";
-      const vColor = vLvl0 === "red" ? "#ff453a" : vLvl0 === "orange" ? "#ff9f0a" : "#34c759";
-      const ready0 = vitalsData && vitalsData.readiness;
-      brief.append(
-        mkBriefPill("#4fd3ff", evCount ? `${evCount} on today's schedule` : "Clear schedule today", () => goCenter("today")),
-        mkBriefPill(vColor, vantageData && vantageData.configured ? `Vantage: ${vLvl0.toUpperCase()}` : "Vantage: Off", () => goCenter("vantage")),
-        mkBriefPill(ready0 ? "#34c759" : "#8e8e93", ready0 ? `Readiness ${ready0}%` : "Health & Gym", () => goCenter("health"))
-      );
-      if (pcData && pcData.enabled) {
-        const loaded0 = (pcData.loaded_models && pcData.loaded_models[0]) || null;
-        const pcLbl = loaded0 ? `Watch PC · ${loaded0.name.split("/").pop().slice(0, 18)}` : "Watch PC";
-        brief.append(mkBriefPill("#4fd3ff", pcLbl, () => T.open("live")));
-      }
-      if (homeData.approvals && homeData.approvals > 0) {
-        brief.append(mkBriefPill("#ff9f0a", `${homeData.approvals} pending approval${homeData.approvals === 1 ? "" : "s"}`, () => T.open("approvals")));
-      }
-      hwWrap.append(brief);
 
-      // Core Bento Grid: Today, Vantage, Health, Workspaces
-      const grid = el("div", "ds-hw-grid");
-
-      // 1. Today (events + reminders)
-      const todayCard = el("button", "ds-hw-card"); todayCard.type = "button";
+      // Card 1: Today's Schedule
       const evs = (homeData.today && homeData.today.events) || [];
       const rems = (homeData.today && homeData.today.reminders) || [];
-      const tKick = el("div", "ds-hw-kicker");
       const totalToday = evs.length + rems.length;
-      tKick.append(el("span", null, "Today"), el("span", null, `${totalToday} ${totalToday === 1 ? "item" : "items"}`));
-      todayCard.append(tKick);
+      const todayBody = [];
       if (evs.length || rems.length) {
-        const list = el("div", "ds-hw-list");
-        for (const e of evs.slice(0, 2)) {
-          const li = el("div", "ds-hw-li");
+        for (const e of evs.slice(0, 3)) {
+          const li = el("div", "ds-hm-card-li");
           li.append(el("span", null, e.title || "Event"), el("span", null, e.when || ""));
-          list.append(li);
+          todayBody.push(li);
         }
-        for (const r of rems.slice(0, 2)) {
-          const li = el("div", "ds-hw-li");
-          li.append(el("span", null, (r.text || "Reminder").slice(0, 48)), el("span", null, r.when || ""));
-          list.append(li);
+        for (const r of rems.slice(0, Math.max(0, 3 - todayBody.length))) {
+          const li = el("div", "ds-hm-card-li");
+          li.append(el("span", null, (r.text || "Reminder").slice(0, 36)), el("span", null, r.when || ""));
+          todayBody.push(li);
         }
-        todayCard.append(list);
       } else {
-        todayCard.append(el("div", "ds-hw-val", "Clear schedule"), el("div", "ds-hw-sub", "No upcoming events or reminders today."));
+        todayBody.push(el("span", null, "Clear schedule — no upcoming events or reminders today."));
       }
-      todayCard.addEventListener("click", () => goCenter("today"));
-      grid.append(todayCard);
+      cards.append(mkWidgetCard("Today", totalToday ? `${totalToday}` : "Clear", "", todayBody, "today"));
 
-      // 2. Vantage
-      const vCard = el("button", "ds-hw-card"); vCard.type = "button";
-      const vLvl = (vantageData && vantageData.level) || "green";
-      const vCls = vLvl === "red" ? "ds-pill-bad" : vLvl === "orange" ? "ds-pill-warn" : "ds-pill-good";
-      const vKick = el("div", "ds-hw-kicker");
-      vKick.append(el("span", null, "Vantage"), el("span", vCls, vantageData && vantageData.configured ? `● ${vLvl.toUpperCase()}` : "Off"));
-      vCard.append(
-        vKick,
-        el("div", "ds-hw-val", vLvl === "red" ? "High alert active" : vLvl === "orange" ? "Elevated watch" : "All clear near you"),
-        el("div", "ds-hw-sub", "Local bundled world picture, quakes, weather & markets.")
-      );
-      vCard.addEventListener("click", () => goCenter("vantage"));
-      grid.append(vCard);
-
-      // 3. Health (Vitals + Garage Gym)
-      const hCard = el("button", "ds-hw-card"); hCard.type = "button";
-      const hKick = el("div", "ds-hw-kicker");
+      // Card 2: Health & Garage Gym
       const ready = vitalsData && vitalsData.readiness;
-      hKick.append(el("span", null, "Health"), el("span", ready ? "ds-pill-good" : "", ready ? `${ready}% ready` : (gymData && gymData.linked ? "Gym linked" : "Setup")));
-      const hTitle = (gymData && gymData.today) ? gymData.today : (vitalsData && vitalsData.line) ? vitalsData.line : "Apple Health & Garage Gym";
+      const hBadge = ready ? `${ready}%` : (gymData && gymData.linked ? "Gym" : "Setup");
+      const hTitle = (gymData && gymData.today) ? gymData.today : (vitalsData && vitalsData.line) ? vitalsData.line : "Apple Health & Gym";
       const hSub = (gymData && gymData.linked)
         ? (gymData.plan || `Week: ${gymData.week || 0}/${gymData.target || 4} sessions`)
-        : "Connect Apple Health or Garage Gym to track sleep, steps & lifts.";
-      hCard.append(hKick, el("div", "ds-hw-val", hTitle), el("div", "ds-hw-sub", hSub));
-      hCard.addEventListener("click", () => goCenter("health"));
-      grid.append(hCard);
+        : "Track sleep, steps, workouts & meds.";
+      cards.append(mkWidgetCard("Health & Gym", hBadge, ready ? "ds-pill-good" : "", [
+        el("strong", null, hTitle),
+        el("span", null, hSub),
+      ], "health"));
 
-      // 4. Workspaces
+      // Card 3: Vantage
+      const vLvl = (vantageData && vantageData.level) || "green";
+      const vCls = vLvl === "red" ? "ds-pill-bad" : vLvl === "orange" ? "ds-pill-warn" : "ds-pill-good";
+      const vVal = vLvl === "red" ? "High alert active" : vLvl === "orange" ? "Elevated watch" : "All clear near you";
+      cards.append(mkWidgetCard(
+        "Vantage",
+        vantageData && vantageData.configured ? `● ${vLvl.toUpperCase()}` : "Off",
+        vCls,
+        [el("strong", null, vVal), el("span", null, "Local world picture, quakes, weather & markets.")],
+        "vantage"
+      ));
+
+      // Card 4: PC · Brain (or Workspaces if PC tools disabled)
       const wList = (wsData && wsData.workspaces) || [];
-      const wCard = el("button", "ds-hw-card"); wCard.type = "button";
-      const wKick = el("div", "ds-hw-kicker");
-      wKick.append(el("span", null, "Workspaces"), el("span", null, `${wList.length} total`));
-      wCard.append(wKick);
-      if (wList.length) {
-        const list = el("div", "ds-hw-list");
-        for (const w of wList.slice(0, 3)) {
-          const li = el("div", "ds-hw-li");
-          const c = w.counts || {};
-          li.append(el("span", null, w.name || "Untitled"), el("span", null, `${c.files || 0}f · ${c.artifacts || 0}a`));
-          list.append(li);
-        }
-        wCard.append(list);
-      } else {
-        wCard.append(el("div", "ds-hw-val", "Start a workspace"), el("div", "ds-hw-sub", "Organize files, threads & artifacts."));
-      }
-      wCard.addEventListener("click", () => goCenter("workspaces"));
-      grid.append(wCard);
-
-      // 5. PC / Brain (live GPU VRAM, active Ollama model, one-tap Watch PC)
       if (pcData && pcData.enabled) {
-        const pcCard = el("button", "ds-hw-card"); pcCard.type = "button";
-        const pcKick = el("div", "ds-hw-kicker");
         const gpu = pcData.gpu || {};
         const vramTxt = (gpu.vram_used_gb != null && gpu.vram_total_gb != null)
-          ? `${gpu.vram_used_gb}/${Math.round(gpu.vram_total_gb)} GB` + (gpu.temp_c != null ? ` · ${gpu.temp_c}°C` : "")
+          ? `${gpu.vram_used_gb}/${Math.round(gpu.vram_total_gb)}G`
           : (pcData.ollama_running ? "Online" : "Standby");
-        pcKick.append(el("span", null, "PC · Brain"), el("span", pcData.ollama_running ? "ds-pill-good" : "", vramTxt));
         const loaded = (pcData.loaded_models && pcData.loaded_models[0]) || null;
         const pcVal = loaded ? loaded.name.split("/").pop() : (pcData.ollama_running ? "Ollama ready (idle)" : "PC online");
         const pcSub = (pcData.companion && pcData.companion.state === "working" && pcData.companion.label)
           ? `Active: ${pcData.companion.label}`
-          : "Tap to watch or control your PC live.";
-        pcCard.append(pcKick, el("div", "ds-hw-val", pcVal), el("div", "ds-hw-sub", pcSub));
-        pcCard.addEventListener("click", () => T.open("live"));
-        grid.append(pcCard);
+          : "Watch or control your PC live.";
+        cards.append(mkWidgetCard("PC · Brain", vramTxt, pcData.ollama_running ? "ds-pill-good" : "", [
+          el("strong", null, pcVal),
+          el("span", null, pcSub),
+        ], "live"));
+      } else {
+        const wBody = wList.length
+          ? wList.slice(0, 3).map(w => {
+              const li = el("div", "ds-hm-card-li");
+              const c = w.counts || {};
+              li.append(el("span", null, w.name || "Untitled"), el("span", null, `${c.files || 0}f`));
+              return li;
+            })
+          : [el("span", null, "Organize files, threads & artifacts.")];
+        cards.append(mkWidgetCard("Workspaces", `${wList.length}`, "", wBody, "workspaces"));
       }
+      stage.append(cards);
 
-      hwWrap.append(grid);
-
-      // Found for you (if any)
+      // 3. Compact secondary quick-widget pills (Workspaces, Approvals, Found, News)
+      const pills = el("div", "ds-hm-pills");
+      const mkPill = (dotColor, label, onClick) => {
+        const p = el("button", "ds-hm-pill"); p.type = "button";
+        const d = el("span", "ds-hm-pill-dot"); d.style.background = dotColor;
+        p.append(d, document.createTextNode(label));
+        p.addEventListener("click", onClick);
+        return p;
+      };
+      if (pcData && pcData.enabled) {
+        pills.append(mkPill("#8b7bff", `Workspaces (${wList.length})`, () => openWidget("workspaces")));
+      }
+      if (homeData.approvals && homeData.approvals > 0) {
+        pills.append(mkPill("#ff9f0a", `Waiting for you (${homeData.approvals})`, () => openWidget("approvals")));
+      }
       const found = homeData.found || [];
       if (found.length) {
-        const fHead = el("div", "ds-hw-sec-t");
-        fHead.append(el("span", null, "Found for you"), el("span", null, `${found.length} saved`));
-        hwWrap.append(fHead);
-        const fRow = el("div", "ds-found-row");
-        for (const item of found.slice(0, 4)) {
-          const fc = el("button", "ds-hw-card"); fc.type = "button";
-          const fk = el("div", "ds-hw-kicker");
-          fk.append(el("span", null, item.kind || "find"), el("span", null, item.price || item.source || ""));
-          fc.append(fk, el("div", "ds-hw-val", item.title || ""), el("div", "ds-hw-sub", item.summary || ""));
-          const fAsk = el("span", "ds-ask-btn", "✦ Ask Theta");
-          fAsk.setAttribute("role", "button");
-          fAsk.addEventListener("click", ev => { ev.stopPropagation(); askAbout(item.title || "this find", item.url || ""); });
-          fc.append(fAsk);
-          if (item.url) fc.addEventListener("click", () => T.openModular({ url: item.url }));
-          fRow.append(fc);
-        }
-        hwWrap.append(fRow);
+        pills.append(mkPill("#4fd3ff", `Found for you (${found.length})`, () => openWidget("shop")));
       }
-
-      // Top Stories / News with automatic topic tags + clickable filter pills
       const news = homeData.news || [];
       if (news.length) {
-        const TAG_RULES = [
-          ["Science", /\b(science|space|nasa|planet|asteroid|quantum|physics|biology|fossil|climate|species|telescope|study finds|researchers?)\b/i],
-          ["Tech", /\b(ai\b|artificial intelligence|tech|software|apple|google|microsoft|nvidia|openai|meta|cyber|chip|robot|app\b|internet|startup)\b/i],
-          ["Health", /\b(health|medical|hospital|fda|vaccine|disease|cancer|drug|doctor|mental health|flu|virus|fitness)\b/i],
-          ["Business", /\b(economy|market|stock|fed\b|inflation|tariff|bank|ceo|company|billion|million|trade|jobs|oil|crypto|wall street|prices?)\b/i],
-          ["Politics", /\b(congress|senate|white house|president|trump|biden|election|vote|supreme court|bill\b|lawmakers?|governor|democrat|republican|policy|pentagon)\b/i],
-          ["World", /\b(war|strike|gaza|israel|iran|ukraine|russia|china|europe|nato|un\b|saudi|yemen|houthi|hamas|minister|foreign|global|international|border)\b/i],
-          ["Sports", /\b(nfl|nba|mlb|nhl|olympic|soccer|football|basketball|baseball|championship|coach|player|team|tournament)\b/i],
-          ["Culture", /\b(movie|film|music|album|book|art|museum|tv|oscar|grammy|celebrity|theater|festival)\b/i],
-        ];
-        const tagOf = s => {
-          if (s.tag || s.category) return s.tag || s.category;
-          const hay = `${s.title || ""} ${s.summary || ""} ${s.url || ""}`;
-          for (const [label, rx] of TAG_RULES) if (rx.test(hay)) return label;
-          return "General";
-        };
-        const tagged = news.slice(0, 12).map(s => Object.assign({}, s, { _tag: tagOf(s) }));
-        const tags = ["All", ...Array.from(new Set(tagged.map(s => s._tag)))];
-        let activeTag = "All";
-
-        const nHead = el("div", "ds-hw-sec-t");
-        nHead.append(el("span", null, "Top Stories"), el("span", null, DESK.matches ? "Click to read in Modular Pane" : "Tap to read"));
-        hwWrap.append(nHead);
-
-        const fBar = el("div", "ds-news-filters");
-        const nGrid = el("div", "ds-news-grid");
-        function drawNews() {
-          fBar.replaceChildren();
-          for (const t of tags) {
-            const fb = el("button", "ds-news-fbtn" + (t === activeTag ? " on" : ""), t);
-            fb.type = "button";
-            fb.addEventListener("click", () => { activeTag = t; drawNews(); });
-            fBar.append(fb);
+        pills.append(mkPill("#34c759", `Top Stories (${news.length})`, () => {
+          const topStory = news[0];
+          if (topStory && topStory.url && DESK.matches && T.openModular) {
+            T.openModular({ url: topStory.url });
+          } else {
+            sendFromHome("Give me a quick brief of today's top stories.");
           }
-          nGrid.replaceChildren();
-          const shown = activeTag === "All" ? tagged.slice(0, 9) : tagged.filter(s => s._tag === activeTag);
-          for (const story of shown) {
-            const nc = el("button", "ds-news-card"); nc.type = "button";
-            if (story.image) {
-              const img = document.createElement("img");
-              img.className = "ds-news-img";
-              img.loading = "lazy";
-              img.alt = "";
-              img.src = story.image;
-              img.onerror = () => img.remove();
-              nc.append(img);
-            }
-            const nb = el("div", "ds-news-body");
-            const meta = el("div", "ds-news-meta");
-            meta.append(el("span", "ds-news-src", story.source || "News"), el("span", "ds-news-tag", story._tag));
-            nb.append(
-              meta,
-              el("div", "ds-news-title", story.title || ""),
-              el("div", "ds-news-sum", story.summary || "")
-            );
-            const nAsk = el("span", "ds-ask-btn", "✦ Ask Theta");
-            nAsk.setAttribute("role", "button");
-            nAsk.addEventListener("click", ev => { ev.stopPropagation(); askAbout(story.title || "this story", story.url || ""); });
-            nb.append(nAsk);
-            nc.append(nb);
-            if (story.url) nc.addEventListener("click", () => T.openModular({ url: story.url }));
-            nGrid.append(nc);
-          }
-        }
-        drawNews();
-        hwWrap.append(fBar, nGrid);
+        }));
       }
+      if (pills.childNodes.length) stage.append(pills);
+      hwWrap.append(stage);
+
+      // 4. Bottom centered Gemini-style prompt pill ("Enter a prompt for Theta")
+      const dock = el("div", "ds-hm-dock");
+      const form = el("form", "ds-hm-form");
+      const inp = el("input", "ds-hm-input");
+      inp.type = "text";
+      inp.placeholder = "Enter a prompt for Theta";
+      inp.setAttribute("aria-label", "Enter a prompt for Theta");
+      inp.autocomplete = "off";
+
+      const voiceBtn = el("button", "ds-hm-act");
+      voiceBtn.type = "button";
+      voiceBtn.setAttribute("aria-label", "Voice mode");
+      voiceBtn.append(mkIcon(["M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z", "M5 11a7 7 0 0 0 14 0", "M12 18v3"]));
+      voiceBtn.addEventListener("click", () => {
+        fadeFromHome(() => {
+          if (!DESK.matches && T.go) T.go("chat");
+          else if (!chatOpen) { chatOpen = true; applyLayout(); }
+          setTimeout(() => { const m = $("c-mic"); if (m) m.click(); }, 60);
+        });
+      });
+
+      const sendBtn = el("button", "ds-hm-send");
+      sendBtn.type = "submit";
+      sendBtn.setAttribute("aria-label", "Send to Theta");
+      sendBtn.append(mkIcon(["M5 12h14", "M13 6l6 6-6 6"]));
+
+      form.append(inp, voiceBtn, sendBtn);
+      form.addEventListener("submit", e => {
+        e.preventDefault();
+        const val = inp.value.trim();
+        if (!val) return;
+        inp.value = "";
+        sendFromHome(val);
+      });
+      dock.append(form, el("div", "ds-hm-foot", "Theta runs locally on your GPU and cloud providers · Click any widget or send a message"));
+      hwWrap.append(dock);
     } catch {}
   }
 
