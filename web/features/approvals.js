@@ -80,6 +80,41 @@ blockquote.q { margin: 8px 0; padding: 6px 12px; border-left: 3px solid #444; co
 .apl-all[disabled] { opacity: .45; }
 .apl.apl-receipts { background: none; padding: 0; overflow: visible; width: auto; }
 .apl.apl-receipts .apl-head { display: none; }
+.apl.apl-docked-hidden { display: none; }
+/* Antigravity-style Approval Bar docked directly on top of the Chat text box */
+#ap-dock {
+  width: 100%;
+  margin: 0 auto 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#ap-dock[hidden] { display: none; }
+.apd-card {
+  background: #0e1015;
+  border: 1px solid rgba(79, 211, 255, .28);
+  border-radius: 16px;
+  padding: 11px 14px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .55);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+.apd-info { flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 2px; }
+.apd-kick { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--qm-btn, #4fd3ff); }
+.apd-title { font-size: 13.5px; font-weight: 550; color: #f5f5f7; line-height: 1.35; overflow-wrap: anywhere; }
+.apd-sub { font-size: 12px; color: rgba(255, 255, 255, .54); line-height: 1.35; overflow-wrap: anywhere; }
+.apd-btns { display: flex; align-items: center; gap: 7px; flex: none; }
+.apd-btn {
+  padding: 7px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+  border: 0; cursor: pointer; transition: opacity .14s ease, background .14s ease;
+}
+.apd-btn.yes { background: var(--qm-btn, #4fd3ff); color: var(--qm-btn-fg, #06080b); }
+.apd-btn.no { background: rgba(255, 255, 255, .08); color: rgba(255, 255, 255, .82); }
+.apd-btn:hover { opacity: .9; }
+.apd-btn[disabled] { opacity: .45; cursor: default; }
 `;
   document.head.append(style);
 
@@ -164,6 +199,55 @@ blockquote.q { margin: 8px 0; padding: 6px 12px; border-left: 3px solid #444; co
   }
   function stateOf(c) { return c.state && c.state !== "pending" ? c.state : ((c.id != null && T.store("ap:" + c.id)) || "pending"); }
 
+  // ---- Antigravity-style Docked Approval Bar directly above the Chat composer
+  const dockedMap = new Map(); // id -> { c, decide, box }
+  function ensureDock() {
+    let d = document.getElementById("ap-dock");
+    if (!d) {
+      const wrap = document.querySelector("#chat .composer-wrap");
+      const shell = wrap && wrap.querySelector(".composer-shell");
+      if (!wrap) return null;
+      d = el("div"); d.id = "ap-dock"; d.hidden = true;
+      d.setAttribute("role", "region");
+      d.setAttribute("aria-label", "Pending approvals");
+      if (shell) wrap.insertBefore(d, shell);
+      else wrap.prepend(d);
+    }
+    return d;
+  }
+  function paintDock() {
+    const dock = ensureDock();
+    if (!dock) return;
+    for (const [id, entry] of [...dockedMap.entries()]) {
+      if (stateOf(entry.c) !== "pending") {
+        dockedMap.delete(id);
+        if (entry.box) entry.box.classList.remove("apl-docked-hidden");
+      }
+    }
+    dock.replaceChildren();
+    if (!dockedMap.size) { dock.hidden = true; return; }
+    dock.hidden = false;
+    for (const entry of dockedMap.values()) {
+      const c = entry.c;
+      const [title, sub] = summary(c);
+      const card = el("div", "apd-card");
+      const info = el("div", "apd-info");
+      info.append(
+        el("div", "apd-kick", "Approval needed"),
+        el("div", "apd-title", title)
+      );
+      if (sub) info.append(el("div", "apd-sub", sub));
+      const btns = el("div", "apd-btns");
+      const ok = el("button", "apd-btn yes", "Approve"); ok.type = "button";
+      const no = el("button", "apd-btn no", "Deny"); no.type = "button";
+      ok.addEventListener("click", async () => { ok.disabled = no.disabled = true; await entry.decide(c, "approve"); paintDock(); });
+      no.addEventListener("click", async () => { ok.disabled = no.disabled = true; await entry.decide(c, "deny"); paintDock(); });
+      btns.append(ok, no);
+      card.append(info, btns);
+      dock.append(card);
+    }
+  }
+
   function listCard(items) {
     const box = el("div", "apl"), head = el("div", "apl-head");
     const waiting = () => items.filter(c => stateOf(c) === "pending");
@@ -200,10 +284,14 @@ blockquote.q { margin: 8px 0; padding: 6px 12px; border-left: 3px solid #444; co
       head.firstChild.textContent = headText();
       if (waiting().length < 2) all.remove();
       if (box._allDone) box._allDone();
+      paintDock();
       window.dispatchEvent(new Event("protos:inbox"));
     }
 
     for (const c of items) {
+      if (stateOf(c) === "pending" && c.id != null) {
+        dockedMap.set(c.id, { c, decide, box });
+      }
       const [title, sub] = summary(c), st = stateOf(c);
       const row = el("div", "apl-row"), txt = el("button", "apl-txt"); txt.type = "button";
       txt.append(el("b", null, title)); if (sub) txt.append(el("small", null, sub));
@@ -235,6 +323,10 @@ blockquote.q { margin: 8px 0; padding: 6px 12px; border-left: 3px solid #444; co
     // all of them done: just the receipts, no card around them
     const allDone = () => { const D = Dots(); if (D && items.every(c => D.folds(stateOf(c)))) box.classList.add("apl-receipts"); };
     allDone(); box._allDone = allDone;
+    if (waiting().length && waiting().length === items.length) {
+      box.classList.add("apl-docked-hidden");
+    }
+    requestAnimationFrame(paintDock);
     all.addEventListener("click", async () => {
       all.disabled = true;
       for (const c of waiting()) await decide(c, "approve");

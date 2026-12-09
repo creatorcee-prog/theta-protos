@@ -28,17 +28,27 @@
   const style = document.createElement("style");
   style.textContent = `
 #ds-rail, #ds-modular, #ds-chat-resizer, #ds-mod-resizer, #ds-titlebar { display: none; }
-/* Gemini-inspired Minimal Home Canvas (Desktop + iPhone PWA) */
+/* Cinematic camera-pan transition: Home pans up while the clicked page fades & slides in from below */
 #home {
-  transition: opacity 220ms cubic-bezier(.4, 0, .2, 1), transform 220ms cubic-bezier(.4, 0, .2, 1);
+  transition: opacity 280ms ease, transform 340ms cubic-bezier(.22, 1, .36, 1);
 }
 html.ds-home-fading #home {
-  opacity: 0 !important;
-  transform: translateY(-8px) scale(0.992) !important;
+  opacity: 0.08 !important;
+  transform: translateY(-56px) !important;
   pointer-events: none !important;
+}
+@keyframes dsCameraPanIn {
+  from { opacity: 0; transform: translateY(56px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+html.ds-camera-pan .sheet.full:not([hidden]),
+html.ds-camera-pan.ds-chat-page #chat {
+  animation: dsCameraPanIn 360ms cubic-bezier(.22, 1, .36, 1) both !important;
 }
 @media (prefers-reduced-motion: reduce) {
   #home, html.ds-home-fading #home { transition: none !important; transform: none !important; }
+  html.ds-camera-pan .sheet.full:not([hidden]),
+  html.ds-camera-pan.ds-chat-page #chat { animation: none !important; }
 }
 #ds-home-widgets {
   display: flex;
@@ -203,9 +213,10 @@ html.qm-home-has-bg .ds-hm-card:hover {
 .ds-hm-poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ds-hm-news-roll {
   display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0;
-  transition: opacity .28s ease;
+  transition: opacity .26s ease, transform .26s cubic-bezier(.22, 1, .36, 1);
 }
-.ds-hm-news-roll.fading { opacity: 0; }
+.ds-hm-news-roll.fading { opacity: 0; transform: translateY(-10px); }
+.ds-hm-news-roll.entering { opacity: 0; transform: translateY(10px); transition: none; }
 .ds-hm-news-thumb {
   width: 124px; height: 124px; border-radius: 14px; flex: none; overflow: hidden;
   background: linear-gradient(145deg, #1d1e26, #0d0e13);
@@ -1456,13 +1467,16 @@ html.ds-frameless #app {
       if (afterFn) afterFn();
       return;
     }
-    document.documentElement.classList.add("ds-home-fading");
+    const root = document.documentElement;
+    root.classList.add("ds-home-fading");
     setTimeout(() => {
+      root.classList.add("ds-camera-pan");
       if (afterFn) afterFn();
-      requestAnimationFrame(() => {
-        setTimeout(() => document.documentElement.classList.remove("ds-home-fading"), 60);
-      });
-    }, 190);
+      setTimeout(() => {
+        root.classList.remove("ds-home-fading");
+        root.classList.remove("ds-camera-pan");
+      }, 400);
+    }, 170);
   }
 
   // ---- Shared Inline Workspace Dropdown (used by Home + Chat "No Workspace" button)
@@ -1792,9 +1806,13 @@ html.ds-frameless #app {
   }
 
   let _newsRollTimer = null;
+  let _syncHomeModelFn = null;
 
-  async function renderHomeWidgets() {
+  async function renderHomeWidgets(force = false) {
     if (!hwWrap) return;
+    const prevTa = hwWrap.querySelector(".ds-hm-ta");
+    const savedDraft = prevTa ? prevTa.value : "";
+    if (!force && prevTa && document.activeElement === prevTa && savedDraft.trim()) return;
     const sendFromHome = prompt => {
       const text = String(prompt || "").trim();
       if (!text) return;
@@ -2067,7 +2085,25 @@ html.ds-frameless #app {
       };
       paintStory();
       nwWrap.append(nwRoll, nwDots);
-      const nwCard = mkWidgetCard("Top Stories", news.length ? `${news.length}` : "News", "", nwWrap, "home");
+      const stepNews = () => {
+        if (news.length <= 1 || !nwRoll.isConnected) return;
+        nwRoll.classList.add("fading");
+        setTimeout(() => {
+          newsIdx = (newsIdx + 1) % news.length;
+          paintStory();
+          nwRoll.classList.remove("fading");
+          nwRoll.classList.add("entering");
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => nwRoll.classList.remove("entering"));
+          });
+        }, 240);
+      };
+      const nextNewsBtn = news.length > 1 ? el("span", "ds-hm-atlas-btn", "Next ›") : null;
+      if (nextNewsBtn) {
+        nextNewsBtn.setAttribute("role", "button");
+        nextNewsBtn.addEventListener("click", ev => { ev.stopPropagation(); stepNews(); });
+      }
+      const nwCard = mkWidgetCard("Top Stories", news.length ? `${news.length}` : "News", "", nwWrap, "home", nextNewsBtn);
       nwCard.addEventListener("mouseenter", () => { newsPaused = true; });
       nwCard.addEventListener("mouseleave", () => { newsPaused = false; });
       nwCard.addEventListener("click", ev => {
@@ -2081,14 +2117,8 @@ html.ds-frameless #app {
       }, true);
       if (news.length > 1 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
         _newsRollTimer = setInterval(() => {
-          if (newsPaused || !nwRoll.isConnected) return;
-          nwRoll.classList.add("fading");
-          setTimeout(() => {
-            newsIdx = (newsIdx + 1) % news.length;
-            paintStory();
-            nwRoll.classList.remove("fading");
-          }, 260);
-        }, 4500);
+          if (!newsPaused) stepNews();
+        }, 3500);
       }
       cards.append(nwCard);
 
@@ -2113,6 +2143,7 @@ html.ds-frameless #app {
       ta.rows = 1;
       ta.placeholder = "Ask Theta";
       ta.setAttribute("aria-label", "Ask Theta");
+      if (savedDraft) ta.value = savedDraft;
       ta.addEventListener("input", () => {
         ta.style.height = "auto";
         ta.style.height = Math.min(160, ta.scrollHeight) + "px";
@@ -2155,6 +2186,7 @@ html.ds-frameless #app {
         mtBtn.append(el("span", null, mTxt), el("span", "ds-hm-mt-eff", eTxt + " ⌃"));
       };
       syncHomeModel();
+      _syncHomeModelFn = syncHomeModel;
       mtBtn.addEventListener("click", e => {
         e.stopPropagation();
         const realMt = $("c-model-think");
@@ -2235,8 +2267,21 @@ html.ds-frameless #app {
   markRail();
   refreshVantageDot();
   renderHomeWidgets();
-  T.on("sync", () => renderHomeWidgets());
-  T.on("authed", () => { refreshVantageDot(); renderHomeWidgets(); });
+  T.on("sync", ev => {
+    // Model / thinking swaps broadcast reason="bots": update only the model label in-place without rebuilding Home or Vantage
+    if (ev && (ev.reason === "bots" || ev.reason === "model")) {
+      if (_syncHomeModelFn) _syncHomeModelFn();
+      return;
+    }
+    renderHomeWidgets(false);
+  });
+  // Keep Home's model/effort label synced live when #c-mt-mod or #c-mt-eff changes (0 DOM rebuilds)
+  const mtObs = new MutationObserver(() => { if (_syncHomeModelFn) _syncHomeModelFn(); });
+  for (const id of ["c-mt-mod", "c-mt-eff", "c-mt-ico"]) {
+    const n = $(id);
+    if (n) mtObs.observe(n, { childList: true, characterData: true, subtree: true });
+  }
+  T.on("authed", () => { refreshVantageDot(); renderHomeWidgets(true); });
   setInterval(refreshVantageDot, 240000);
-  setInterval(renderHomeWidgets, 300000);
+  setInterval(() => renderHomeWidgets(false), 300000);
 })();
