@@ -45,12 +45,12 @@ html.ds-home-fading #home {
   flex-direction: column;
   justify-content: space-between;
   container-type: inline-size;
-  max-width: 860px;
+  max-width: 980px;
   width: 100%;
-  min-height: calc(100% - 8px);
+  min-height: 100%;
   margin: 0 auto;
-  padding: 56px 28px 24px;
-  gap: 28px;
+  padding: 28px 28px 8px;
+  gap: 16px;
 }
 .ds-hm-stage {
   flex: 1;
@@ -125,9 +125,9 @@ html.qm-home-has-bg #home {
   flex-direction: column;
   justify-content: flex-start;
   gap: 10px;
-  min-height: 154px;
-  padding: 15px 15px 13px;
-  border-radius: 16px;
+  min-height: 192px;
+  padding: 16px 16px 14px;
+  border-radius: 18px;
   background: #141418;
   border: 1px solid rgba(255, 255, 255, .07);
   text-align: left;
@@ -144,7 +144,7 @@ html.qm-home-has-bg #home {
 .ds-hm-vis-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   min-width: 0;
   flex: 1;
 }
@@ -154,17 +154,33 @@ html.qm-home-has-bg #home {
   place-items: center;
 }
 .ds-hm-poster {
-  width: 48px; height: 70px;
-  border-radius: 8px;
+  width: 66px; height: 96px;
+  border-radius: 10px;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, .12);
   background: linear-gradient(160deg, #1b1b22, #0d0d11);
   display: flex; align-items: center; justify-content: center; text-align: center;
-  padding: 4px;
-  font-size: 9px; line-height: 1.25; color: rgba(255, 255, 255, .42);
+  padding: 6px;
+  font-size: 10px; line-height: 1.3; color: rgba(255, 255, 255, .44);
   flex: none;
 }
 .ds-hm-poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ds-hm-news-roll {
+  display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0;
+  transition: opacity .28s ease;
+}
+.ds-hm-news-roll.fading { opacity: 0; }
+.ds-hm-news-thumb {
+  width: 72px; height: 72px; border-radius: 11px; flex: none; overflow: hidden;
+  background: linear-gradient(145deg, #1d1e26, #0d0e13);
+  border: 1px solid rgba(255, 255, 255, .10);
+  display: grid; place-items: center; font-size: 10px; font-weight: 700;
+  letter-spacing: .04em; text-transform: uppercase; color: var(--accent, #4fd3ff);
+}
+.ds-hm-news-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ds-hm-news-dots { display: flex; gap: 4px; margin-top: 4px; }
+.ds-hm-news-dots span { width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,.18); transition: background .2s ease; }
+.ds-hm-news-dots span.on { background: var(--accent, #4fd3ff); }
 .ds-hm-atlas-btn {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 2px 8px; border-radius: 999px;
@@ -270,8 +286,9 @@ html.qm-home-has-bg #home {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding-top: 4px;
+  gap: 4px;
+  padding-top: 0;
+  padding-bottom: 2px;
 }
 .ds-hm-comp-shell {
   width: 100%;
@@ -1438,43 +1455,140 @@ html.ds-frameless #app {
   });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !wsPop.hidden) closeWsPop(true); });
 
-  // ---- Mini SVG Visual Builders for Redo Widgets ----------------------------
+  // ---- Visual Builders for Home Widgets (130% scale + real Calendar dial & Vantage globe)
   function svgEl(tag, attrs) {
     const n = document.createElementNS(NS, tag);
     for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, String(v));
     return n;
   }
-  function mkDialSvg(eventCount) {
-    const s = svgEl("svg", { viewBox: "0 0 64 64", width: "54", height: "54", "aria-hidden": "true" });
-    s.append(svgEl("circle", { cx: 32, cy: 32, r: 27, fill: "rgba(255,255,255,.03)", stroke: "rgba(255,255,255,.14)", "stroke-width": 2 }));
-    // Hour ticks
-    for (let i = 0; i < 12; i++) {
-      const a = (i * 30 - 90) * Math.PI / 180;
-      const r1 = i % 3 === 0 ? 21 : 23;
-      s.append(svgEl("line", {
-        x1: (32 + r1 * Math.cos(a)).toFixed(1), y1: (32 + r1 * Math.sin(a)).toFixed(1),
-        x2: (32 + 26 * Math.cos(a)).toFixed(1), y2: (32 + 26 * Math.sin(a)).toFixed(1),
-        stroke: i % 3 === 0 ? "rgba(255,255,255,.45)" : "rgba(255,255,255,.18)", "stroke-width": i % 3 === 0 ? 1.8 : 1.1, "stroke-linecap": "round"
-      }));
+
+  // Real 24-hour Solar Dot-Dial (same algorithm & palette as web/features/calendar.js)
+  function mkCalendarDialCanvas(evs) {
+    const cv = document.createElement("canvas");
+    cv.style.cssText = "width:92px;height:92px;display:block;";
+    cv.setAttribute("aria-hidden", "true");
+    // Parse event minutes on today's 24h dial
+    const spans = [];
+    for (const e of (evs || [])) {
+      let sm = null, em = null;
+      if (e.start) {
+        const d = new Date(e.start);
+        if (!isNaN(d.getTime())) sm = d.getHours() * 60 + d.getMinutes();
+      } else if (e.when) {
+        const m = String(e.when).match(/(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
+        if (m) {
+          let h = parseInt(m[1], 10);
+          const mm = parseInt(m[2], 10);
+          const ap = (m[3] || "").toUpperCase();
+          if (ap === "PM" && h < 12) h += 12;
+          if (ap === "AM" && h === 12) h = 0;
+          sm = h * 60 + mm;
+        }
+      }
+      if (sm != null) {
+        if (e.end) {
+          const d2 = new Date(e.end);
+          if (!isNaN(d2.getTime())) em = d2.getHours() * 60 + d2.getMinutes();
+        }
+        if (em == null || em <= sm) em = Math.min(1440, sm + 60);
+        spans.push([sm, em, e.color || "#4fd3ff"]);
+      }
     }
-    // Event arc indicator
-    if (eventCount > 0) {
-      const dash = Math.min(115, 24 + eventCount * 16);
-      s.append(svgEl("circle", { cx: 32, cy: 32, r: 27, fill: "none", stroke: "#4fd3ff", "stroke-width": 2.4, "stroke-dasharray": `${dash} 200`, "stroke-linecap": "round", transform: "rotate(-65 32 32)" }));
-    }
-    // Live clock hands
-    const now = new Date();
-    const hAng = (((now.getHours() % 12) + now.getMinutes() / 60) * 30 - 90) * Math.PI / 180;
-    const mAng = (now.getMinutes() * 6 - 90) * Math.PI / 180;
-    s.append(
-      svgEl("line", { x1: 32, y1: 32, x2: (32 + 13 * Math.cos(hAng)).toFixed(1), y2: (32 + 13 * Math.sin(hAng)).toFixed(1), stroke: "#fff", "stroke-width": 2.4, "stroke-linecap": "round" }),
-      svgEl("line", { x1: 32, y1: 32, x2: (32 + 19 * Math.cos(mAng)).toFixed(1), y2: (32 + 19 * Math.sin(mAng)).toFixed(1), stroke: "#4fd3ff", "stroke-width": 1.6, "stroke-linecap": "round" }),
-      svgEl("circle", { cx: 32, cy: 32, r: 2.5, fill: "#4fd3ff" })
-    );
-    return s;
+    const draw = (g, t, W, H) => {
+      const D = window.ThetaDots;
+      const cx = W / 2, cy = H / 2, R = Math.min(W, H) / 2 - 12;
+      const N = 48;
+      const ang = mins => (mins / 1440) * Math.PI * 2 - Math.PI / 2;
+      const sr = 420, ss = 1050; // ~7:00 AM / 5:30 PM solar arc
+      g.lineWidth = 2;
+      g.beginPath(); g.arc(cx, cy, R - 6, ang(sr), ang(ss)); g.strokeStyle = "rgba(255,213,128,.22)"; g.stroke();
+      g.beginPath(); g.arc(cx, cy, R - 6, ang(ss), ang(sr) + Math.PI * 2); g.strokeStyle = "rgba(79,211,255,.12)"; g.stroke();
+      for (let i = 0; i < N; i++) {
+        const mins = i * (1440 / N), a = ang(mins), x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R, major = i % 6 === 0;
+        let col = null;
+        for (const [sm, em, c] of spans) { if (mins >= sm && mins < em) { col = c; break; } }
+        if (col) {
+          const br = D && D.breath ? D.breath(t - (mins / 1440) * 4) : 1;
+          const rr = (major ? 3.2 : 2.8) * (1 + .12 * br);
+          if (D && D.glowDot) D.glowDot(g, x, y, rr, col, .85 + .15 * br);
+          else { g.fillStyle = col; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill(); }
+        } else {
+          const isDay = mins >= sr && mins < ss;
+          g.fillStyle = isDay ? "rgba(255,236,196,.72)" : "rgba(154,184,230,.52)";
+          g.globalAlpha = major ? 0.8 : 0.38;
+          g.beginPath(); g.arc(x, y, major ? 2.2 : 1.35, 0, Math.PI * 2); g.fill();
+          g.globalAlpha = 1;
+        }
+      }
+      // Sunrise / sunset horizon dots
+      for (const [m, c] of [[sr, "#ffb86c"], [ss, "#a78bfa"]]) {
+        const a = ang(m), x = cx + Math.cos(a) * (R - 6), y = cy + Math.sin(a) * (R - 6);
+        g.fillStyle = c; g.beginPath(); g.arc(x, y, 2.3, 0, Math.PI * 2); g.fill();
+      }
+      // Live "now" dot with calm radar ring
+      const n = new Date(), na = ang(n.getHours() * 60 + n.getMinutes());
+      const nx = cx + Math.cos(na) * R, ny = cy + Math.sin(na) * R;
+      const ph = (((t % 2.4) + 2.4) % 2.4) / 2.4;
+      g.strokeStyle = `rgba(255,255,255,${((1 - ph) * .38).toFixed(3)})`; g.lineWidth = 1;
+      g.beginPath(); g.arc(nx, ny, 3.5 + ph * 8, 0, Math.PI * 2); g.stroke();
+      if (D && D.glowDot) D.glowDot(g, nx, ny, 3.5, "#ffffff", 1);
+      g.fillStyle = "#fff"; g.beginPath(); g.arc(nx, ny, 2.2, 0, Math.PI * 2); g.fill();
+      // Center time readout
+      const hh = n.getHours() % 12 || 12, mm = String(n.getMinutes()).padStart(2, "0");
+      g.fillStyle = "rgba(255,255,255,.86)";
+      g.font = "600 11px -apple-system, system-ui, sans-serif";
+      g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(`${hh}:${mm}`, cx, cy);
+    };
+    const mount = () => {
+      const D = window.ThetaDots;
+      if (D && D.widget) { D.widget(cv, draw).kick(); }
+      else {
+        cv.width = 184; cv.height = 184;
+        const g = cv.getContext("2d");
+        if (g) { g.scale(2, 2); draw(g, 0, 92, 92); }
+      }
+    };
+    requestAnimationFrame(mount);
+    return cv;
   }
+
+  // Real Vantage Dot-Globe (mounts window.ThetaGlobe from web/features/dotglobe.js)
+  let _worldJsonCache = null;
+  function mkVantageGlobeCanvas(vantagePage, levelColor) {
+    const wrap = el("div", null);
+    wrap.style.cssText = "width:96px;height:96px;position:relative;flex:none;";
+    const cv = document.createElement("canvas");
+    cv.style.cssText = "width:96px;height:96px;display:block;";
+    cv.setAttribute("aria-hidden", "true");
+    wrap.append(cv);
+    const mountGlobe = () => {
+      const TG = window.ThetaGlobe;
+      if (!TG || !TG.mount) return;
+      const g = TG.mount(cv, {});
+      g.fly(32, -98, 1.08);
+      const applyLand = w => { if (w && g.land) g.land(w); };
+      if (_worldJsonCache) applyLand(_worldJsonCache);
+      else fetch("/static/atlas/world.json").then(r => r.json()).then(w => { _worldJsonCache = w; applyLand(w); }).catch(() => {});
+      const marks = [];
+      if (vantagePage && Array.isArray(vantagePage.quakes)) {
+        for (const q of vantagePage.quakes.slice(0, 8)) {
+          if (q.lat != null && q.lon != null) marks.push({ lat: q.lat, lon: q.lon, c: "#ffd54a", name: q.title || "Quake" });
+        }
+      }
+      if (vantagePage && Array.isArray(vantagePage.brief)) {
+        for (const b of vantagePage.brief.slice(0, 6)) {
+          if (b.lat != null && b.lon != null) marks.push({ lat: b.lat, lon: b.lon, c: levelColor || "#4fd3ff", name: b.title || "Signal" });
+        }
+      }
+      if (marks.length && g.marks) g.marks(marks);
+    };
+    requestAnimationFrame(mountGlobe);
+    return wrap;
+  }
+
   function mkHealthRingsSvg(pct1, pct2) {
-    const s = svgEl("svg", { viewBox: "0 0 64 64", width: "54", height: "54", "aria-hidden": "true" });
+    const s = svgEl("svg", { viewBox: "0 0 64 64", width: "74", height: "74", "aria-hidden": "true" });
     const ring = (r, pct, col) => {
       const c = 2 * Math.PI * r;
       const fill = Math.max(0.08, Math.min(1, pct)) * c;
@@ -1488,51 +1602,60 @@ html.ds-frameless #app {
     ring(10, Math.min(1, (pct1 + pct2) / 2), "#4fd3ff");
     return s;
   }
-  function mkGlobeSvg(levelColor) {
-    const s = svgEl("svg", { viewBox: "0 0 64 64", width: "54", height: "54", "aria-hidden": "true" });
-    s.append(
-      svgEl("circle", { cx: 32, cy: 32, r: 24, fill: "rgba(79,211,255,.05)", stroke: levelColor, "stroke-width": 1.8 }),
-      svgEl("ellipse", { cx: 32, cy: 32, rx: 11, ry: 24, fill: "none", stroke: "rgba(255,255,255,.22)", "stroke-width": 1.2 }),
-      svgEl("line", { x1: 8, y1: 32, x2: 56, y2: 32, stroke: "rgba(255,255,255,.22)", "stroke-width": 1.2 }),
-      svgEl("path", { d: "M12 21 Q32 26 52 21", fill: "none", stroke: "rgba(255,255,255,.16)", "stroke-width": 1.1 }),
-      svgEl("path", { d: "M12 43 Q32 38 52 43", fill: "none", stroke: "rgba(255,255,255,.16)", "stroke-width": 1.1 }),
-      svgEl("circle", { cx: 24, cy: 26, r: 2.5, fill: levelColor }),
-      svgEl("circle", { cx: 40, cy: 35, r: 2, fill: "#4fd3ff" })
-    );
-    return s;
-  }
-  function mkSpendBarsSvg(vals) {
-    const s = svgEl("svg", { viewBox: "0 0 64 48", width: "56", height: "44", "aria-hidden": "true" });
-    const bars = (vals && vals.length) ? vals.slice(-6) : [28, 42, 35, 58, 46, 38];
-    const mx = Math.max(1, ...bars);
-    bars.forEach((v, i) => {
-      const h = Math.max(6, Math.round((v / mx) * 38));
-      const x = 4 + i * 10;
-      const isLast = i === bars.length - 1;
+
+  // Real user spending chart from /api/habits {spending: {connected, months, top}}
+  function mkRealSpendSvg(spendObj) {
+    const months = (spendObj && Array.isArray(spendObj.months) ? spendObj.months : []).slice(0, 6).reverse();
+    const s = svgEl("svg", { viewBox: "0 0 84 64", width: "84", height: "64", "aria-hidden": "true" });
+    if (!months.length) {
+      // Honest empty-state baseline bars when no bank/spending data is connected yet
+      [12, 18, 14, 22, 16, 20].forEach((h, i) => {
+        s.append(svgEl("rect", { x: 6 + i * 12.5, y: 52 - h, width: 8, height: h, rx: 3, fill: "rgba(255,255,255,.12)" }));
+      });
+      return s;
+    }
+    const vals = months.map(m => Number(m.total || 0));
+    const mx = Math.max(1, ...vals);
+    const barW = Math.min(11, Math.floor(68 / Math.max(1, vals.length)) - 3);
+    const step = 72 / Math.max(1, vals.length);
+    months.forEach((m, i) => {
+      const v = Number(m.total || 0);
+      const h = Math.max(6, Math.round((v / mx) * 42));
+      const x = 6 + i * step;
+      const isLast = i === months.length - 1;
       s.append(svgEl("rect", {
-        x, y: 44 - h, width: 6, height: h, rx: 3,
-        fill: isLast ? "#4fd3ff" : "rgba(255,255,255,.24)"
+        x: x.toFixed(1), y: 48 - h, width: barW, height: h, rx: 3,
+        fill: isLast ? "#4fd3ff" : "rgba(255,255,255,.28)"
       }));
+      const ml = String(m.month || "").slice(5, 7);
+      if (ml) {
+        const txt = svgEl("text", { x: (x + barW / 2).toFixed(1), y: 60, fill: "rgba(255,255,255,.42)", "font-size": "8", "text-anchor": "middle" });
+        txt.textContent = ml;
+        s.append(txt);
+      }
     });
     return s;
   }
+
   function mkMiniMatrixCanvas() {
     const cv = document.createElement("canvas");
-    cv.width = 96; cv.height = 96;
-    cv.style.cssText = "width:52px;height:52px;display:block;border-radius:10px;";
+    cv.width = 144; cv.height = 144;
+    cv.style.cssText = "width:72px;height:72px;display:block;border-radius:12px;";
     cv.setAttribute("aria-hidden", "true");
     const g = cv.getContext("2d");
     if (g && window.ThetaMatrix) {
       const hue = (window.ThetaOrb && window.ThetaOrb.look && window.ThetaOrb.look.hue) || 195;
-      window.ThetaMatrix.mini(g, 48, 48, 40, 2.0, { state: "idle", hue, alpha: 1 });
+      window.ThetaMatrix.mini(g, 72, 72, 60, 2.0, { state: "idle", hue, alpha: 1 });
     } else if (g) {
       for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) {
         g.fillStyle = (r === 2 && c === 2) ? "#fff" : "rgba(79,211,255,.55)";
-        g.beginPath(); g.arc(16 + c * 16, 16 + r * 16, (r === 2 && c === 2) ? 4 : 2.5, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.arc(24 + c * 24, 24 + r * 24, (r === 2 && c === 2) ? 6 : 3.6, 0, Math.PI * 2); g.fill();
       }
     }
     return cv;
   }
+
+  let _newsRollTimer = null;
 
   async function renderHomeWidgets() {
     if (!hwWrap) return;
@@ -1624,12 +1747,12 @@ html.ds-frameless #app {
         return c;
       };
 
-      // (1) REDO: Today (Calendar) — with live clock/day Dial
+      // (1) REDO: Today (Calendar) — real 24-hour Solar Dot-Dial from calendar.js
       const evs = (homeData.today && homeData.today.events) || [];
       const rems = (homeData.today && homeData.today.reminders) || [];
       const totalToday = evs.length + rems.length;
       const todayRow = el("div", "ds-hm-vis-row");
-      const dialBox = el("div", "ds-hm-vis-box"); dialBox.append(mkDialSvg(totalToday));
+      const dialBox = el("div", "ds-hm-vis-box"); dialBox.append(mkCalendarDialCanvas(evs));
       const todayTxt = el("div", "ds-hm-card-body");
       if (evs.length || rems.length) {
         for (const e of evs.slice(0, 3)) {
@@ -1648,7 +1771,7 @@ html.ds-frameless #app {
       todayRow.append(dialBox, todayTxt);
       cards.append(mkWidgetCard("Today", totalToday ? `${totalToday}` : "Clear", "", todayRow, "today"));
 
-      // (2) REDO: Health & Gym — with concentric activity rings visual
+      // (2) REDO: Health & Gym — 130% larger concentric activity rings visual
       const ready = vitalsData && vitalsData.readiness;
       const wkDone = (gymData && Number(gymData.week || 0)) || 0;
       const wkTarget = (gymData && Number(gymData.target || 4)) || 4;
@@ -1662,7 +1785,7 @@ html.ds-frameless #app {
       healthRow.append(ringBox, hTxt);
       cards.append(mkWidgetCard("Health & Gym", ready ? `${ready}%` : (gymData && gymData.linked ? "Gym" : "Setup"), ready ? "ds-pill-good" : "", healthRow, "health"));
 
-      // (3) REDO + CONDENSE ATLAS: Vantage — simplified globe + top 3 Briefing items + Atlas pill
+      // (3) REDO + CONDENSE ATLAS: Vantage — real ThetaGlobe + top 3 Briefing items + Atlas pill
       const vLvl = (vantagePage && vantagePage.level) || "green";
       const vColor = vLvl === "red" ? "#ff453a" : vLvl === "orange" ? "#ff9f0a" : "#34c759";
       const vCls = vLvl === "red" ? "ds-pill-bad" : vLvl === "orange" ? "ds-pill-warn" : "ds-pill-good";
@@ -1672,7 +1795,7 @@ html.ds-frameless #app {
       const vWrap = el("div", null);
       vWrap.style.cssText = "display:flex;flex-direction:column;gap:8px;flex:1;min-width:0;";
       const vTopRow = el("div", "ds-hm-vis-row");
-      const gBox = el("div", "ds-hm-vis-box"); gBox.append(mkGlobeSvg(vColor));
+      const gBox = el("div", "ds-hm-vis-box"); gBox.append(mkVantageGlobeCanvas(vantagePage, vColor));
       const vSum = el("div", "ds-hm-card-body");
       const briefItems = (vantagePage && Array.isArray(vantagePage.brief) ? vantagePage.brief : []).slice(0, 3);
       if (briefItems.length) {
@@ -1689,18 +1812,28 @@ html.ds-frameless #app {
       vWrap.append(vTopRow);
       cards.append(mkWidgetCard("Vantage", vantagePage && vantagePage.configured ? `● ${vLvl.toUpperCase()}` : "● GREEN", vCls, vWrap, "vantage", atlasPill));
 
-      // (4) REDO: Spending & Travel — with mini spending bar chart visual
+      // (4) REDO: Spending & Travel — real user spending chart from /api/habits
       const habRow = el("div", "ds-hm-vis-row");
       const spendObj = (habData && habData.spending) || {};
+      const monthsArr = Array.isArray(spendObj.months) ? spendObj.months : [];
+      const curM = monthsArr[0] || null;
       const barBox = el("div", "ds-hm-vis-box");
-      barBox.append(mkSpendBarsSvg(Array.isArray(spendObj.series) ? spendObj.series : null));
+      barBox.append(mkRealSpendSvg(spendObj));
       const habTxt = el("div", "ds-hm-card-body");
-      habTxt.append(
-        el("strong", null, spendObj.headline || spendObj.month_total || "Monthly pacing"),
-        el("span", null, spendObj.note || "Track spending trends, recurring bills & trips.")
-      );
+      if (curM && curM.total != null) {
+        const topCats = Object.entries(curM.cats || {}).slice(0, 2).map(([k, v]) => `${k} $${Math.round(v)}`).join(" · ");
+        habTxt.append(
+          el("strong", null, `$${Number(curM.total).toLocaleString(undefined, { maximumFractionDigits: 0 })} this month`),
+          el("span", null, topCats || `${monthsArr.length} months tracked`)
+        );
+      } else {
+        habTxt.append(
+          el("strong", null, spendObj.connected ? "$0 this month" : "Connect Bank"),
+          el("span", null, "Link your bank in Apps to visualize real monthly spend & trips.")
+        );
+      }
       habRow.append(barBox, habTxt);
-      cards.append(mkWidgetCard("Spending & Travel", spendObj.badge || "Pacing", "", habRow, "money"));
+      cards.append(mkWidgetCard("Spending & Travel", curM ? curM.month : (spendObj.connected ? "Live" : "Setup"), curM ? "ds-pill-good" : "", habRow, "money"));
 
       // (5) REDO: Library & Lookup — poster of currently watching, else blank poster
       const libItems = (libData && Array.isArray(libData.items) ? libData.items : []);
@@ -1761,25 +1894,66 @@ html.ds-frameless #app {
       }
       cards.append(mkWidgetCard("Shop & Found", found.length ? `${found.length} saved` : "Shop", "", shBody, "shop"));
 
-      // (9) KEEP: Top Stories (News)
-      const news = homeData.news || [];
-      const nwBody = el("div", "ds-hm-card-body");
-      if (news.length) {
-        for (const st of news.slice(0, 2)) {
-          nwBody.append(el("span", null, "• " + String(st.title || "").slice(0, 52)));
+      // (9) KEEP + ROLLING STORIES: Top Stories (News) — rolling story titles & images
+      if (_newsRollTimer) { clearInterval(_newsRollTimer); _newsRollTimer = null; }
+      const news = (homeData.news || []).slice(0, 8);
+      let newsIdx = 0, newsPaused = false;
+      const nwWrap = el("div", null);
+      nwWrap.style.cssText = "display:flex;flex-direction:column;justify-content:space-between;gap:8px;flex:1;min-width:0;";
+      const nwRoll = el("div", "ds-hm-news-roll");
+      const nwDots = el("div", "ds-hm-news-dots");
+      const paintStory = () => {
+        nwRoll.replaceChildren();
+        nwDots.replaceChildren();
+        if (!news.length) {
+          nwRoll.append(el("div", "ds-hm-card-body", "Today's tagged headlines & Modular Pane reader."));
+          return;
         }
-      } else {
-        nwBody.append(el("span", null, "Today's tagged headlines & Modular Pane reader."));
-      }
-      const nwCard = mkWidgetCard("Top Stories", news.length ? `${news.length}` : "News", "", nwBody, "home");
+        const st = news[newsIdx % news.length];
+        const thumb = el("div", "ds-hm-news-thumb");
+        if (st.image) {
+          const im = document.createElement("img");
+          im.src = st.image; im.alt = ""; im.loading = "lazy";
+          im.onerror = () => thumb.replaceChildren(document.createTextNode((st.source || "NEWS").slice(0, 6)));
+          thumb.append(im);
+        } else {
+          thumb.append(document.createTextNode((st.source || "NEWS").slice(0, 6)));
+        }
+        const txt = el("div", "ds-hm-card-body");
+        txt.append(
+          el("strong", null, String(st.title || "Top Story").slice(0, 74)),
+          el("span", null, [st.source || "News", st.tag || st.category].filter(Boolean).join(" · "))
+        );
+        nwRoll.append(thumb, txt);
+        for (let i = 0; i < Math.min(6, news.length); i++) {
+          nwDots.append(el("span", i === (newsIdx % Math.min(6, news.length)) ? "on" : ""));
+        }
+      };
+      paintStory();
+      nwWrap.append(nwRoll, nwDots);
+      const nwCard = mkWidgetCard("Top Stories", news.length ? `${news.length}` : "News", "", nwWrap, "home");
+      nwCard.addEventListener("mouseenter", () => { newsPaused = true; });
+      nwCard.addEventListener("mouseleave", () => { newsPaused = false; });
       nwCard.addEventListener("click", ev => {
         ev.stopPropagation();
-        if (news.length && news[0].url && DESK.matches && T.openModular) {
-          T.openModular({ url: news[0].url });
+        const curSt = news.length ? news[newsIdx % news.length] : null;
+        if (curSt && curSt.url && DESK.matches && T.openModular) {
+          T.openModular({ url: curSt.url });
         } else {
-          sendFromHome("Give me a quick brief of today's top stories.");
+          sendFromHome(curSt ? `Summarize this story: "${curSt.title}"` : "Give me a quick brief of today's top stories.");
         }
       }, true);
+      if (news.length > 1 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        _newsRollTimer = setInterval(() => {
+          if (newsPaused || !nwRoll.isConnected) return;
+          nwRoll.classList.add("fading");
+          setTimeout(() => {
+            newsIdx = (newsIdx + 1) % news.length;
+            paintStory();
+            nwRoll.classList.remove("fading");
+          }, 260);
+        }, 4500);
+      }
       cards.append(nwCard);
 
       stage.append(cards);
