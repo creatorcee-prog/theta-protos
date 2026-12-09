@@ -28,7 +28,7 @@
   const style = document.createElement("style");
   style.textContent = `
 #ds-rail, #ds-modular, #ds-chat-resizer, #ds-mod-resizer, #ds-titlebar { display: none; }
-/* Cinematic camera-pan transition: Home pans up while the clicked page fades & slides in from below */
+/* Cinematic camera-pan transition: Home pans up while the clicked widget's page fades & slides in from below */
 #home {
   transition: opacity 280ms ease, transform 340ms cubic-bezier(.22, 1, .36, 1);
 }
@@ -41,14 +41,32 @@ html.ds-home-fading #home {
   from { opacity: 0; transform: translateY(56px); }
   to   { opacity: 1; transform: translateY(0); }
 }
-html.ds-camera-pan .sheet.full:not([hidden]),
-html.ds-camera-pan.ds-chat-page #chat {
+html.ds-camera-pan .sheet.full:not([hidden]) {
   animation: dsCameraPanIn 360ms cubic-bezier(.22, 1, .36, 1) both !important;
 }
+/* Chat-send transition: Home widgets smoothly fade out in place and lead directly into the main Chat */
+#ds-home-widgets .ds-hm-stage {
+  transition: opacity 240ms ease, transform 240ms ease;
+}
+html.ds-chat-fadeout #ds-home-widgets .ds-hm-stage {
+  opacity: 0 !important;
+  transform: scale(0.985) !important;
+  pointer-events: none !important;
+}
+@keyframes dsChatFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+html.ds-chat-fadein #chat {
+  animation: dsChatFadeIn 260ms ease both !important;
+}
 @media (prefers-reduced-motion: reduce) {
-  #home, html.ds-home-fading #home { transition: none !important; transform: none !important; }
+  #home, html.ds-home-fading #home,
+  #ds-home-widgets .ds-hm-stage, html.ds-chat-fadeout #ds-home-widgets .ds-hm-stage {
+    transition: none !important; transform: none !important;
+  }
   html.ds-camera-pan .sheet.full:not([hidden]),
-  html.ds-camera-pan.ds-chat-page #chat { animation: none !important; }
+  html.ds-chat-fadein #chat { animation: none !important; }
 }
 #ds-home-widgets {
   display: flex;
@@ -1479,6 +1497,24 @@ html.ds-frameless #app {
     }, 170);
   }
 
+  function fadeWidgetsToChat(afterFn) {
+    const rm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (rm) {
+      if (afterFn) afterFn();
+      return;
+    }
+    const root = document.documentElement;
+    root.classList.add("ds-chat-fadeout");
+    setTimeout(() => {
+      root.classList.add("ds-chat-fadein");
+      if (afterFn) afterFn();
+      setTimeout(() => {
+        root.classList.remove("ds-chat-fadeout");
+        root.classList.remove("ds-chat-fadein");
+      }, 300);
+    }, 230);
+  }
+
   // ---- Shared Inline Workspace Dropdown (used by Home + Chat "No Workspace" button)
   const wsPop = el("div", "ds-ws-pop");
   wsPop.setAttribute("role", "menu");
@@ -1816,7 +1852,7 @@ html.ds-frameless #app {
     const sendFromHome = prompt => {
       const text = String(prompt || "").trim();
       if (!text) return;
-      fadeFromHome(() => {
+      fadeWidgetsToChat(() => {
         if (DESK.matches) goCenter("chat");
         else if (T.go) T.go("chat");
         setTimeout(() => {
@@ -2162,7 +2198,7 @@ html.ds-frameless #app {
       plusBtn.setAttribute("aria-label", "Attach a photo or file");
       plusBtn.append(mkIcon(["M12 5v14", "M5 12h14"]));
       plusBtn.addEventListener("click", () => {
-        fadeFromHome(() => {
+        fadeWidgetsToChat(() => {
           if (DESK.matches) goCenter("chat");
           else if (T.go) T.go("chat");
           setTimeout(() => { const a = $("c-add"); if (a) a.click(); }, 60);
@@ -2210,7 +2246,7 @@ html.ds-frameless #app {
       voiceBtn.setAttribute("aria-label", "Dictate");
       voiceBtn.append(mkIcon(["M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z", "M5 11a7 7 0 0 0 14 0", "M12 18v3"]));
       voiceBtn.addEventListener("click", () => {
-        fadeFromHome(() => {
+        fadeWidgetsToChat(() => {
           if (DESK.matches) goCenter("chat");
           else if (T.go) T.go("chat");
           setTimeout(() => { const m = $("c-mic"); if (m) m.click(); }, 60);
