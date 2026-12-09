@@ -1368,7 +1368,12 @@
   };
   paintThink();
   const spaceBtn = $("c-space-btn");
-  if (spaceBtn) spaceBtn.addEventListener("click", () => { if (window.Theta && Theta.go) Theta.go("workspaces"); else go(Object.assign({}, cur(), {sheet: "projects"})); });
+  if (spaceBtn) spaceBtn.addEventListener("click", e => {
+    e.stopPropagation();
+    if (window.Theta && Theta.openWorkspacePicker) Theta.openWorkspacePicker(spaceBtn);
+    else if (window.Theta && Theta.go) Theta.go("workspaces");
+    else go(Object.assign({}, cur(), {sheet: "projects"}));
+  });
   requestAnimationFrame(renderLater);  // messages still queued from before a reload
   const queue = []; // photos waiting in the composer: {blob, view, type}
   function sizeTa() {

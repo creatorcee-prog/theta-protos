@@ -116,7 +116,7 @@ html.qm-home-has-bg #home {
 .ds-hm-wx b { color: var(--text); font-weight: 600; }
 .ds-hm-cards {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 .ds-hm-card {
@@ -125,8 +125,8 @@ html.qm-home-has-bg #home {
   flex-direction: column;
   justify-content: flex-start;
   gap: 10px;
-  min-height: 162px;
-  padding: 16px 16px 14px;
+  min-height: 154px;
+  padding: 15px 15px 13px;
   border-radius: 16px;
   background: #141418;
   border: 1px solid rgba(255, 255, 255, .07);
@@ -140,6 +140,65 @@ html.qm-home-has-bg #home {
   background: #1a1a20;
   border-color: rgba(79, 211, 255, .34);
   transform: translateY(-2px);
+}
+.ds-hm-vis-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+.ds-hm-vis-box {
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.ds-hm-poster {
+  width: 48px; height: 70px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, .12);
+  background: linear-gradient(160deg, #1b1b22, #0d0d11);
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  padding: 4px;
+  font-size: 9px; line-height: 1.25; color: rgba(255, 255, 255, .42);
+  flex: none;
+}
+.ds-hm-poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ds-hm-atlas-btn {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px; border-radius: 999px;
+  background: rgba(79, 211, 255, .12); border: 1px solid rgba(79, 211, 255, .28);
+  color: var(--accent, #4fd3ff); font-size: 10.5px; font-weight: 600;
+  cursor: pointer;
+}
+.ds-hm-atlas-btn:hover { background: rgba(79, 211, 255, .22); }
+.ds-hm-pc-foot {
+  display: inline-flex; align-items: center; gap: 7px;
+  background: transparent; border: 0; padding: 4px 10px; border-radius: 999px;
+  font-size: 11.5px; color: rgba(255, 255, 255, .52); cursor: pointer;
+  transition: color .14s ease, background .14s ease;
+}
+.ds-hm-pc-foot:hover { color: #fff; background: rgba(255, 255, 255, .06); }
+.ds-hm-pc-dot { width: 6px; height: 6px; border-radius: 50%; background: #34c759; flex: none; }
+/* Inline Workspace Dropdown Popover (Home + Chat) */
+.ds-ws-pop {
+  position: fixed; z-index: 96; width: min(280px, 88vw); max-height: 55vh; overflow-y: auto;
+  background: #0d0d10; border: 1px solid rgba(255, 255, 255, .14); border-radius: 14px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .78); padding: 6px;
+}
+.ds-ws-pop[hidden] { display: none; }
+.ds-ws-sec { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 9px 4px; }
+.ds-ws-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; text-align: left; padding: 8px 10px; border-radius: 10px;
+  background: transparent; border: 0; color: var(--text); font-size: 13px; cursor: pointer;
+}
+.ds-ws-item:hover { background: rgba(255, 255, 255, .07); }
+.ds-ws-item.on { background: rgba(79, 211, 255, .14); color: var(--accent, #4fd3ff); font-weight: 600; }
+.ds-ws-item small { color: var(--muted); font-size: 11px; flex: none; }
+@media (max-width: 999px), (pointer: coarse) {
+  .ds-ws-item { min-height: 44px; padding: 10px 12px; }
 }
 .ds-hm-card-top {
   display: flex;
@@ -783,13 +842,12 @@ html.ds-frameless #app {
   topGroup.append(orbBtn);
 
   const RAIL_ITEMS = [
-    ["home", "Home", "Home · Dashboard & News", ["M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"]],
+    ["home", "Home", "Home · Dashboard & Widgets", ["M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"]],
     ["workspaces", "Workspaces", "Workspaces · Projects & files", ["M4 8.5h16v10a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5z", "M6 5.5h12", "M8 3h8"]],
     ["health", "Health", "Health · Vitals & Garage Gym", ["M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z", "M8 12h2l1-2 2 4 1-2h2"]],
-    ["vantage", "Vantage", "Vantage · World & local alerts", ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", "M12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9z", "M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"]],
+    ["vantage", "Vantage", "Vantage · World, Atlas & alerts", ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", "M12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9z", "M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"]],
     ["today", "Today", "Today · Calendar & reminders", ["M5 6.5h14a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7.5a1 1 0 0 1 1-1z", "M4 10.5h16", "M8.5 4v4", "M15.5 4v4"]],
     ["workers", "Workers", "Workers · Background routines", ["M12 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M5 20c0-3.3 3.1-5.5 7-5.5s7 2.2 7 5.5"]],
-    ["apps", "Apps", "Apps · Connected accounts", ["M7 4.5l2.5 2.5L7 9.5 4.5 7z", "M17 4l3 5h-6z", "M7 14a2.8 2.8 0 1 1 0 5.6A2.8 2.8 0 0 1 7 14z", "M14.2 14.2h5.6v5.6h-5.6z"]],
   ];
   const railBtns = {};
   let vantageDot = null;
@@ -1283,6 +1341,199 @@ html.ds-frameless #app {
     }, 190);
   }
 
+  // ---- Shared Inline Workspace Dropdown (used by Home + Chat "No Workspace" button)
+  const wsPop = el("div", "ds-ws-pop");
+  wsPop.setAttribute("role", "menu");
+  wsPop.setAttribute("aria-label", "Select workspace");
+  wsPop.hidden = true;
+  document.body.append(wsPop);
+  let wsAnchor = null;
+  let activeWsId = LS.get("activeWsId", "");
+  let activeWsName = LS.get("activeWsName", "No Workspace");
+
+  function syncWorkspaceLabels() {
+    const lbl = activeWsName || "No Workspace";
+    const chatLbl = $("c-space-name");
+    if (chatLbl) chatLbl.textContent = lbl;
+    const hmLbl = $("ds-hm-space-lbl");
+    if (hmLbl) hmLbl.textContent = lbl;
+  }
+
+  function closeWsPop(restore = false) {
+    if (wsPop.hidden) return;
+    wsPop.hidden = true;
+    if (wsAnchor) {
+      wsAnchor.setAttribute("aria-expanded", "false");
+      if (restore) wsAnchor.focus();
+    }
+  }
+
+  async function openWorkspacePicker(anchorBtn) {
+    if (!anchorBtn) return;
+    if (!wsPop.hidden && wsAnchor === anchorBtn) { closeWsPop(false); return; }
+    wsAnchor = anchorBtn;
+    const r = anchorBtn.getBoundingClientRect();
+    wsPop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 288)) + "px";
+    wsPop.style.bottom = Math.max(12, window.innerHeight - r.top + 8) + "px";
+    wsPop.style.top = "auto";
+    wsPop.replaceChildren(el("div", "ds-ws-sec", "Loading workspaces…"));
+    wsPop.hidden = false;
+    anchorBtn.setAttribute("aria-haspopup", "menu");
+    anchorBtn.setAttribute("aria-expanded", "true");
+
+    const wsData = await T.api("/api/workspaces").catch(() => null);
+    const list = (wsData && wsData.workspaces) || [];
+    wsPop.replaceChildren();
+    wsPop.append(el("div", "ds-ws-sec", "Workspaces & Artifacts"));
+
+    const addRow = (id, name, sub, onPick) => {
+      const b = el("button", "ds-ws-item" + (id === activeWsId ? " on" : ""));
+      b.type = "button";
+      b.setAttribute("role", "menuitemradio");
+      b.setAttribute("aria-checked", String(id === activeWsId));
+      b.append(el("span", null, name), el("small", null, id === activeWsId ? "✓" : (sub || "")));
+      b.addEventListener("click", () => {
+        closeWsPop(true);
+        onPick();
+      });
+      wsPop.append(b);
+    };
+
+    addRow("", "No Workspace", "General", () => {
+      activeWsId = "";
+      activeWsName = "No Workspace";
+      LS.set("activeWsId", "");
+      LS.set("activeWsName", "No Workspace");
+      syncWorkspaceLabels();
+    });
+
+    for (const w of list) {
+      const c = w.counts || {};
+      const sub = `${c.files || 0}f · ${c.artifacts || 0}a`;
+      addRow(String(w.id || w.name), w.name || "Untitled", sub, () => {
+        activeWsId = String(w.id || w.name);
+        activeWsName = w.name || "Untitled";
+        LS.set("activeWsId", activeWsId);
+        LS.set("activeWsName", activeWsName);
+        syncWorkspaceLabels();
+        if (T.toast) T.toast("Workspace: " + activeWsName);
+      });
+    }
+
+    const mgr = el("button", "ds-ws-item");
+    mgr.type = "button";
+    mgr.setAttribute("role", "menuitem");
+    mgr.style.borderTop = "1px solid rgba(255,255,255,.08)";
+    mgr.style.marginTop = "4px";
+    mgr.append(el("span", null, "Open Workspaces & Artifacts…"), el("small", null, "↗"));
+    mgr.addEventListener("click", () => {
+      closeWsPop(false);
+      fadeFromHome(() => goCenter("workspaces"));
+    });
+    wsPop.append(mgr);
+  }
+  T.openWorkspacePicker = openWorkspacePicker;
+  document.addEventListener("click", e => {
+    if (!wsPop.hidden && !wsPop.contains(e.target) && (!wsAnchor || (e.target !== wsAnchor && !wsAnchor.contains(e.target)))) closeWsPop(false);
+  });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !wsPop.hidden) closeWsPop(true); });
+
+  // ---- Mini SVG Visual Builders for Redo Widgets ----------------------------
+  function svgEl(tag, attrs) {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, String(v));
+    return n;
+  }
+  function mkDialSvg(eventCount) {
+    const s = svgEl("svg", { viewBox: "0 0 64 64", width: "54", height: "54", "aria-hidden": "true" });
+    s.append(svgEl("circle", { cx: 32, cy: 32, r: 27, fill: "rgba(255,255,255,.03)", stroke: "rgba(255,255,255,.14)", "stroke-width": 2 }));
+    // Hour ticks
+    for (let i = 0; i < 12; i++) {
+      const a = (i * 30 - 90) * Math.PI / 180;
+      const r1 = i % 3 === 0 ? 21 : 23;
+      s.append(svgEl("line", {
+        x1: (32 + r1 * Math.cos(a)).toFixed(1), y1: (32 + r1 * Math.sin(a)).toFixed(1),
+        x2: (32 + 26 * Math.cos(a)).toFixed(1), y2: (32 + 26 * Math.sin(a)).toFixed(1),
+        stroke: i % 3 === 0 ? "rgba(255,255,255,.45)" : "rgba(255,255,255,.18)", "stroke-width": i % 3 === 0 ? 1.8 : 1.1, "stroke-linecap": "round"
+      }));
+    }
+    // Event arc indicator
+    if (eventCount > 0) {
+      const dash = Math.min(115, 24 + eventCount * 16);
+      s.append(svgEl("circle", { cx: 32, cy: 32, r: 27, fill: "none", stroke: "#4fd3ff", "stroke-width": 2.4, "stroke-dasharray": `${dash} 200`, "stroke-linecap": "round", transform: "rotate(-65 32 32)" }));
+    }
+    // Live clock hands
+    const now = new Date();
+    const hAng = (((now.getHours() % 12) + now.getMinutes() / 60) * 30 - 90) * Math.PI / 180;
+    const mAng = (now.getMinutes() * 6 - 90) * Math.PI / 180;
+    s.append(
+      svgEl("line", { x1: 32, y1: 32, x2: (32 + 13 * Math.cos(hAng)).toFixed(1), y2: (32 + 13 * Math.sin(hAng)).toFixed(1), stroke: "#fff", "stroke-width": 2.4, "stroke-linecap": "round" }),
+      svgEl("line", { x1: 32, y1: 32, x2: (32 + 19 * Math.cos(mAng)).toFixed(1), y2: (32 + 19 * Math.sin(mAng)).toFixed(1), stroke: "#4fd3ff", "stroke-width": 1.6, "stroke-linecap": "round" }),
+      svgEl("circle", { cx: 32, cy: 32, r: 2.5, fill: "#4fd3ff" })
+    );
+    return s;
+  }
+  function mkHealthRingsSvg(pct1, pct2) {
+    const s = svgEl("svg", { viewBox: "0 0 64 64", width: "54", height: "54", "aria-hidden": "true" });
+    const ring = (r, pct, col) => {
+      const c = 2 * Math.PI * r;
+      const fill = Math.max(0.08, Math.min(1, pct)) * c;
+      s.append(
+        svgEl("circle", { cx: 32, cy: 32, r, fill: "none", stroke: "rgba(255,255,255,.10)", "stroke-width": 5 }),
+        svgEl("circle", { cx: 32, cy: 32, r, fill: "none", stroke: col, "stroke-width": 5, "stroke-dasharray": `${fill.toFixed(1)} ${c.toFixed(1)}`, "stroke-linecap": "round", transform: "rotate(-90 32 32)" })
+      );
+    };
+    ring(25, pct1, "#ff375f");
+    ring(17.5, pct2, "#34c759");
+    ring(10, Math.min(1, (pct1 + pct2) / 2), "#4fd3ff");
+    return s;
+  }
+  function mkGlobeSvg(levelColor) {
+    const s = svgEl("svg", { viewBox: "0 0 64 64", width: "54", height: "54", "aria-hidden": "true" });
+    s.append(
+      svgEl("circle", { cx: 32, cy: 32, r: 24, fill: "rgba(79,211,255,.05)", stroke: levelColor, "stroke-width": 1.8 }),
+      svgEl("ellipse", { cx: 32, cy: 32, rx: 11, ry: 24, fill: "none", stroke: "rgba(255,255,255,.22)", "stroke-width": 1.2 }),
+      svgEl("line", { x1: 8, y1: 32, x2: 56, y2: 32, stroke: "rgba(255,255,255,.22)", "stroke-width": 1.2 }),
+      svgEl("path", { d: "M12 21 Q32 26 52 21", fill: "none", stroke: "rgba(255,255,255,.16)", "stroke-width": 1.1 }),
+      svgEl("path", { d: "M12 43 Q32 38 52 43", fill: "none", stroke: "rgba(255,255,255,.16)", "stroke-width": 1.1 }),
+      svgEl("circle", { cx: 24, cy: 26, r: 2.5, fill: levelColor }),
+      svgEl("circle", { cx: 40, cy: 35, r: 2, fill: "#4fd3ff" })
+    );
+    return s;
+  }
+  function mkSpendBarsSvg(vals) {
+    const s = svgEl("svg", { viewBox: "0 0 64 48", width: "56", height: "44", "aria-hidden": "true" });
+    const bars = (vals && vals.length) ? vals.slice(-6) : [28, 42, 35, 58, 46, 38];
+    const mx = Math.max(1, ...bars);
+    bars.forEach((v, i) => {
+      const h = Math.max(6, Math.round((v / mx) * 38));
+      const x = 4 + i * 10;
+      const isLast = i === bars.length - 1;
+      s.append(svgEl("rect", {
+        x, y: 44 - h, width: 6, height: h, rx: 3,
+        fill: isLast ? "#4fd3ff" : "rgba(255,255,255,.24)"
+      }));
+    });
+    return s;
+  }
+  function mkMiniMatrixCanvas() {
+    const cv = document.createElement("canvas");
+    cv.width = 96; cv.height = 96;
+    cv.style.cssText = "width:52px;height:52px;display:block;border-radius:10px;";
+    cv.setAttribute("aria-hidden", "true");
+    const g = cv.getContext("2d");
+    if (g && window.ThetaMatrix) {
+      const hue = (window.ThetaOrb && window.ThetaOrb.look && window.ThetaOrb.look.hue) || 195;
+      window.ThetaMatrix.mini(g, 48, 48, 40, 2.0, { state: "idle", hue, alpha: 1 });
+    } else if (g) {
+      for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) {
+        g.fillStyle = (r === 2 && c === 2) ? "#fff" : "rgba(79,211,255,.55)";
+        g.beginPath(); g.arc(16 + c * 16, 16 + r * 16, (r === 2 && c === 2) ? 4 : 2.5, 0, Math.PI * 2); g.fill();
+      }
+    }
+    return cv;
+  }
+
   async function renderHomeWidgets() {
     if (!hwWrap) return;
     const sendFromHome = prompt => {
@@ -1303,7 +1554,7 @@ html.ds-frameless #app {
     };
     const openWidget = target => {
       fadeFromHome(() => {
-        if (target === "live" || target === "approvals") {
+        if (target === "live" || target === "approvals" || target === "agent-edit") {
           if (T.open) T.open(target);
         } else {
           goCenter(target);
@@ -1312,16 +1563,19 @@ html.ds-frameless #app {
     };
     if (T.state && !T.state.authed) return;
     try {
-      const [homeData, vantageData, vitalsData, gymData, wsData, pcData] = await Promise.all([
+      const [homeData, vantagePage, vitalsData, gymData, pcData, libData, habData, botsData] = await Promise.all([
         T.api("/api/home").catch(() => null),
-        T.api("/api/vantage/level").catch(() => null),
+        T.api("/api/vantage/page").catch(() => null),
         T.api("/api/vitals?days=1").catch(() => null),
         T.api("/api/gym").catch(() => null),
-        T.api("/api/workspaces").catch(() => null),
         T.api("/api/desktop/status").catch(() => null),
+        T.api("/api/library").catch(() => null),
+        T.api("/api/habits").catch(() => null),
+        T.api("/api/bots").catch(() => null),
       ]);
       if (!homeData) return;
       hwWrap.replaceChildren();
+      syncWorkspaceLabels();
 
       const stage = el("div", "ds-hm-stage");
 
@@ -1342,141 +1596,206 @@ html.ds-frameless #app {
         wx.append(b, document.createTextNode(`${w.condition || ""}${hiLo}`));
         meta.append(wx);
       }
+      if (homeData.approvals && homeData.approvals > 0) {
+        const apPill = el("button", "ds-hm-pill");
+        apPill.type = "button";
+        const d = el("span", "ds-hm-pill-dot"); d.style.background = "#ff9f0a";
+        apPill.append(d, document.createTextNode(`${homeData.approvals} waiting for you`));
+        apPill.addEventListener("click", () => openWidget("approvals"));
+        meta.append(apPill);
+      }
       if (meta.childNodes.length) hero.append(meta);
       stage.append(hero);
 
-      // 2. 4 compact rounded widget cards (click any -> Home fades into that page)
+      // 2. All 9 curated Home widgets (6 visual Redos + 3 Keeps)
       const cards = el("div", "ds-hm-cards");
-      const mkWidgetCard = (title, badgeText, badgeCls, bodyNodes, target) => {
+      const mkWidgetCard = (title, badgeText, badgeCls, contentNode, target, extraHeaderNode) => {
         const c = el("button", "ds-hm-card");
         c.type = "button";
         const top = el("div", "ds-hm-card-top");
         top.append(el("div", "ds-hm-card-t", title));
-        if (badgeText) top.append(el("span", "ds-hm-card-badge" + (badgeCls ? " " + badgeCls : ""), badgeText));
-        const body = el("div", "ds-hm-card-body");
-        for (const n of bodyNodes) body.append(n);
-        c.append(top, body);
+        const rightTop = el("div", null);
+        rightTop.style.cssText = "display:inline-flex;align-items:center;gap:6px;flex:none;";
+        if (extraHeaderNode) rightTop.append(extraHeaderNode);
+        if (badgeText) rightTop.append(el("span", "ds-hm-card-badge" + (badgeCls ? " " + badgeCls : ""), badgeText));
+        top.append(rightTop);
+        c.append(top, contentNode);
         c.addEventListener("click", () => openWidget(target));
         return c;
       };
 
-      // Card 1: Today's Schedule
+      // (1) REDO: Today (Calendar) — with live clock/day Dial
       const evs = (homeData.today && homeData.today.events) || [];
       const rems = (homeData.today && homeData.today.reminders) || [];
       const totalToday = evs.length + rems.length;
-      const todayBody = [];
+      const todayRow = el("div", "ds-hm-vis-row");
+      const dialBox = el("div", "ds-hm-vis-box"); dialBox.append(mkDialSvg(totalToday));
+      const todayTxt = el("div", "ds-hm-card-body");
       if (evs.length || rems.length) {
         for (const e of evs.slice(0, 3)) {
           const li = el("div", "ds-hm-card-li");
           li.append(el("span", null, e.title || "Event"), el("span", null, e.when || ""));
-          todayBody.push(li);
+          todayTxt.append(li);
         }
-        for (const r of rems.slice(0, Math.max(0, 3 - todayBody.length))) {
+        for (const r of rems.slice(0, Math.max(0, 3 - evs.slice(0, 3).length))) {
           const li = el("div", "ds-hm-card-li");
-          li.append(el("span", null, (r.text || "Reminder").slice(0, 36)), el("span", null, r.when || ""));
-          todayBody.push(li);
+          li.append(el("span", null, (r.text || "Reminder").slice(0, 30)), el("span", null, r.when || ""));
+          todayTxt.append(li);
         }
       } else {
-        todayBody.push(el("span", null, "Clear schedule — no upcoming events or reminders today."));
+        todayTxt.append(el("span", null, "Clear schedule today."));
       }
-      cards.append(mkWidgetCard("Today", totalToday ? `${totalToday}` : "Clear", "", todayBody, "today"));
+      todayRow.append(dialBox, todayTxt);
+      cards.append(mkWidgetCard("Today", totalToday ? `${totalToday}` : "Clear", "", todayRow, "today"));
 
-      // Card 2: Health & Garage Gym
+      // (2) REDO: Health & Gym — with concentric activity rings visual
       const ready = vitalsData && vitalsData.readiness;
-      const hBadge = ready ? `${ready}%` : (gymData && gymData.linked ? "Gym" : "Setup");
+      const wkDone = (gymData && Number(gymData.week || 0)) || 0;
+      const wkTarget = (gymData && Number(gymData.target || 4)) || 4;
+      const healthRow = el("div", "ds-hm-vis-row");
+      const ringBox = el("div", "ds-hm-vis-box");
+      ringBox.append(mkHealthRingsSvg(ready ? ready / 100 : 0.72, Math.min(1, wkDone / Math.max(1, wkTarget))));
+      const hTxt = el("div", "ds-hm-card-body");
       const hTitle = (gymData && gymData.today) ? gymData.today : (vitalsData && vitalsData.line) ? vitalsData.line : "Apple Health & Gym";
-      const hSub = (gymData && gymData.linked)
-        ? (gymData.plan || `Week: ${gymData.week || 0}/${gymData.target || 4} sessions`)
-        : "Track sleep, steps, workouts & meds.";
-      cards.append(mkWidgetCard("Health & Gym", hBadge, ready ? "ds-pill-good" : "", [
-        el("strong", null, hTitle),
-        el("span", null, hSub),
-      ], "health"));
+      const hSub = (gymData && gymData.linked) ? (gymData.plan || `Week: ${wkDone}/${wkTarget} sessions`) : "Connect Apple Health or Garage Gym.";
+      hTxt.append(el("strong", null, hTitle), el("span", null, hSub));
+      healthRow.append(ringBox, hTxt);
+      cards.append(mkWidgetCard("Health & Gym", ready ? `${ready}%` : (gymData && gymData.linked ? "Gym" : "Setup"), ready ? "ds-pill-good" : "", healthRow, "health"));
 
-      // Card 3: Vantage
-      const vLvl = (vantageData && vantageData.level) || "green";
+      // (3) REDO + CONDENSE ATLAS: Vantage — simplified globe + top 3 Briefing items + Atlas pill
+      const vLvl = (vantagePage && vantagePage.level) || "green";
+      const vColor = vLvl === "red" ? "#ff453a" : vLvl === "orange" ? "#ff9f0a" : "#34c759";
       const vCls = vLvl === "red" ? "ds-pill-bad" : vLvl === "orange" ? "ds-pill-warn" : "ds-pill-good";
-      const vVal = vLvl === "red" ? "High alert active" : vLvl === "orange" ? "Elevated watch" : "All clear near you";
-      cards.append(mkWidgetCard(
-        "Vantage",
-        vantageData && vantageData.configured ? `● ${vLvl.toUpperCase()}` : "Off",
-        vCls,
-        [el("strong", null, vVal), el("span", null, "Local world picture, quakes, weather & markets.")],
-        "vantage"
-      ));
-
-      // Card 4: PC · Brain (or Workspaces if PC tools disabled)
-      const wList = (wsData && wsData.workspaces) || [];
-      if (pcData && pcData.enabled) {
-        const gpu = pcData.gpu || {};
-        const vramTxt = (gpu.vram_used_gb != null && gpu.vram_total_gb != null)
-          ? `${gpu.vram_used_gb}/${Math.round(gpu.vram_total_gb)}G`
-          : (pcData.ollama_running ? "Online" : "Standby");
-        const loaded = (pcData.loaded_models && pcData.loaded_models[0]) || null;
-        const pcVal = loaded ? loaded.name.split("/").pop() : (pcData.ollama_running ? "Ollama ready (idle)" : "PC online");
-        const pcSub = (pcData.companion && pcData.companion.state === "working" && pcData.companion.label)
-          ? `Active: ${pcData.companion.label}`
-          : "Watch or control your PC live.";
-        cards.append(mkWidgetCard("PC · Brain", vramTxt, pcData.ollama_running ? "ds-pill-good" : "", [
-          el("strong", null, pcVal),
-          el("span", null, pcSub),
-        ], "live"));
+      const atlasPill = el("span", "ds-hm-atlas-btn", "Atlas ↗");
+      atlasPill.setAttribute("role", "button");
+      atlasPill.addEventListener("click", ev => { ev.stopPropagation(); openWidget("atlas"); });
+      const vWrap = el("div", null);
+      vWrap.style.cssText = "display:flex;flex-direction:column;gap:8px;flex:1;min-width:0;";
+      const vTopRow = el("div", "ds-hm-vis-row");
+      const gBox = el("div", "ds-hm-vis-box"); gBox.append(mkGlobeSvg(vColor));
+      const vSum = el("div", "ds-hm-card-body");
+      const briefItems = (vantagePage && Array.isArray(vantagePage.brief) ? vantagePage.brief : []).slice(0, 3);
+      if (briefItems.length) {
+        for (const bi of briefItems) {
+          vSum.append(el("span", null, "• " + String(bi.title || bi.detail || bi.kind || "Update").slice(0, 44)));
+        }
       } else {
-        const wBody = wList.length
-          ? wList.slice(0, 3).map(w => {
-              const li = el("div", "ds-hm-card-li");
-              const c = w.counts || {};
-              li.append(el("span", null, w.name || "Untitled"), el("span", null, `${c.files || 0}f`));
-              return li;
-            })
-          : [el("span", null, "Organize files, threads & artifacts.")];
-        cards.append(mkWidgetCard("Workspaces", `${wList.length}`, "", wBody, "workspaces"));
+        vSum.append(
+          el("strong", null, vLvl === "red" ? "High alert active" : vLvl === "orange" ? "Elevated watch" : "All clear near you"),
+          el("span", null, "No major briefing changes right now.")
+        );
       }
-      stage.append(cards);
+      vTopRow.append(gBox, vSum);
+      vWrap.append(vTopRow);
+      cards.append(mkWidgetCard("Vantage", vantagePage && vantagePage.configured ? `● ${vLvl.toUpperCase()}` : "● GREEN", vCls, vWrap, "vantage", atlasPill));
 
-      // 3. Compact secondary quick-widget pills (Workspaces, Approvals, Found, News)
-      const pills = el("div", "ds-hm-pills");
-      const mkPill = (dotColor, label, onClick) => {
-        const p = el("button", "ds-hm-pill"); p.type = "button";
-        const d = el("span", "ds-hm-pill-dot"); d.style.background = dotColor;
-        p.append(d, document.createTextNode(label));
-        p.addEventListener("click", onClick);
-        return p;
-      };
-      if (pcData && pcData.enabled) {
-        pills.append(mkPill("#8b7bff", `Workspaces (${wList.length})`, () => openWidget("workspaces")));
+      // (4) REDO: Spending & Travel — with mini spending bar chart visual
+      const habRow = el("div", "ds-hm-vis-row");
+      const spendObj = (habData && habData.spending) || {};
+      const barBox = el("div", "ds-hm-vis-box");
+      barBox.append(mkSpendBarsSvg(Array.isArray(spendObj.series) ? spendObj.series : null));
+      const habTxt = el("div", "ds-hm-card-body");
+      habTxt.append(
+        el("strong", null, spendObj.headline || spendObj.month_total || "Monthly pacing"),
+        el("span", null, spendObj.note || "Track spending trends, recurring bills & trips.")
+      );
+      habRow.append(barBox, habTxt);
+      cards.append(mkWidgetCard("Spending & Travel", spendObj.badge || "Pacing", "", habRow, "money"));
+
+      // (5) REDO: Library & Lookup — poster of currently watching, else blank poster
+      const libItems = (libData && Array.isArray(libData.items) ? libData.items : []);
+      const watching = libItems.find(x => /^(watching|reading|playing|in[ _-]?progress)$/i.test(String(x.status || ""))) || null;
+      const libRow = el("div", "ds-hm-vis-row");
+      const poster = el("div", "ds-hm-poster");
+      if (watching && (watching.poster || watching.image)) {
+        const img = document.createElement("img");
+        img.src = watching.poster || watching.image;
+        img.alt = watching.title || "Poster";
+        img.onerror = () => { poster.replaceChildren(document.createTextNode("Nothing Being Watched Currently")); };
+        poster.append(img);
+      } else {
+        poster.append(document.createTextNode("Nothing Being Watched Currently"));
       }
-      if (homeData.approvals && homeData.approvals > 0) {
-        pills.append(mkPill("#ff9f0a", `Waiting for you (${homeData.approvals})`, () => openWidget("approvals")));
+      const libTxt = el("div", "ds-hm-card-body");
+      if (watching) {
+        libTxt.append(
+          el("strong", null, watching.title || "Currently watching"),
+          el("span", null, `${watching.kind || "Media"} · ${watching.progress || watching.status || "Watching"}`)
+        );
+      } else {
+        libTxt.append(
+          el("strong", null, "Nothing Being Watched Currently"),
+          el("span", null, libItems.length ? `${libItems.length} saved in your Library.` : "Movies, TV, anime, books & games.")
+        );
       }
+      libRow.append(poster, libTxt);
+      cards.append(mkWidgetCard("Library", watching ? "Watching" : `${libItems.length}`, "", libRow, "library"));
+
+      // (6) REDO: Custom Agents — with live mini Quiet Matrix canvas
+      const botsArr = Array.isArray(botsData) ? botsData : ((botsData && (botsData.bots || botsData.agents)) || []);
+      const agRow = el("div", "ds-hm-vis-row");
+      const matBox = el("div", "ds-hm-vis-box"); matBox.append(mkMiniMatrixCanvas());
+      const agTxt = el("div", "ds-hm-card-body");
+      agTxt.append(
+        el("strong", null, botsArr.length > 1 ? `Theta + ${botsArr.length - 1} agents` : "Theta Matrix"),
+        el("span", null, "Customize personas, models & scoped tool permissions.")
+      );
+      agRow.append(matBox, agTxt);
+      cards.append(mkWidgetCard("Custom Agents", `${Math.max(1, botsArr.length)}`, "", agRow, "agent-edit"));
+
+      // (7) KEEP: Workers, Routines & Calls
+      const wkBody = el("div", "ds-hm-card-body");
+      wkBody.append(
+        el("strong", null, "Background Runner"),
+        el("span", null, "Scheduled routines, autonomous loops & phone call history.")
+      );
+      cards.append(mkWidgetCard("Workers & Calls", "Active", "ds-pill-good", wkBody, "workers"));
+
+      // (8) KEEP: Shop & Found For You
       const found = homeData.found || [];
+      const shBody = el("div", "ds-hm-card-body");
       if (found.length) {
-        pills.append(mkPill("#4fd3ff", `Found for you (${found.length})`, () => openWidget("shop")));
+        shBody.append(el("strong", null, found[0].title || "Saved find"), el("span", null, found[0].summary || found[0].price || "Tap to view saved finds & cart."));
+      } else {
+        shBody.append(el("strong", null, "Storefront & Saved Finds"), el("span", null, "Shopping list, cart & deals Theta finds for you."));
       }
+      cards.append(mkWidgetCard("Shop & Found", found.length ? `${found.length} saved` : "Shop", "", shBody, "shop"));
+
+      // (9) KEEP: Top Stories (News)
       const news = homeData.news || [];
+      const nwBody = el("div", "ds-hm-card-body");
       if (news.length) {
-        pills.append(mkPill("#34c759", `Top Stories (${news.length})`, () => {
-          const topStory = news[0];
-          if (topStory && topStory.url && DESK.matches && T.openModular) {
-            T.openModular({ url: topStory.url });
-          } else {
-            sendFromHome("Give me a quick brief of today's top stories.");
-          }
-        }));
+        for (const st of news.slice(0, 2)) {
+          nwBody.append(el("span", null, "• " + String(st.title || "").slice(0, 52)));
+        }
+      } else {
+        nwBody.append(el("span", null, "Today's tagged headlines & Modular Pane reader."));
       }
-      if (pills.childNodes.length) stage.append(pills);
+      const nwCard = mkWidgetCard("Top Stories", news.length ? `${news.length}` : "News", "", nwBody, "home");
+      nwCard.addEventListener("click", ev => {
+        ev.stopPropagation();
+        if (news.length && news[0].url && DESK.matches && T.openModular) {
+          T.openModular({ url: news[0].url });
+        } else {
+          sendFromHome("Give me a quick brief of today's top stories.");
+        }
+      }, true);
+      cards.append(nwCard);
+
+      stage.append(cards);
       hwWrap.append(stage);
 
-      // 4. Bottom centered nested composer shell (matches Chat's composer at Home width)
+      // 3. Bottom centered nested composer shell (matches Chat's composer at Home width)
       const dock = el("div", "ds-hm-dock");
       const shell = el("div", "ds-hm-comp-shell");
 
       const spBar = el("div", "ds-hm-space-bar");
       const spBtn = el("button", "ds-hm-space-btn");
       spBtn.type = "button";
-      const curSpaceName = ($("c-space-name") && $("c-space-name").textContent) || "No Workspace";
-      spBtn.append(document.createTextNode(curSpaceName + " ⌄"));
-      spBtn.addEventListener("click", () => openWidget("workspaces"));
+      const spLbl = el("span", null, activeWsName || "No Workspace");
+      spLbl.id = "ds-hm-space-lbl";
+      spBtn.append(spLbl, document.createTextNode(" ⌄"));
+      spBtn.addEventListener("click", e => { e.stopPropagation(); openWorkspacePicker(spBtn); });
       spBar.append(spBtn);
 
       const form = el("form", "ds-hm-comp");
@@ -1573,7 +1892,27 @@ html.ds-frameless #app {
         sendFromHome(val);
       });
       shell.append(spBar, form);
-      dock.append(shell, el("div", "ds-hm-foot", "Theta runs locally on your GPU and cloud providers · Click any widget or send a message"));
+
+      // 4. CONDENSED PC · Brain status line directly underneath the text box
+      const pcFoot = el("button", "ds-hm-pc-foot");
+      pcFoot.type = "button";
+      const pcDot = el("span", "ds-hm-pc-dot");
+      let pcLine = "PC · Brain: Standby · Watch PC ↗";
+      if (pcData && pcData.enabled) {
+        const gpu = pcData.gpu || {};
+        const vram = (gpu.vram_used_gb != null && gpu.vram_total_gb != null)
+          ? ` · ${gpu.vram_used_gb}/${Math.round(gpu.vram_total_gb)} GB` + (gpu.temp_c != null ? ` · ${gpu.temp_c}°C` : "")
+          : "";
+        const loaded = (pcData.loaded_models && pcData.loaded_models[0]) || null;
+        const stTxt = loaded ? loaded.name.split("/").pop() : (pcData.ollama_running ? "Ollama ready (idle)" : "PC online");
+        pcLine = `PC · Brain: ${stTxt}${vram} · Watch PC ↗`;
+      } else {
+        pcDot.style.background = "#8e8e93";
+      }
+      pcFoot.append(pcDot, document.createTextNode(pcLine));
+      pcFoot.addEventListener("click", () => openWidget("live"));
+
+      dock.append(shell, pcFoot);
       hwWrap.append(dock);
     } catch {}
   }
