@@ -20,7 +20,7 @@
   let chatW = Math.max(320, Math.min(620, Number(LS.get("chatW", 400)) || 400));
   let modOpen = LS.get("modOpen", false);
   let modW = Math.max(340, Math.min(760, Number(LS.get("modW", 460)) || 460));
-  let railExpanded = LS.get("railExpanded", false);
+  let railExpanded = LS.get("railExpanded", true);  // expanded desktop sidebar by default
   let modTab = LS.get("modTab", "browser");
   let lastUrl = LS.get("modUrl", "https://example.com");
 
@@ -83,6 +83,18 @@ html.qm-greet-solid .ds-hm-hello {
   -webkit-background-clip: initial !important;
   background-clip: initial !important;
   color: var(--qm-greet, #4fd3ff) !important;
+}
+/* Ambient gradient background everywhere when no photo wallpaper is active (composers stay solid dark) */
+html:not(.qm-home-has-bg) body,
+html:not(.qm-home-has-bg) #app,
+html:not(.qm-home-has-bg) #home,
+html:not(.qm-home-has-bg) #chat,
+html:not(.qm-home-has-bg) .sheet.full {
+  background-color: var(--qm-bg, #000000) !important;
+  background-image:
+    radial-gradient(ellipse 85% 58% at 50% -12%, color-mix(in srgb, var(--qm-btn, #4fd3ff) 12%, var(--qm-bg, #000000)), transparent 68%),
+    linear-gradient(180deg, color-mix(in srgb, var(--qm-bg, #000000) 88%, #141926) 0%, var(--qm-bg, #000000) 100%) !important;
+  background-attachment: fixed !important;
 }
 html.qm-home-has-bg body,
 html.qm-home-has-bg #app,
@@ -172,6 +184,11 @@ html.qm-home-has-bg .ds-hm-card:hover {
   display: grid;
   place-items: center;
 }
+.ds-hm-vis-box svg,
+.ds-hm-vis-box canvas {
+  flex: none;
+  display: block;
+}
 .ds-hm-poster {
   width: 96px; height: 140px;
   border-radius: 12px;
@@ -232,6 +249,15 @@ html.qm-home-has-bg .ds-hm-card:hover {
 .ds-ws-item:hover { background: rgba(255, 255, 255, .07); }
 .ds-ws-item.on { background: rgba(79, 211, 255, .14); color: var(--accent, #4fd3ff); font-weight: 600; }
 .ds-ws-item small { color: var(--muted); font-size: 11px; flex: none; }
+.ds-ws-row { display: flex; align-items: center; gap: 4px; width: 100%; }
+.ds-ws-row .ds-ws-item { flex: 1; min-width: 0; }
+.ds-ws-del {
+  width: 26px; height: 26px; min-width: 26px; border-radius: 7px; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; border: 0; color: rgba(255, 255, 255, .38);
+  font-size: 14px; line-height: 1; cursor: pointer;
+}
+.ds-ws-del:hover { background: rgba(255, 69, 58, .18); color: #ff6961; }
 @media (max-width: 999px), (pointer: coarse) {
   .ds-ws-item { min-height: 44px; padding: 10px 12px; }
 }
@@ -339,14 +365,17 @@ html.qm-home-has-bg .ds-hm-card:hover {
 .ds-hm-comp {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   background: #141418;
   border: 1px solid rgba(255, 255, 255, .09);
   border-radius: 16px;
-  padding: 13px 12px 7px 14px;
-  transition: border-color .16s ease;
+  padding: 12px 14px 10px 14px;
+  transition: border-color .16s ease, box-shadow .16s ease;
 }
-.ds-hm-comp:focus-within { border-color: rgba(255, 255, 255, .17); }
+.ds-hm-comp:focus-within {
+  border-color: rgba(79, 211, 255, .42);
+  box-shadow: 0 0 0 1px rgba(79, 211, 255, .18);
+}
 .ds-hm-ta {
   width: 100%;
   min-height: 22px;
@@ -354,8 +383,9 @@ html.qm-home-has-bg .ds-hm-card:hover {
   resize: none;
   background: transparent;
   border: 0;
-  outline: none;
+  outline: none !important;
   padding: 0;
+  margin: 0;
   color: #f5f5f7;
   font: 400 14px/1.42 inherit;
 }
@@ -373,10 +403,10 @@ html.qm-home-has-bg .ds-hm-card:hover {
   gap: 6px;
 }
 .ds-hm-ibtn {
-  width: 28px; height: 28px; min-width: 28px; min-height: 28px;
+  width: 30px; height: 30px; min-width: 30px; min-height: 30px;
   border-radius: 8px;
-  display: grid; place-items: center;
-  background: transparent; border: 0;
+  display: inline-flex; align-items: center; justify-content: center; line-height: 0;
+  background: transparent; border: 0; padding: 0;
   color: rgba(255, 255, 255, .68);
   cursor: pointer;
 }
@@ -578,7 +608,7 @@ html.ds-frameless #app {
   #home .home-composer, #home .home-modes, #home .topbar, #home .home-mid, #home .home-bottom { display: none !important; }
   #home { overflow-y: auto !important; overflow-x: hidden !important; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.15) transparent; }
 
-  /* Center Main Canvas: All Feature Sheets open INSIDE center canvas, leaving Chat + Rail visible */
+  /* Center Main Canvas: Native Desktop Feature Pages (replace narrow phone-column styling) */
   .sheet.full {
     position: fixed !important;
     top: var(--ds-top) !important; bottom: 0 !important;
@@ -590,6 +620,64 @@ html.ds-frameless #app {
     z-index: 16 !important;
   }
   .sheet.full .sheet-head .drawer-btn { display: none !important; }
+  .sheet.full .sheet-head {
+    max-width: none !important;
+    padding: 16px 32px !important;
+    min-height: 62px !important;
+    border-bottom: 1px solid rgba(255,255,255,.08) !important;
+    background: rgba(8, 8, 12, .52) !important;
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+  }
+  .sheet.full .sheet-head h2,
+  .sheet.full .sheet-head .st-title {
+    font-size: 20px !important;
+    font-weight: 650 !important;
+    letter-spacing: -0.02em !important;
+  }
+  .sheet.full .sheet-body {
+    max-width: 1120px !important;
+    width: 100% !important;
+    margin: 0 auto !important;
+    padding: 24px 36px 56px !important;
+  }
+  .sheet.full .group {
+    background: rgba(20, 20, 24, .78) !important;
+    border: 1px solid rgba(255, 255, 255, .08) !important;
+    border-radius: 16px !important;
+  }
+  /* Calendar: Desktop 2-column split (Dial left, Agenda/Month right) */
+  #calendar .sheet-body {
+    display: grid !important;
+    grid-template-columns: 360px minmax(0, 1fr) !important;
+    gap: 16px 28px !important;
+    align-items: start !important;
+  }
+  #calendar .cal-nav, #calendar .cal-seg, #calendar .cal-strip { grid-column: 1 / -1 !important; }
+  #calendar .cal-dial { grid-column: 1 !important; margin: 4px 0 !important; }
+  #calendar .cal-agenda, #calendar .cal-month, #calendar .cal-form { grid-column: 2 !important; }
+  /* Workspaces, Library, Shop, Vantage, Health, Workers, Habits: Native multi-column grids */
+  #projects .ws-list,
+  #projects .proj-grid {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)) !important;
+    gap: 14px !important;
+  }
+  #health .sheet-body,
+  #workers .sheet-body,
+  #habits .sheet-body,
+  #shop .sheet-body,
+  #library .sheet-body {
+    max-width: 1040px !important;
+  }
+  #vantage .vt-globe {
+    max-width: 520px !important;
+    margin: 12px auto !important;
+  }
+  #settings .sheet-body,
+  #settings-top .sheet-body {
+    max-width: 820px !important;
+  }
 
   /* Chat Panel (closed by default on Home; opens as full page when navigated to, or docked when toggled) */
   #chat, html.wide #chat, html.wide.sb-open #chat {
@@ -1422,7 +1510,8 @@ html.ds-frameless #app {
     wsPop.replaceChildren();
     wsPop.append(el("div", "ds-ws-sec", "Workspaces & Artifacts"));
 
-    const addRow = (id, name, sub, onPick) => {
+    const addRow = (id, name, sub, onPick, deletable = false) => {
+      const wrap = el("div", "ds-ws-row");
       const b = el("button", "ds-ws-item" + (id === activeWsId ? " on" : ""));
       b.type = "button";
       b.setAttribute("role", "menuitemradio");
@@ -1432,7 +1521,33 @@ html.ds-frameless #app {
         closeWsPop(true);
         onPick();
       });
-      wsPop.append(b);
+      wrap.append(b);
+      if (deletable && id) {
+        const del = el("button", "ds-ws-del", "×");
+        del.type = "button";
+        del.title = `Delete ${name}`;
+        del.setAttribute("aria-label", `Delete workspace ${name}`);
+        del.addEventListener("click", async ev => {
+          ev.stopPropagation();
+          try {
+            const resp = await T.http("/api/workspaces/" + encodeURIComponent(id), { method: "DELETE" });
+            if (!resp.ok) throw new Error("delete failed");
+            if (activeWsId === id) {
+              activeWsId = "";
+              activeWsName = "No Workspace";
+              LS.set("activeWsId", "");
+              LS.set("activeWsName", "No Workspace");
+              syncWorkspaceLabels();
+            }
+            wrap.remove();
+            if (T.toast) T.toast(`Deleted "${name}"`);
+          } catch {
+            if (T.toast) T.toast("Couldn't delete workspace.");
+          }
+        });
+        wrap.append(del);
+      }
+      wsPop.append(wrap);
     };
 
     addRow("", "No Workspace", "General", () => {
@@ -1441,7 +1556,7 @@ html.ds-frameless #app {
       LS.set("activeWsId", "");
       LS.set("activeWsName", "No Workspace");
       syncWorkspaceLabels();
-    });
+    }, false);
 
     for (const w of list) {
       const c = w.counts || {};
@@ -1453,7 +1568,7 @@ html.ds-frameless #app {
         LS.set("activeWsName", activeWsName);
         syncWorkspaceLabels();
         if (T.toast) T.toast("Workspace: " + activeWsName);
-      });
+      }, true);
     }
 
     const mgr = el("button", "ds-ws-item");
@@ -1608,6 +1723,7 @@ html.ds-frameless #app {
 
   function mkHealthRingsSvg(pct1, pct2) {
     const s = svgEl("svg", { viewBox: "0 0 64 64", width: "124", height: "124", "aria-hidden": "true" });
+    s.style.cssText = "width:124px;height:124px;display:block;flex:none;";
     const ring = (r, pct, col) => {
       const c = 2 * Math.PI * r;
       const fill = Math.max(0.08, Math.min(1, pct)) * c;
@@ -1626,6 +1742,7 @@ html.ds-frameless #app {
   function mkRealSpendSvg(spendObj) {
     const months = (spendObj && Array.isArray(spendObj.months) ? spendObj.months : []).slice(0, 6).reverse();
     const s = svgEl("svg", { viewBox: "0 0 84 64", width: "136", height: "108", "aria-hidden": "true" });
+    s.style.cssText = "width:136px;height:108px;display:block;flex:none;";
     if (!months.length) {
       // Honest empty-state baseline bars when no bank/spending data is connected yet
       [12, 18, 14, 22, 16, 20].forEach((h, i) => {

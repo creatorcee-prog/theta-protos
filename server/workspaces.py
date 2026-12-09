@@ -77,15 +77,33 @@ def ensure_tables():
     wcols = {r[1] for r in db._conn().execute("PRAGMA table_info(workspaces)").fetchall()}
     if "agent_id" not in wcols:  # which agent runs the workspace (owner, Dec 3); older rows are Theta's
         db._conn().execute("ALTER TABLE workspaces ADD COLUMN agent_id TEXT NOT NULL DEFAULT 'theta'")
+    if "archived" not in wcols:
+        db._conn().execute("ALTER TABLE workspaces ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
+
+
+ARCHIVE_AFTER_SECONDS = 7 * 86400  # auto-archive workspaces after 1 week of inactivity
+
+
+def archive_stale(now=None):
+    """Archive workspaces untouched for >= 7 days. Returns count archived."""
+    ensure_tables()
+    cutoff = (time.time() if now is None else float(now)) - ARCHIVE_AFTER_SECONDS
+    cur = db._conn().execute(
+        "UPDATE workspaces SET archived = 1 WHERE archived = 0 AND updated_at < ?",
+        (cutoff,),
+    )
+    return cur.rowcount or 0
 
 
 # ---------------------------------------------------------------- row shapes
 
 def _ws(row):
+    keys = row.keys()
     return {"id": row["id"], "name": row["name"], "instructions": row["instructions"],
             "memory": json.loads(row["memory_json"] or "[]"), "default_effort": row["default_effort"],
             "created_at": row["created_at"], "updated_at": row["updated_at"],
-            **_agent_of(row["agent_id"] if "agent_id" in row.keys() else "theta")}
+            "archived": bool(row["archived"]) if "archived" in keys else False,
+            **_agent_of(row["agent_id"] if "agent_id" in keys else "theta")}
 
 
 def _agent_of(agent_id):
@@ -183,9 +201,18 @@ def create_workspace(name, instructions="", default_effort="Balanced", agent_id=
     return _get_ws(ws_id)
 
 
-def list_workspaces():
-    ensure_tables()
-    rows = db._conn().execute("SELECT * FROM workspaces ORDER BY updated_at DESC").fetchall()
+def list_workspaces(include_archived=False):
+    archive_stale()
+    if include_archived:
+        rows = db._conn().execute("SELECT * FROM workspaces ORDER BY updated_at DESC").fetchall()
+    else:
+        rows = db._conn().execute("SELECT * FROM workspaces WHERE archived = 0 ORDER BY updated_at DESC").fetchall()
+    return [_ws(r) for r in rows]
+
+
+def archived_workspaces():
+    archive_stale()
+    rows = db._conn().execute("SELECT * FROM workspaces WHERE archived = 1 ORDER BY updated_at DESC").fetchall()
     return [_ws(r) for r in rows]
 
 
@@ -199,7 +226,7 @@ def update_workspace(ws_id, name=None, instructions=None, default_effort=None, a
         ws["instructions"] = str(instructions or "")[:4000]
     if default_effort in EFFORTS:
         ws["default_effort"] = default_effort
-    db._conn().execute("UPDATE workspaces SET name = ?, instructions = ?, default_effort = ?, agent_id = ?, updated_at = ? WHERE id = ?",
+    db._conn().execute("UPDATE workspaces SET name = ?, instructions = ?, default_effort = ?, agent_id = ?, archived = 0, updated_at = ? WHERE id = ?",
                        (ws["name"], ws["instructions"], ws["default_effort"], ws["agent_id"], time.time(), ws["id"]))
     return _get_ws(ws["id"])
 
@@ -1152,7 +1179,7 @@ def route(req, start):
                 d["threads"] = c.execute("SELECT COUNT(*) FROM workspace_threads WHERE workspace_id = ?",
                                          (w["id"],)).fetchone()[0]
                 out.append(d)
-            return respond_json(start, {"workspaces": out})
+            return respond_json(start, {"workspaces": out, "archived": archived_workspaces()})
         if m == "POST":
             b = _body(req)
             try:

@@ -1196,23 +1196,26 @@ html, body, #app, #home, #chat, .sheet.full, .sheet.full > .sheet-body, .setting
   display: flex !important;
   flex-direction: column !important;
   align-items: stretch !important;
-  gap: 14px !important;
+  gap: 12px !important;
   background: #141418 !important;
   border: 1px solid rgba(255, 255, 255, .09) !important;
   border-radius: 16px !important;
   box-shadow: none !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  padding: 13px 12px 7px 14px !important;
+  padding: 12px 14px 10px 14px !important;
 }
 #chat .composer:focus-within {
-  border-color: rgba(255, 255, 255, .17) !important;
+  border-color: rgba(79, 211, 255, .42) !important;
+  box-shadow: 0 0 0 1px rgba(79, 211, 255, .18) !important;
 }
 #chat .composer .c-field { width: 100% !important; gap: 4px !important; }
 #chat .composer .c-row { width: 100% !important; align-items: center !important; }
 #chat .composer textarea {
   width: 100% !important;
   padding: 0 !important;
+  margin: 0 !important;
+  outline: none !important;
   font-size: 14px !important;
   line-height: 1.42 !important;
   color: #f5f5f7 !important;
@@ -1237,10 +1240,14 @@ html, body, #app, #home, #chat, .sheet.full, .sheet.full > .sheet-body, .setting
 }
 #chat .composer .c-btn.plus,
 #chat .composer .c-btn.mic {
-  width: 28px !important;
-  height: 28px !important;
-  min-width: 28px !important;
-  min-height: 28px !important;
+  width: 30px !important;
+  height: 30px !important;
+  min-width: 30px !important;
+  min-height: 30px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  line-height: 0 !important;
   border-radius: 8px !important;
   background: transparent !important;
   border: 0 !important;
