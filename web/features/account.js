@@ -447,11 +447,16 @@
   ];
   const HOME_BG_PRESETS = [
     ["None", ""],
-    ["Alpine Night", "/static/backgrounds/alpine-night.jpg"],
-    ["Obsidian Waves", "/static/backgrounds/obsidian-waves.jpg"],
-    ["Deep Cosmos", "/static/backgrounds/deep-cosmos.jpg"],
-    ["Desert Dusk", "/static/backgrounds/desert-dusk.jpg"],
+    ["Amber Glass", "/static/backgrounds/amber-glass.jpg"],
+    ["Cobalt Silk", "/static/backgrounds/cobalt-silk.jpg"],
+    ["Prism Ribbon", "/static/backgrounds/prism-ribbon.jpg"],
+    ["Komodo Sunset", "/static/backgrounds/komodo-sunset.jpg"],
+    ["Moonlit Coast", "/static/backgrounds/moonlit-lighthouse.jpg"],
+    ["Moraine Lake", "/static/backgrounds/moraine-lake.jpg"],
+    ["Seljalandsfoss", "/static/backgrounds/seljalandsfoss.jpg"],
+    ["Nordic Shore", "/static/backgrounds/nordic-coast.jpg"],
   ];
+  const VALID_BG_URLS = new Set(HOME_BG_PRESETS.map(p => p[1]).filter(Boolean));
   function normHex(s) {
     let v = String(s || "").trim();
     if (!v.startsWith("#")) v = "#" + v;
@@ -486,7 +491,7 @@
       r.removeProperty("--qm-greet");
       root.classList.remove("qm-greet-solid");
     }
-    if (homeImg && (homeImg.startsWith("data:image/") || homeImg.startsWith("/static/backgrounds/"))) {
+    if (homeImg && (homeImg.startsWith("data:image/") || VALID_BG_URLS.has(homeImg))) {
       r.setProperty("--qm-home-bg-img", `url("${homeImg.replace(/"/g, "")}")`);
       root.classList.add("qm-home-has-bg");
     } else {

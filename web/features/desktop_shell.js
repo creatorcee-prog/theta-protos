@@ -708,7 +708,7 @@ html.ds-frameless #app {
     max-width: 820px !important;
   }
 
-  /* Chat Panel (closed by default on Home; opens as full page when navigated to, or docked when toggled) */
+  /* Chat Panel (closed by default on Home; fades smoothly in/out as a full canvas page) */
   #chat, html.wide #chat, html.wide.sb-open #chat {
     position: absolute !important;
     top: 0 !important; bottom: 0 !important;
@@ -717,9 +717,20 @@ html.ds-frameless #app {
     width: var(--ds-chat-w) !important;
     border-left: 1px solid rgba(255,255,255,.08) !important;
     z-index: 12 !important;
-    background: var(--bg) !important;
+    display: flex !important;
+    transition: opacity 280ms cubic-bezier(.22, 1, .36, 1), transform 280ms cubic-bezier(.22, 1, .36, 1), visibility 280ms !important;
   }
-  html.ds-chat-closed:not(.ds-chat-page) #chat { display: none !important; }
+  html.ds-chat-closed:not(.ds-chat-page) #chat {
+    left: 0 !important;
+    right: var(--ds-mod-w) !important;
+    width: auto !important;
+    border-left: 0 !important;
+    z-index: 15 !important;
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+    transform: translateY(12px) !important;
+  }
   html.ds-chat-page #chat, html.ds-chat-page.wide #chat, html.ds-chat-page.wide.sb-open #chat {
     display: flex !important;
     left: 0 !important;
@@ -727,6 +738,13 @@ html.ds-frameless #app {
     width: auto !important;
     border-left: 0 !important;
     z-index: 15 !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+    transform: translateY(0) !important;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #chat, html.wide #chat, html.wide.sb-open #chat { transition: none !important; transform: none !important; }
   }
   html.ds-chat-page #chat .thread,
   html.ds-chat-page #chat .composer-wrap > * {
@@ -921,19 +939,28 @@ html.ds-frameless #app {
     LS.set("railExpanded", railExpanded);
   }
 
-  // ---- Navigation helper (cleanly switches center canvas; Chat is its own page)
-  function goCenter(page) {
+  // ---- Navigation helper (cleanly switches center canvas; Chat fades smoothly in & out)
+  function _enterChatNow() {
+    const openSheets = document.querySelectorAll(".sheet.full:not([hidden])");
+    if (openSheets.length) {
+      if (history.state && history.state.sheet) history.replaceState({ v: "chat" }, "", location.href);
+      openSheets.forEach(s => { s.hidden = true; });
+    }
+    chatPage = true;
+    applyLayout();
+    if (T.go) T.go("chat");
+    markRail("chat");
+  }
+
+  function goCenter(page, opts) {
     closeDrawerPop();
     if (page === "chat") {
-      const openSheets = document.querySelectorAll(".sheet.full:not([hidden])");
-      if (openSheets.length) {
-        if (history.state && history.state.sheet) history.replaceState({ v: "chat" }, "", location.href);
-        openSheets.forEach(s => { s.hidden = true; });
+      const fromHome = !chatPage && !document.querySelector(".sheet.full:not([hidden])");
+      if (fromHome && !(opts && opts.immediate) && typeof fadeWidgetsToChat === "function") {
+        fadeWidgetsToChat(() => _enterChatNow());
+        return;
       }
-      chatPage = true;
-      applyLayout();
-      if (T.go) T.go("chat");
-      markRail("chat");
+      _enterChatNow();
       return;
     }
     chatPage = false;
@@ -1853,7 +1880,7 @@ html.ds-frameless #app {
       const text = String(prompt || "").trim();
       if (!text) return;
       fadeWidgetsToChat(() => {
-        if (DESK.matches) goCenter("chat");
+        if (DESK.matches) goCenter("chat", { immediate: true });
         else if (T.go) T.go("chat");
         setTimeout(() => {
           const inp = $("c-text"), form = $("composer");
@@ -2199,7 +2226,7 @@ html.ds-frameless #app {
       plusBtn.append(mkIcon(["M12 5v14", "M5 12h14"]));
       plusBtn.addEventListener("click", () => {
         fadeWidgetsToChat(() => {
-          if (DESK.matches) goCenter("chat");
+          if (DESK.matches) goCenter("chat", { immediate: true });
           else if (T.go) T.go("chat");
           setTimeout(() => { const a = $("c-add"); if (a) a.click(); }, 60);
         });
@@ -2247,7 +2274,7 @@ html.ds-frameless #app {
       voiceBtn.append(mkIcon(["M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z", "M5 11a7 7 0 0 0 14 0", "M12 18v3"]));
       voiceBtn.addEventListener("click", () => {
         fadeWidgetsToChat(() => {
-          if (DESK.matches) goCenter("chat");
+          if (DESK.matches) goCenter("chat", { immediate: true });
           else if (T.go) T.go("chat");
           setTimeout(() => { const m = $("c-mic"); if (m) m.click(); }, 60);
         });

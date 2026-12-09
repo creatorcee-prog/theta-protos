@@ -1212,7 +1212,7 @@ html, body, #app, #home, #chat, .sheet.full, #ds-rail, #ds-titlebar, #drawer {
   #chat .item .meta-row,
   #chat .item .msgbar,
   #chat .item .srcs {
-    opacity: .35;
+    opacity: .42;
     transition: opacity .16s ease;
   }
   #chat .item:hover .meta-row,
@@ -1222,6 +1222,112 @@ html, body, #app, #home, #chat, .sheet.full, #ds-rail, #ds-titlebar, #drawer {
   #chat .item:focus-within .msgbar {
     opacity: 1;
   }
+}
+/* ChatGPT-inspired Chat cards, proactive action pills, citation chips, code blocks & action bar buttons */
+#chat .actions {
+  gap: 8px !important;
+  margin-top: 6px !important;
+}
+#chat .act {
+  padding: 8px 15px !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, .07) !important;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, .12) !important;
+  color: #f2f2f7 !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, transform .12s ease !important;
+}
+#chat .act:hover {
+  background: rgba(255, 255, 255, .14) !important;
+  border-color: rgba(255, 255, 255, .24) !important;
+}
+#chat .act:active { transform: scale(.97) !important; }
+#chat .actions.used .act.picked {
+  background: rgba(79, 211, 255, .14) !important;
+  border-color: rgba(79, 211, 255, .45) !important;
+  color: #fff !important;
+}
+#chat .task,
+#chat .sys {
+  background: rgba(24, 24, 28, .82) !important;
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, .10) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .32) !important;
+}
+#chat .msgbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 4px;
+}
+#chat .msgbar button {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: rgba(255, 255, 255, .58);
+  transition: background .14s ease, color .14s ease;
+}
+#chat .msgbar button:hover {
+  background: rgba(255, 255, 255, .09);
+  color: #fff;
+}
+#chat .srcs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+#chat .srcs a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, .07) !important;
+  border: 1px solid rgba(255, 255, 255, .11) !important;
+  color: rgba(245, 245, 247, .82) !important;
+  font-size: 12px !important;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background .14s ease, border-color .14s ease, color .14s ease;
+}
+#chat .srcs a:hover {
+  background: rgba(255, 255, 255, .14) !important;
+  border-color: rgba(255, 255, 255, .24) !important;
+  color: #fff !important;
+}
+#chat .msg pre {
+  background: rgba(14, 14, 18, .90) !important;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, .10) !important;
+  border-radius: 14px !important;
+  padding: 14px 16px !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .28);
+}
+#chat .msg code {
+  background: rgba(255, 255, 255, .08) !important;
+  border: 1px solid rgba(255, 255, 255, .09) !important;
+  border-radius: 6px !important;
+  padding: 1px 6px !important;
+}
+#chat .msg pre code {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+}
+#chat .jump {
+  background: rgba(24, 24, 28, .88) !important;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, .14) !important;
+  color: #f5f5f7 !important;
 }
 /* Antigravity-exact nested composer shell (wins over all legacy .composer / .c-btn rules) */
 #chat .composer-shell {
