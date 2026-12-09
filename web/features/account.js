@@ -445,6 +445,13 @@
     ["Emerald", "#3ddc84"],
     ["Amber", "#ffb84d"],
   ];
+  const HOME_BG_PRESETS = [
+    ["None", ""],
+    ["Alpine Night", "/static/backgrounds/alpine-night.jpg"],
+    ["Obsidian Waves", "/static/backgrounds/obsidian-waves.jpg"],
+    ["Deep Cosmos", "/static/backgrounds/deep-cosmos.jpg"],
+    ["Desert Dusk", "/static/backgrounds/desert-dusk.jpg"],
+  ];
   function normHex(s) {
     let v = String(s || "").trim();
     if (!v.startsWith("#")) v = "#" + v;
@@ -479,7 +486,7 @@
       r.removeProperty("--qm-greet");
       root.classList.remove("qm-greet-solid");
     }
-    if (homeImg && homeImg.startsWith("data:image/")) {
+    if (homeImg && (homeImg.startsWith("data:image/") || homeImg.startsWith("/static/backgrounds/"))) {
       r.setProperty("--qm-home-bg-img", `url("${homeImg.replace(/"/g, "")}")`);
       root.classList.add("qm-home-has-bg");
     } else {
@@ -637,7 +644,40 @@
     }
     itop.append(itxt, ictrl);
     imgRow.append(itop);
-    if (cur.homeImg) {
+
+    // Built-in Quiet Matrix default background presets
+    const bgGrid = el("div");
+    bgGrid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;";
+    for (const [label, url] of HOME_BG_PRESETS) {
+      const active = (cur.homeImg || "") === url;
+      const tile = el("button");
+      tile.type = "button";
+      tile.setAttribute("aria-pressed", String(active));
+      tile.style.cssText = `display:flex;flex-direction:column;gap:4px;padding:0;border-radius:10px;overflow:hidden;background:#0a0a0c;border:2px solid ${active ? "var(--qm-btn, #4fd3ff)" : "rgba(255,255,255,.12)"};cursor:pointer;text-align:left;`;
+      const prevBox = el("div");
+      prevBox.style.cssText = "height:50px;width:100%;background-size:cover;background-position:center;";
+      if (url) {
+        prevBox.style.backgroundImage = `linear-gradient(180deg, rgba(0,0,0,.15), rgba(0,0,0,.35)), url("${url}")`;
+      } else {
+        prevBox.style.background = cur.bg || "#000000";
+      }
+      const cap = el("span", null, label);
+      cap.style.cssText = "padding:4px 6px 5px;font-size:11px;font-weight:500;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
+      tile.append(prevBox, cap);
+      tile.addEventListener("click", () => {
+        try {
+          if (url) localStorage.setItem("theta:qm_home_bg_img", url);
+          else localStorage.removeItem("theta:qm_home_bg_img");
+        } catch (e) {}
+        applyThemeColors();
+        T.toast(url ? `Background: ${label}` : "Home background cleared.");
+        renderThemeColors(page);
+      });
+      bgGrid.append(tile);
+    }
+    imgRow.append(bgGrid);
+
+    if (cur.homeImg && cur.homeImg.startsWith("data:image/")) {
       const thumb = el("div");
       thumb.style.cssText = "height:72px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background-size:cover;background-position:center;";
       thumb.style.backgroundImage = `linear-gradient(180deg, rgba(0,0,0,.35), rgba(0,0,0,.55)), url("${cur.homeImg.replace(/"/g, "")}")`;
