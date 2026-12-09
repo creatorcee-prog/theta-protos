@@ -15,7 +15,8 @@
     get(k, d) { try { const v = localStorage.getItem("ds_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) { try { localStorage.setItem("ds_" + k, JSON.stringify(v)); } catch {} }
   };
-  let chatOpen = LS.get("chatOpen", true);
+  let chatOpen = false;  // Chat is a page in the drawer/rail, never open by default on Home
+  let chatPage = false;  // True when viewing Chat as the active full center page on Desktop
   let chatW = Math.max(320, Math.min(620, Number(LS.get("chatW", 400)) || 400));
   let modOpen = LS.get("modOpen", false);
   let modW = Math.max(340, Math.min(760, Number(LS.get("modW", 460)) || 460));
@@ -76,6 +77,18 @@ html.ds-home-fading #home {
   background-clip: text;
   color: transparent;
   width: fit-content;
+}
+html.qm-greet-solid .ds-hm-hello {
+  background: none !important;
+  -webkit-background-clip: initial !important;
+  background-clip: initial !important;
+  color: var(--qm-greet, #4fd3ff) !important;
+}
+html.qm-home-has-bg #home {
+  background-image: linear-gradient(180deg, rgba(0, 0, 0, .50) 0%, rgba(0, 0, 0, .72) 100%), var(--qm-home-bg-img) !important;
+  background-size: cover !important;
+  background-position: center !important;
+  background-attachment: fixed !important;
 }
 .ds-hm-sub {
   font-size: clamp(26px, 3.6vw, 42px);
@@ -192,7 +205,7 @@ html.ds-home-fading #home {
   color: #fff;
 }
 .ds-hm-pill-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
-/* Bottom centered pill prompt bar (Gemini-style) */
+/* Bottom centered Antigravity nested composer shell (matches Chat composer at Home width) */
 .ds-hm-dock {
   width: 100%;
   display: flex;
@@ -201,47 +214,97 @@ html.ds-home-fading #home {
   gap: 8px;
   padding-top: 4px;
 }
-.ds-hm-form {
+.ds-hm-comp-shell {
   width: 100%;
   max-width: 780px;
+  background: #0b0b0e;
+  border: 1px solid rgba(255, 255, 255, .08);
+  border-radius: 20px;
+  padding: 0 5px 5px 5px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .55);
+}
+.ds-hm-space-bar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 56px;
-  padding: 7px 10px 7px 22px;
-  border-radius: 999px;
+  padding: 9px 11px 8px;
+}
+.ds-hm-space-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border: 0;
+  color: rgba(255, 255, 255, .54);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 1px 4px;
+  cursor: pointer;
+}
+.ds-hm-space-btn:hover { color: rgba(255, 255, 255, .86); }
+.ds-hm-comp {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   background: #141418;
-  border: 1px solid rgba(255, 255, 255, .10);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
-  transition: border-color .16s ease, background .16s ease;
+  border: 1px solid rgba(255, 255, 255, .09);
+  border-radius: 16px;
+  padding: 13px 12px 7px 14px;
+  transition: border-color .16s ease;
 }
-.ds-hm-form:focus-within {
-  border-color: rgba(79, 211, 255, .42);
-  background: #17171c;
-}
-.ds-hm-input {
-  flex: 1;
-  min-width: 0;
+.ds-hm-comp:focus-within { border-color: rgba(255, 255, 255, .17); }
+.ds-hm-ta {
+  width: 100%;
+  min-height: 22px;
+  max-height: 160px;
+  resize: none;
   background: transparent;
   border: 0;
   outline: none;
+  padding: 0;
   color: #f5f5f7;
-  font: 400 15px/1.4 inherit;
+  font: 400 14px/1.42 inherit;
 }
-.ds-hm-input::placeholder { color: rgba(255, 255, 255, .40); }
-.ds-hm-act {
-  width: 38px; height: 38px; min-width: 38px; min-height: 38px;
-  border-radius: 50%;
+.ds-hm-ta::placeholder { color: rgba(255, 255, 255, .44); }
+.ds-hm-tbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0 0;
+}
+.ds-hm-left, .ds-hm-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ds-hm-ibtn {
+  width: 28px; height: 28px; min-width: 28px; min-height: 28px;
+  border-radius: 8px;
   display: grid; place-items: center;
   background: transparent; border: 0;
-  color: rgba(255, 255, 255, .64);
+  color: rgba(255, 255, 255, .68);
   cursor: pointer;
-  transition: background .14s ease, color .14s ease;
 }
-.ds-hm-act:hover { background: rgba(255, 255, 255, .08); color: #fff; }
-.ds-hm-act svg { width: 18px; height: 18px; }
+.ds-hm-ibtn:hover { background: rgba(255, 255, 255, .07); color: #fff; }
+.ds-hm-ibtn svg { width: 16px; height: 16px; }
+.ds-hm-mt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 0;
+  padding: 4px 6px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, .82);
+  cursor: pointer;
+}
+.ds-hm-mt:hover { background: rgba(255, 255, 255, .06); color: #fff; }
+.ds-hm-mt-eff { color: rgba(255, 255, 255, .42); font-weight: 400; }
 .ds-hm-send {
-  width: 38px; height: 38px; min-width: 38px; min-height: 38px;
+  width: 34px; height: 34px; min-width: 34px; min-height: 34px;
   border-radius: 50%;
   display: grid; place-items: center;
   background: var(--qm-btn, #4fd3ff);
@@ -251,7 +314,7 @@ html.ds-home-fading #home {
   transition: opacity .14s ease, transform .14s ease;
 }
 .ds-hm-send:hover { opacity: .92; transform: scale(1.03); }
-.ds-hm-send svg { width: 18px; height: 18px; }
+.ds-hm-send svg { width: 17px; height: 17px; }
 .ds-hm-foot {
   font-size: 11.5px;
   color: rgba(255, 255, 255, .34);
@@ -263,7 +326,8 @@ html.ds-home-fading #home {
 @media (max-width: 999px) {
   #ds-home-widgets { padding: 72px 16px calc(var(--sab, 0px) + 18px); min-height: 100%; }
   #home .home-mid, #home .home-composer, #home .home-modes, #home .home-bottom { display: none !important; }
-  .ds-hm-act, .ds-hm-send { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+  .ds-hm-ibtn, .ds-hm-send { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+  .ds-hm-mt, .ds-hm-space-btn { min-height: 44px; }
   .ds-hm-pill { min-height: 40px; }
 }
 .ds-news-grid {
@@ -432,7 +496,7 @@ html.ds-frameless #app {
   }
   .sheet.full .sheet-head .drawer-btn { display: none !important; }
 
-  /* Docked Right Chat Panel (positioned inside #app so bottom: 0 is always flush with window bottom) */
+  /* Chat Panel (closed by default on Home; opens as full page when navigated to, or docked when toggled) */
   #chat, html.wide #chat, html.wide.sb-open #chat {
     position: absolute !important;
     top: 0 !important; bottom: 0 !important;
@@ -443,7 +507,23 @@ html.ds-frameless #app {
     z-index: 12 !important;
     background: var(--bg) !important;
   }
-  html.ds-chat-closed #chat { display: none !important; }
+  html.ds-chat-closed:not(.ds-chat-page) #chat { display: none !important; }
+  html.ds-chat-page #chat, html.ds-chat-page.wide #chat, html.ds-chat-page.wide.sb-open #chat {
+    display: flex !important;
+    left: 0 !important;
+    right: var(--ds-mod-w) !important;
+    width: auto !important;
+    border-left: 0 !important;
+    z-index: 15 !important;
+  }
+  html.ds-chat-page #chat .thread,
+  html.ds-chat-page #chat .composer-wrap > * {
+    max-width: 780px !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    width: 100% !important;
+  }
+  html.ds-chat-page #ds-chat-resizer { display: none !important; }
 
   /* Drawer becomes a clean overlay panel right next to the 60px rail when toggled via More */
   #drawer {
@@ -606,14 +686,15 @@ html.ds-frameless #app {
   function applyLayout() {
     const root = document.documentElement;
     root.classList.toggle("ds-chat-closed", !chatOpen);
+    root.classList.toggle("ds-chat-page", chatPage);
     root.classList.toggle("ds-mod-open", modOpen);
     root.classList.toggle("ds-rail-wide", railExpanded);
-    const cw = chatOpen ? chatW : 0;
+    const cw = (chatOpen && !chatPage) ? chatW : 0;
     const mw = modOpen ? modW : 0;
     root.style.setProperty("--ds-chat-w", cw + "px");
     root.style.setProperty("--ds-mod-w", mw + "px");
     root.style.setProperty("--ds-right", (cw + mw) + "px");
-    if (chatRailBtn) { chatRailBtn.classList.toggle("on", chatOpen); chatRailBtn.setAttribute("aria-expanded", String(chatOpen)); }
+    if (chatRailBtn) { chatRailBtn.classList.toggle("on", chatPage || chatOpen); chatRailBtn.setAttribute("aria-expanded", String(chatPage || chatOpen)); }
     if (modRailBtn) { modRailBtn.classList.toggle("on", modOpen); modRailBtn.setAttribute("aria-expanded", String(modOpen)); }
     if (expandRailBtn) {
       const lbl = expandRailBtn.querySelector(".ds-rail-lbl");
@@ -628,9 +709,23 @@ html.ds-frameless #app {
     LS.set("railExpanded", railExpanded);
   }
 
-  // ---- Navigation helper (cleanly switches center canvas without touching Chat)
+  // ---- Navigation helper (cleanly switches center canvas; Chat is its own page)
   function goCenter(page) {
     closeDrawerPop();
+    if (page === "chat") {
+      const openSheets = document.querySelectorAll(".sheet.full:not([hidden])");
+      if (openSheets.length) {
+        if (history.state && history.state.sheet) history.replaceState({ v: "chat" }, "", location.href);
+        openSheets.forEach(s => { s.hidden = true; });
+      }
+      chatPage = true;
+      applyLayout();
+      if (T.go) T.go("chat");
+      markRail("chat");
+      return;
+    }
+    chatPage = false;
+    applyLayout();
     if (page === "home") {
       // Close any open full sheet so Home is revealed cleanly in the center canvas
       const openSheets = document.querySelectorAll(".sheet.full:not([hidden])");
@@ -741,10 +836,13 @@ html.ds-frameless #app {
 
   const chatRailBtn = el("button", "ds-rail-btn");
   chatRailBtn.type = "button";
-  chatRailBtn.dataset.tip = "Toggle Chat Panel (Ctrl+\\)";
-  chatRailBtn.setAttribute("aria-label", "Toggle Chat Panel");
+  chatRailBtn.dataset.tip = "Chat (Ctrl+\\)";
+  chatRailBtn.setAttribute("aria-label", "Chat");
   chatRailBtn.append(mkIcon(["M12 4c4.4 0 8 2.9 8 6.6s-3.6 6.6-8 6.6c-.9 0-1.8-.1-2.6-.3L5 19l1.1-3.4C4.8 14.4 4 12.6 4 10.6 4 6.9 7.6 4 12 4z"]), el("span", "ds-rail-lbl", "Chat"));
-  chatRailBtn.addEventListener("click", () => { chatOpen = !chatOpen; applyLayout(); });
+  chatRailBtn.addEventListener("click", () => {
+    if (chatPage) goCenter("home");
+    else goCenter("chat");
+  });
 
   const expandRailBtn = el("button", "ds-rail-btn");
   expandRailBtn.type = "button";
@@ -963,7 +1061,8 @@ html.ds-frameless #app {
 
   // ---- Real Search Modal (Ctrl+K) -------------------------------------------
   const PAGES = [
-    { id: "home", label: "Home", hint: "Main dashboard & Orb" },
+    { id: "home", label: "Home", hint: "Main dashboard & widgets" },
+    { id: "chat", label: "Chat", hint: "Talk with Theta" },
     { id: "workspaces", label: "Workspaces", hint: "Projects, files & artifacts" },
     { id: "health", label: "Health", hint: "Apple Health & Garage Gym" },
     { id: "vantage", label: "Vantage", hint: "Global & local situation picture" },
@@ -1094,11 +1193,22 @@ html.ds-frameless #app {
     }
   });
 
-  // Close drawer popover when clicking scrim or any drawer item on desktop
+  // Close drawer popover when clicking scrim or any drawer item on desktop; sync Chat page state
   document.addEventListener("click", e => {
     if (!DESK.matches) return;
     if (e.target.classList && e.target.classList.contains("drawer-scrim")) closeDrawerPop();
-    if (e.target.closest("#drawer button")) setTimeout(closeDrawerPop, 40);
+    const dBtn = e.target.closest("#drawer button");
+    if (dBtn) {
+      const pg = dBtn.dataset && dBtn.dataset.page;
+      if (pg === "chat" || dBtn.classList.contains("drawer-chat")) {
+        chatPage = true;
+        applyLayout();
+      } else if (pg) {
+        chatPage = false;
+        applyLayout();
+      }
+      setTimeout(closeDrawerPop, 40);
+    }
   });
 
   // Keep active icon synced on navigation
@@ -1179,8 +1289,8 @@ html.ds-frameless #app {
       const text = String(prompt || "").trim();
       if (!text) return;
       fadeFromHome(() => {
-        if (!DESK.matches && T.go) T.go("chat");
-        else if (!chatOpen) { chatOpen = true; applyLayout(); }
+        if (DESK.matches) goCenter("chat");
+        else if (T.go) T.go("chat");
         setTimeout(() => {
           const inp = $("c-text"), form = $("composer");
           if (inp && form) {
@@ -1357,23 +1467,91 @@ html.ds-frameless #app {
       if (pills.childNodes.length) stage.append(pills);
       hwWrap.append(stage);
 
-      // 4. Bottom centered Gemini-style prompt pill ("Enter a prompt for Theta")
+      // 4. Bottom centered nested composer shell (matches Chat's composer at Home width)
       const dock = el("div", "ds-hm-dock");
-      const form = el("form", "ds-hm-form");
-      const inp = el("input", "ds-hm-input");
-      inp.type = "text";
-      inp.placeholder = "Enter a prompt for Theta";
-      inp.setAttribute("aria-label", "Enter a prompt for Theta");
-      inp.autocomplete = "off";
+      const shell = el("div", "ds-hm-comp-shell");
 
-      const voiceBtn = el("button", "ds-hm-act");
+      const spBar = el("div", "ds-hm-space-bar");
+      const spBtn = el("button", "ds-hm-space-btn");
+      spBtn.type = "button";
+      const curSpaceName = ($("c-space-name") && $("c-space-name").textContent) || "No Workspace";
+      spBtn.append(document.createTextNode(curSpaceName + " ⌄"));
+      spBtn.addEventListener("click", () => openWidget("workspaces"));
+      spBar.append(spBtn);
+
+      const form = el("form", "ds-hm-comp");
+      const ta = el("textarea", "ds-hm-ta");
+      ta.rows = 1;
+      ta.placeholder = "Ask Theta";
+      ta.setAttribute("aria-label", "Ask Theta");
+      ta.addEventListener("input", () => {
+        ta.style.height = "auto";
+        ta.style.height = Math.min(160, ta.scrollHeight) + "px";
+      });
+      ta.addEventListener("keydown", e => {
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event("submit", { cancelable: true }));
+        }
+      });
+
+      const tbar = el("div", "ds-hm-tbar");
+      const left = el("div", "ds-hm-left");
+      const plusBtn = el("button", "ds-hm-ibtn");
+      plusBtn.type = "button";
+      plusBtn.setAttribute("aria-label", "Attach a photo or file");
+      plusBtn.append(mkIcon(["M12 5v14", "M5 12h14"]));
+      plusBtn.addEventListener("click", () => {
+        fadeFromHome(() => {
+          if (DESK.matches) goCenter("chat");
+          else if (T.go) T.go("chat");
+          setTimeout(() => { const a = $("c-add"); if (a) a.click(); }, 60);
+        });
+      });
+
+      const mtBtn = el("button", "ds-hm-mt");
+      mtBtn.type = "button";
+      mtBtn.setAttribute("aria-label", "Switch model and thinking effort");
+      const syncHomeModel = () => {
+        mtBtn.replaceChildren();
+        const srcIco = $("c-mt-ico");
+        if (srcIco && srcIco.firstChild) {
+          const icWrap = el("span", null);
+          icWrap.style.cssText = "display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;line-height:0;";
+          icWrap.append(srcIco.firstChild.cloneNode(true));
+          mtBtn.append(icWrap);
+        }
+        const mTxt = ($("c-mt-mod") && $("c-mt-mod").textContent) || "Auto";
+        const eTxt = ($("c-mt-eff") && $("c-mt-eff").textContent) || "Auto";
+        mtBtn.append(el("span", null, mTxt), el("span", "ds-hm-mt-eff", eTxt + " ⌃"));
+      };
+      syncHomeModel();
+      mtBtn.addEventListener("click", e => {
+        e.stopPropagation();
+        const realMt = $("c-model-think");
+        if (realMt) {
+          realMt.click();
+          setTimeout(() => {
+            const pop = document.querySelector(".ms-pop:not([hidden])");
+            if (pop) {
+              const r = mtBtn.getBoundingClientRect();
+              pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 292)) + "px";
+              pop.style.bottom = Math.max(12, window.innerHeight - r.top + 8) + "px";
+            }
+          }, 20);
+        }
+      });
+      left.append(plusBtn, mtBtn);
+
+      const right = el("div", "ds-hm-right");
+      const voiceBtn = el("button", "ds-hm-ibtn");
       voiceBtn.type = "button";
-      voiceBtn.setAttribute("aria-label", "Voice mode");
+      voiceBtn.setAttribute("aria-label", "Dictate");
       voiceBtn.append(mkIcon(["M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z", "M5 11a7 7 0 0 0 14 0", "M12 18v3"]));
       voiceBtn.addEventListener("click", () => {
         fadeFromHome(() => {
-          if (!DESK.matches && T.go) T.go("chat");
-          else if (!chatOpen) { chatOpen = true; applyLayout(); }
+          if (DESK.matches) goCenter("chat");
+          else if (T.go) T.go("chat");
           setTimeout(() => { const m = $("c-mic"); if (m) m.click(); }, 60);
         });
       });
@@ -1382,16 +1560,20 @@ html.ds-frameless #app {
       sendBtn.type = "submit";
       sendBtn.setAttribute("aria-label", "Send to Theta");
       sendBtn.append(mkIcon(["M5 12h14", "M13 6l6 6-6 6"]));
+      right.append(voiceBtn, sendBtn);
 
-      form.append(inp, voiceBtn, sendBtn);
+      tbar.append(left, right);
+      form.append(ta, tbar);
       form.addEventListener("submit", e => {
         e.preventDefault();
-        const val = inp.value.trim();
+        const val = ta.value.trim();
         if (!val) return;
-        inp.value = "";
+        ta.value = "";
+        ta.style.height = "auto";
         sendFromHome(val);
       });
-      dock.append(form, el("div", "ds-hm-foot", "Theta runs locally on your GPU and cloud providers · Click any widget or send a message"));
+      shell.append(spBar, form);
+      dock.append(shell, el("div", "ds-hm-foot", "Theta runs locally on your GPU and cloud providers · Click any widget or send a message"));
       hwWrap.append(dock);
     } catch {}
   }

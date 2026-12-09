@@ -437,6 +437,14 @@
     ["Violet", "#a78bfa"],
     ["Amber", "#ffb84d"],
   ];
+  const GREET_PRESETS = [
+    ["Matrix Cyan", "#4fd3ff"],
+    ["Crisp White", "#f5f5f7"],
+    ["Violet", "#a78bfa"],
+    ["Coral Rose", "#f472b6"],
+    ["Emerald", "#3ddc84"],
+    ["Amber", "#ffb84d"],
+  ];
   function normHex(s) {
     let v = String(s || "").trim();
     if (!v.startsWith("#")) v = "#" + v;
@@ -452,13 +460,33 @@
     return (0.299 * r + 0.587 * g + 0.114 * b) > 155 ? "#06080b" : "#ffffff";
   }
   function applyThemeColors() {
-    let bg = "#000000", btn = "#4fd3ff";
-    try { bg = normHex(localStorage.getItem("theta:qm_bg")) || bg; btn = normHex(localStorage.getItem("theta:qm_btn")) || btn; } catch (e) {}
-    const r = document.documentElement.style;
+    let bg = "#000000", btn = "#4fd3ff", greet = "", homeImg = "";
+    try {
+      bg = normHex(localStorage.getItem("theta:qm_bg")) || bg;
+      btn = normHex(localStorage.getItem("theta:qm_btn")) || btn;
+      greet = normHex(localStorage.getItem("theta:qm_greet")) || "";
+      homeImg = localStorage.getItem("theta:qm_home_bg_img") || "";
+    } catch (e) {}
+    const root = document.documentElement;
+    const r = root.style;
     r.setProperty("--qm-bg", bg);
     r.setProperty("--qm-btn", btn);
     r.setProperty("--qm-btn-fg", btnContrast(btn));
-    return {bg, btn};
+    if (greet) {
+      r.setProperty("--qm-greet", greet);
+      root.classList.add("qm-greet-solid");
+    } else {
+      r.removeProperty("--qm-greet");
+      root.classList.remove("qm-greet-solid");
+    }
+    if (homeImg && homeImg.startsWith("data:image/")) {
+      r.setProperty("--qm-home-bg-img", `url("${homeImg.replace(/"/g, "")}")`);
+      root.classList.add("qm-home-has-bg");
+    } else {
+      r.removeProperty("--qm-home-bg-img");
+      root.classList.remove("qm-home-has-bg");
+    }
+    return {bg, btn, greet, homeImg};
   }
   applyThemeColors();
 
@@ -496,7 +524,15 @@
       pick.addEventListener("input", () => { hexInp.value = pick.value.toUpperCase(); setVal(pick.value, false); });
       pick.addEventListener("change", () => setVal(pick.value, true));
       hexInp.addEventListener("input", () => { const h = normHex(hexInp.value); if (h) setVal(h, false); });
-      hexInp.addEventListener("blur", () => { const h = normHex(hexInp.value); if (h) setVal(h, true); else hexInp.value = (applyThemeColors()[key === "theta:qm_bg" ? "bg" : "btn"]).toUpperCase(); });
+      hexInp.addEventListener("blur", () => {
+        const h = normHex(hexInp.value);
+        if (h) setVal(h, true);
+        else {
+          const now = applyThemeColors();
+          const curVal = key === "theta:qm_bg" ? now.bg : key === "theta:qm_greet" ? (now.greet || "#4fd3ff") : now.btn;
+          hexInp.value = curVal.toUpperCase();
+        }
+      });
       hexInp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); hexInp.blur(); } });
       saveCol.addEventListener("click", () => {
         const h = normHex(hexInp.value) || pick.value;
@@ -533,6 +569,81 @@
 
     makeRow("Background color", "Main OLED canvas behind Home, Chat, and pages", "theta:qm_bg", "theta:qm_saved_bg", BG_PRESETS, cur.bg);
     makeRow("Main button color", "Send button and primary action buttons", "theta:qm_btn", "theta:qm_saved_btn", BTN_PRESETS, cur.btn);
+    makeRow("Greeting text color", "Home greeting headline (or reset to gradient)", "theta:qm_greet", "theta:qm_saved_greet", GREET_PRESETS, cur.greet || "#4fd3ff");
+    if (cur.greet) {
+      const lastRow = g.lastElementChild;
+      const rstBtn = el("button", "btn-dark", "Reset to gradient");
+      rstBtn.type = "button";
+      rstBtn.style.cssText = "align-self:flex-start;padding:4px 10px;font-size:11.5px;min-height:26px;border-radius:8px;";
+      rstBtn.addEventListener("click", () => {
+        try { localStorage.removeItem("theta:qm_greet"); } catch (e) {}
+        applyThemeColors();
+        renderThemeColors(page);
+      });
+      if (lastRow) lastRow.append(rstBtn);
+    }
+
+    // Home Background Image picker
+    const imgRow = el("div", "row-set");
+    imgRow.style.cssText = "flex-direction:column;align-items:stretch;gap:10px;";
+    const itop = el("div"); itop.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;";
+    const itxt = el("div", "txt");
+    itxt.append(el("b", null, "Home background image"), el("span", null, "Optional photo behind Home with an automatic dark readability scrim"));
+    const ictrl = el("div"); ictrl.style.cssText = "display:flex;align-items:center;gap:6px;";
+    const fileInp = el("input"); fileInp.type = "file"; fileInp.accept = "image/*"; fileInp.hidden = true;
+    const pickImgBtn = el("button", "btn-dark", cur.homeImg ? "Change image" : "Choose image");
+    pickImgBtn.type = "button";
+    pickImgBtn.style.cssText = "padding:6px 12px;font-size:12px;min-height:30px;border-radius:10px;";
+    pickImgBtn.addEventListener("click", () => fileInp.click());
+    fileInp.addEventListener("change", () => {
+      const f = fileInp.files && fileInp.files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 1920, scale = Math.min(1, maxW / Math.max(1, img.width));
+          const cv = document.createElement("canvas");
+          cv.width = Math.round(img.width * scale);
+          cv.height = Math.round(img.height * scale);
+          const ctx = cv.getContext("2d");
+          ctx.drawImage(img, 0, 0, cv.width, cv.height);
+          const dataUrl = cv.toDataURL("image/jpeg", 0.84);
+          try {
+            localStorage.setItem("theta:qm_home_bg_img", dataUrl);
+            applyThemeColors();
+            T.toast("Home background updated.");
+            renderThemeColors(page);
+          } catch (e) {
+            T.toast("Image too large for local storage — try a smaller photo.");
+          }
+        };
+        img.src = String(reader.result || "");
+      };
+      reader.readAsDataURL(f);
+    });
+    ictrl.append(fileInp, pickImgBtn);
+    if (cur.homeImg) {
+      const clrImg = el("button", "btn-dark", "Remove");
+      clrImg.type = "button";
+      clrImg.style.cssText = "padding:6px 12px;font-size:12px;min-height:30px;border-radius:10px;";
+      clrImg.addEventListener("click", () => {
+        try { localStorage.removeItem("theta:qm_home_bg_img"); } catch (e) {}
+        applyThemeColors();
+        T.toast("Home background removed.");
+        renderThemeColors(page);
+      });
+      ictrl.append(clrImg);
+    }
+    itop.append(itxt, ictrl);
+    imgRow.append(itop);
+    if (cur.homeImg) {
+      const thumb = el("div");
+      thumb.style.cssText = "height:72px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background-size:cover;background-position:center;";
+      thumb.style.backgroundImage = `linear-gradient(180deg, rgba(0,0,0,.35), rgba(0,0,0,.55)), url("${cur.homeImg.replace(/"/g, "")}")`;
+      imgRow.append(thumb);
+    }
+    g.append(imgRow);
 
     // Saved Color Combos row (Background + Main Button pairs)
     const cr = el("div", "row-set");
