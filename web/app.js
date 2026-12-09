@@ -738,8 +738,9 @@
     box.append(btn, body);
     return box;
   }
-  // ---- the dropdown under a message: "3 events · 70° clear · 4 sources ⌄", opening to one compact row each
-  const TRAY = new Set(["event", "weather", "email", "link", "place", "stock", "quote", "table", "steps", "comparison", "summary", "receipt", "note"]);
+  // ---- the dropdown under a message: only raw links & web sources fold into the compact tray;
+  // rich Intelligent UI cards (weather, stock, table, event, email, place, steps, quote, ui) render inline!
+  const TRAY = new Set(["link"]);
   const compactKinds = {};  // one-line renderers (cards.js): Theta.compact(type, fn)
   function tray(cards, sources, m) {
     const uniq = [], seen = new Set();

@@ -3,6 +3,7 @@
   "use strict";
   const FEATURES = ["calendar", "routines", "calls", "browser", "media", "passkeys"];
   FEATURES.push("live"); // Theta's screen: watch its browser work, take over
+  FEATURES.push("openui"); // OpenUI / ChatGPT Intelligent UI reactive composable card runtime
   FEATURES.push("cards"); // the card kit
   FEATURES.push("onboarding"); // the first-run intro, in the chat
   FEATURES.push("contacts"); // Apps > Contacts
@@ -31,7 +32,7 @@
   FEATURES.push("review"); // the Dec 2 page review: merged pages shown inside their new homes (load last)
   FEATURES.push("modelswitch"); // quick model switcher pill in the chat header (Desktop + iPhone)
   FEATURES.push("desktop_shell"); // desktop Option 1: 60px icon rail, center Home/Pages canvas, Modular Pane, docked right Chat
-  const V = "157";
+  const V = "158";
   for (const f of FEATURES) {
     const s = document.createElement("script");
     s.src = "/static/features/" + f + ".js?v=" + V; s.async = false;

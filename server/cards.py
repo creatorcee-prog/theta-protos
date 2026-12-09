@@ -362,6 +362,151 @@ def _file(d):
             "url": url, "note": _s(d.get("note"), 140)}
 
 
+_UI_KINDS = frozenset({
+    "stack", "vstack", "column", "row", "hstack", "grid", "divider", "header",
+    "text", "badge", "callout", "metric", "kpi", "progress", "slider", "toggle",
+    "switch", "select", "segmented", "input", "tabs", "chart", "table", "list",
+    "accordion", "steps", "button", "buttonrow", "actions", "image",
+})
+
+
+def _ui_clean_scalar(v, max_len=240):
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return v if (v == v and v not in (float("inf"), float("-inf"))) else 0
+    if v is None:
+        return ""
+    return _p(v, max_len)
+
+
+def _ui_clean_node(raw, depth, counter):
+    if depth > 8:
+        raise _err("ui component tree is too deep (max 8 levels)")
+    if not isinstance(raw, dict):
+        raise _err("every ui child must be an object with a 'type' field")
+    counter[0] += 1
+    if counter[0] > 80:
+        raise _err("ui card has too many components (max 80)")
+    kind = _s(raw.get("type") or raw.get("component") or "text", 24).lower()
+    if kind not in _UI_KINDS:
+        raise _err(f"unknown ui component type {kind!r}")
+    out = {"type": kind}
+    if raw.get("when"):
+        out["when"] = _s(raw.get("when"), 160)
+    for k in ("title", "subtitle", "kicker", "label", "text", "message", "detail",
+              "placeholder", "bind", "name", "prefix", "suffix", "format", "valueLabel",
+              "delta", "sub", "trend", "tone", "size", "variant", "justify", "chartType",
+              "kind", "inputType", "prompt", "alt"):
+        if k in raw and raw[k] not in (None, ""):
+            out[k] = _p(raw[k], 600) if k in ("text", "message", "subtitle") else _s(raw[k], 240)
+    for k in ("min", "max", "step", "gap", "cols"):
+        if k in raw and raw[k] not in (None, ""):
+            out[k] = _num(raw, k)
+    if "value" in raw and raw["value"] is not None:
+        out["value"] = _ui_clean_scalar(raw["value"], 240)
+    if "open" in raw:
+        out["open"] = bool(raw["open"])
+    if raw.get("url"):
+        out["url"] = https_url(raw.get("url"))
+    if raw.get("src"):
+        out["src"] = image_src(raw.get("src"))
+    if isinstance(raw.get("set"), dict):
+        out["set"] = {_s(sk, 40): _ui_clean_scalar(sv, 120) for sk, sv in list(raw["set"].items())[:16] if _s(sk, 40)}
+    if isinstance(raw.get("action"), dict):
+        act = {}
+        if raw["action"].get("prompt"):
+            act["prompt"] = _s(raw["action"]["prompt"], 300)
+        if raw["action"].get("url"):
+            act["url"] = https_url(raw["action"]["url"])
+        if raw["action"].get("reset"):
+            act["reset"] = True
+        if isinstance(raw["action"].get("set"), dict):
+            act["set"] = {_s(sk, 40): _ui_clean_scalar(sv, 120) for sk, sv in list(raw["action"]["set"].items())[:16] if _s(sk, 40)}
+        if act:
+            out["action"] = act
+    if isinstance(raw.get("options"), list):
+        opts = []
+        for o in raw["options"][:16]:
+            if isinstance(o, dict):
+                opts.append({"label": _s(o.get("label") or o.get("value"), 60), "value": _ui_clean_scalar(o.get("value") if "value" in o else o.get("label"), 60)})
+            else:
+                s = _s(o, 60)
+                if s:
+                    opts.append({"label": s, "value": s})
+        out["options"] = opts
+    if isinstance(raw.get("data"), list):
+        pts = []
+        for p in raw["data"][:24]:
+            if isinstance(p, dict):
+                pt = {"label": _s(p.get("label"), 40), "value": _ui_clean_scalar(p.get("value", 0), 80)}
+                if p.get("color"):
+                    pt["color"] = _s(p.get("color"), 24)
+                pts.append(pt)
+        out["data"] = pts
+    if isinstance(raw.get("columns"), list):
+        out["columns"] = [_s(c, 40) for c in raw["columns"][:8]]
+    if isinstance(raw.get("rows"), list):
+        out["rows"] = [[_cell(c) for c in r[:8]] for r in raw["rows"][:60] if isinstance(r, list)]
+    if isinstance(raw.get("items"), list):
+        items = []
+        for it in raw["items"][:30]:
+            if isinstance(it, dict):
+                item = {"title": _s(it.get("title") or it.get("label"), 120)}
+                if it.get("subtitle") or it.get("detail"):
+                    item["subtitle"] = _s(it.get("subtitle") or it.get("detail"), 180)
+                if it.get("value") is not None:
+                    item["value"] = _ui_clean_scalar(it.get("value"), 60)
+                if it.get("badge"):
+                    item["badge"] = _s(it.get("badge"), 40)
+                if it.get("url"):
+                    item["url"] = https_url(it.get("url"))
+                if it.get("prompt"):
+                    item["prompt"] = _s(it.get("prompt"), 240)
+                items.append(item)
+        out["items"] = items
+    if isinstance(raw.get("steps"), list):
+        steps = []
+        for st in raw["steps"][:12]:
+            if isinstance(st, dict):
+                s_name = _s(st.get("state") or "pending", 10).lower()
+                steps.append({"text": _s(st.get("text") or st.get("title"), 140),
+                              "state": s_name if s_name in STEP_STATES else "pending",
+                              "detail": _s(st.get("detail"), 140)})
+        out["steps"] = steps
+    if isinstance(raw.get("buttons"), list):
+        out["buttons"] = [_ui_clean_node({**b, "type": "button"}, depth + 1, counter) for b in raw["buttons"][:8] if isinstance(b, dict)]
+    if isinstance(raw.get("tabs"), list):
+        tabs = []
+        for tb in raw["tabs"][:6]:
+            if isinstance(tb, dict):
+                tabs.append({
+                    "id": _s(tb.get("id") or tb.get("label"), 40),
+                    "label": _s(tb.get("label") or tb.get("id") or "Tab", 40),
+                    "children": [_ui_clean_node(ch, depth + 1, counter) for ch in (tb.get("children") or [])[:20]],
+                })
+        out["tabs"] = tabs
+    if isinstance(raw.get("children"), list):
+        out["children"] = [_ui_clean_node(ch, depth + 1, counter) for ch in raw["children"][:30]]
+    return out
+
+
+def _ui(d):
+    children = _list(d, "children", lo=1, hi=30, required=True)
+    st_in = d.get("state") if isinstance(d.get("state"), dict) else {}
+    state = {_s(k, 40): _ui_clean_scalar(v, 160) for k, v in list(st_in.items())[:30] if _s(k, 40)}
+    counter = [0]
+    cleaned = [_ui_clean_node(ch, 0, counter) for ch in children]
+    return {
+        "kicker": _s(d.get("kicker"), 60),
+        "title": _s(d.get("title"), 120),
+        "subtitle": _s(d.get("subtitle"), 200),
+        "badge": _s(d.get("badge"), 40),
+        "state": state,
+        "children": cleaned,
+    }
+
+
 def _connect_v(d):
     svc = _s(d.get("service"), 30).lower()
     if svc not in SERVICES:
@@ -418,6 +563,16 @@ TYPES = {
     "file": {"check": _file, "doc": (
         "file: a document to open. Fields: name (required), size (bytes), kind ('PDF', 'Google Doc'...), url "
         "(https, or a same-site /api/ path), note.")},
+    "ui": {"check": _ui, "doc": (
+        "ui: a composable OpenUI / ChatGPT Intelligent UI interactive card with local reactive state (no LLM "
+        "round-trip on slider/tab/toggle/sort changes). Fields: title, kicker, subtitle, badge, state ({key: "
+        "initialVal}), children (required, list of typed components: stack, row, grid[cols], tabs[{id,label,"
+        "children}], metric[label,value,delta,trend], chart[chartType:bar|line|area|donut,data:[{label,value}]],"
+        "table[columns,rows], slider[bind,label,min,max,step,prefix,suffix], toggle[bind,label], select[bind,"
+        "options], input[bind,placeholder], progress[label,value,max], list[items], callout[text,tone], "
+        "accordion[title,children], steps[steps], button[label,variant,prompt|url|set], buttonrow[buttons], "
+        "text, badge, divider). Use {{ expr }} with $var state refs and math helpers (round, usd, pct, fmt, pow) "
+        "for live calculators, dashboards, comparisons, and interactive planners.")},
     "connect": {"check": _connect_v, "doc": (
         "connect: a service that isn't connected or set up. Fields: service (required: google, twilio, gemini, "
         "tavily, giphy or browser). The app adds the Connect button or the setup steps. Tools that refuse "

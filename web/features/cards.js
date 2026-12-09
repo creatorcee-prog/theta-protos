@@ -648,6 +648,10 @@ a.cards-in * { text-decoration: none; }
   };
 
   R.table = c => {
+    if (window.ThetaOpenUI && window.ThetaOpenUI.renderTable) {
+      const tblNode = window.ThetaOpenUI.renderTable({ title: c.title || "", columns: c.columns || [], rows: c.rows || [] }, {}, new Set());
+      return wrap("cards-tablecard", [c.title ? el("div", "cards-title", c.title) : null, tblNode, c.caption ? el("div", "cards-note", c.caption) : null]);
+    }
     const cols = c.columns || [], rows = c.rows || [];
     const numeric = cols.map((_, j) => rows.length && rows.every(r => typeof r[j] === "number" || /^[-+−$€£]?[\d.,]+%?$/.test(String(r[j] || "").trim()) || r[j] === ""));
     const tb = el("table", "cards-table" + ((c.columns || []).length <= 4 ? " fit" : "")), thead = el("thead"), hr = el("tr");
