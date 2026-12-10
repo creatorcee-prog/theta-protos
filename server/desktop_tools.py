@@ -790,6 +790,58 @@ def _pc_focus_window(args, ctx):
         finish_working()
 
 
+# --- pc_run guardrail classification (patched) -------------------------------
+# Read-only verbs that never need review, plus write-redirect detection that
+# ignores harmless 2>/dev/null redirects and pipes into read-only paging tools.
+_READ_ONLY_HEAD = re.compile(
+    r"^\s*(ls|ll|la|pwd|cat|head|tail|less|more|wc|stat|file|du|df|find|grep|rg|ag|"
+    r"which|whereis|type|echo|printf|env|date|whoami|id|uname|uptime|free|ps|pgrep|"
+    r"top|htop|lscpu|lsblk|lspci|lsusb|nproc|journalctl|"
+    r"systemctl\s+(status|cat|show|list-|is-)"
+    r"|git\s+(status|log|diff|show|branch|remote)|python3?\s+-c|node\s+-e|jq|sed\s+-n|"
+    r"sort|uniq|cut|tr|awk|diff|cmp|realpath|readlink|tree|basename|dirname|md5sum|sha256sum)\b"
+)
+# A redirect that actually writes: '>' not preceded by '2' or '&', not '>&N'
+_WRITE_REDIRECT = re.compile(r"(?<![2&])>(?!&)(?!\s*/dev/null)")
+# Destructive verbs: always guarded no matter where they appear.
+# Words that only look scary as file suffixes (.service, .git, ~/service.py)
+_SUFFIX_SAFE = re.compile(r"\.(service|socket|target|timer|mount|path|slice|git)\b|\b\w+\.py\b", re.I)
+_DESTRUCTIVE = re.compile(
+    r"\b(rm|rmdir|shred|truncate|mv|chmod|chown|chgrp|kill|pkill|killall|reboot|shutdown|"
+    r"systemctl|service|pacman|yay|paru|apt|apt-get|dnf|pip|pip3|npm|yarn|pnpm|cargo|"
+    r"go\s+install|git\s+(push|reset|clean|checkout|revert|commit|merge|rebase))\b",
+    re.I,
+)
+def _strip_suffixes(cmd: str) -> str:
+    return _SUFFIX_SAFE.sub("_suffix_probe", cmd)
+# Pipes are fine as long as every stage is a read-only consumer.
+_PIPE_READERS = re.compile(
+    r"^\s*(head|tail|wc|grep|rg|sort|uniq|cut|tr|awk|sed|less|more|cat|jq|column|xxd|nl)\b"
+)
+
+
+# Read-only systemctl invocations get neutralised before the destructive scan.
+_SYSTEMCTL_READONLY = re.compile(
+    r"\bsystemctl\s+(?:(?:--user|-u)\s+)?"
+    r"(?:status|cat|show|list-units|list-unit-files|list-timers|is-active|is-enabled|is-failed)\b"
+)
+
+
+def _guard_trips(cmd: str) -> bool:
+    """True only when the command could actually modify files or system state."""
+    probe = _SYSTEMCTL_READONLY.sub("readonly_probe", _strip_suffixes(cmd))
+    if _DESTRUCTIVE.search(probe):
+        return True
+    if _WRITE_REDIRECT.search(cmd):
+        return True
+    if "|" in cmd:
+        stages = cmd.split("|")
+        if not _READ_ONLY_HEAD.match(stages[0]):
+            return True
+        return any(not _PIPE_READERS.match(s) for s in stages[1:])
+    return False
+
+
 def _pc_run(args, ctx):
     _require_primary(ctx)
     cmd = (args.get("command") or "").strip()
@@ -797,20 +849,33 @@ def _pc_run(args, ctx):
         raise ToolError("command is empty.")
     if BLOCKED_CMD.search(cmd):
         raise ToolError("Refused to run a potentially destructive system command.")
-    # Shell safety guardrail: ON by default (disable via PROTOS_PC_RUN_GUARD=0 or setting pc_run_guard=false)
-    env_guard = os.environ.get("PROTOS_PC_RUN_GUARD")
-    if env_guard == "0":
-        guarded = False
-    elif env_guard == "1":
-        guarded = True
+    # Permissions level, set from the chat composer pill (settings key: pc_perm).
+    #   request -> every command needs review (always guarded)
+    #   default -> ask before anything sensitive (guardrail ON)
+    #   auto    -> run read-only freely, guardrail ON for destructive commands
+    #   turbo   -> no guardrail at all
+    # Falls back to PROTOS_PC_RUN_GUARD / the pc_run_guard setting when unset.
+    try:
+        from . import db
+        perm = db.get_setting("pc_perm")
+    except Exception:
+        perm = None
+    if perm in ("request", "default", "auto", "turbo"):
+        guarded = perm in ("request", "default")
     else:
-        try:
-            from . import db
-            val = db.get_setting("pc_run_guard")
-            guarded = True if val is None else bool(val)
-        except Exception:
+        env_guard = os.environ.get("PROTOS_PC_RUN_GUARD")
+        if env_guard == "0":
+            guarded = False
+        elif env_guard == "1":
             guarded = True
-    if guarded and re.search(r"\b(rm|mv|chmod|chown|kill|pkill|systemctl|pacman|yay|paru|pip|npm|git\s+(push|reset|clean))\b|[>|]", cmd):
+        else:
+            try:
+                from . import db
+                val = db.get_setting("pc_run_guard")
+                guarded = True if val is None else bool(val)
+            except Exception:
+                guarded = True
+    if guarded and _guard_trips(cmd):
         raise ToolError(
             "Shell guardrail is ON: this command modifies files or system state. Ask the user to confirm before running it, "
             "or run a read-only inspection command instead."

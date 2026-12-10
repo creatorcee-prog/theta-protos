@@ -15,6 +15,7 @@ Texts keep their own reviewer on top (server/texts.py); their switch is the "tex
     POST /api/approvals/policy {tool, auto}
 """
 from . import db
+import re
 
 SETTING = "auto_approve"
 POLICY = [  # (tool, label, what it does, outward, runs without a tap by default)
@@ -43,7 +44,48 @@ def _all():
     return v if isinstance(v, dict) else {}
 
 
+
+# --- hot-swap: remember the last pc_run command so `on()` can judge it for the `default` level ---
+_LAST_ARGS = {}
+
+
+def note_args(tool, args):
+    """Called before the approval check with the args of the call being decided."""
+    if isinstance(args, dict):
+        _LAST_ARGS[tool] = dict(args)
+
+# --- hot-swap: pc_run follows the composer Permissions pill (settings key: pc_perm) ---
+_PC_PERM_WRITE = re.compile(
+    r"(^|[;&|]\s*)(sudo|doas|rm|mv|cp|mkdir|rmdir|chmod|chown|ln|dd|mkfs\w*|"
+    r"systemctl\s+(--user\s+)?(start|stop|restart|reload|enable|disable|mask|unmask)|"
+    r"pacman|yay|paru|apt|apt-get|dnf|pip3?\s+install|npm\s+(-g\s+)?install|git\s+(push|reset|clean|checkout|commit)|"
+    r"kill|pkill|killall)\b")
+_PC_PERM_REDIRECT = re.compile(r">\s*[^&\s]|>>\s*[^&\s]|\btee\b")
+
+
+def _pc_run_is_write(cmd):
+    """True when the command could change files or system state (same idea as desktop_tools._guard_trips)."""
+    cmd = str(cmd or "")
+    return bool(_PC_PERM_WRITE.search(cmd) or _PC_PERM_REDIRECT.search(cmd))
+
+
 def on(tool):
+    """Is `tool` set to run without a tap?"""
+    if tool in ("pc_run", "pc_write_file"):
+        # The chat composer's Permissions pill is the single switch for local commands:
+        # request -> always ask, default -> ask for anything that writes, auto/turbo -> run it.
+        try:
+            perm = db.get_setting("pc_perm") or "auto"
+        except Exception:  # noqa: BLE001
+            perm = "auto"
+        perm = str(perm).strip().lower()
+        if perm == "request":
+            return False
+        if perm == "default":
+            return False if tool == "pc_write_file" else not _pc_run_is_write(
+                ((_LAST_ARGS or {}).get("pc_run") or {}).get("command"))
+        return True
+    
     """Is `tool` set to run without a tap?"""
     if tool == "send_text":
         return db.get_setting("texts_auto") is True
@@ -143,7 +185,32 @@ ROUTES = {"/api/approvals/policy": route}
 
 def context(bot, now):
     autos = [label for t, label, _w, _o, _d in POLICY if on(t)]
-    if not autos:
-        return ""
-    return ("Allowed without a tap (the user's setting): " + ", ".join(autos) + ". Those run right away when the "
-            "tool result says so; report what was done. Everything else waits for their Approve.")
+    asking = [label for t, label, _w, _o, _d in POLICY if not on(t)]
+    line = "Your permission level this reply: "
+    if autos:
+        line += "you may do these without a tap: " + ", ".join(autos) + "."
+    else:
+        line += "no outward or tidy action runs without a tap."
+    if asking:
+        line += " These wait for their Approve: " + ", ".join(asking) + "."
+    try:
+        from . import policies
+        s = policies.summary()
+        asks = sorted({r["note"] for r in policies.BUILTIN_ASK})
+        denies = sorted({r["note"] for r in policies.BUILTIN_DENY})
+        grants = s.get("session_grants") or []
+        extra = []
+        if asks:
+            extra.append("On the PC/shell, these always ask first: " + ", ".join(asks))
+        if denies:
+            extra.append("these are hard-blocked: " + ", ".join(denies))
+        if grants:
+            extra.append(f"{len(grants)} session grant(s) already approved this chat")
+        if extra:
+            line += " " + "; ".join(extra) + "."
+    except Exception:  # noqa: BLE001
+        pass
+    line += (" Scope the work to what is allowed now; if a task needs more, do everything up to the "
+             "blocked step, then say plainly what needs their tap and offer it. Never claim a blocked "
+             "action happened.")
+    return line

@@ -45,7 +45,8 @@
       let why = ""; try { const j = await r.clone().json(); why = (j && typeof j.error === "string" && j.error) || ""; } catch (err) {}
       const e = new Error(why ? why[0].toUpperCase() + why.slice(1) + (/[.!?]$/.test(why) ? "" : ".") : `HTTP ${r.status}`); e.status = r.status; throw e;
     }
-    return r.json();
+    let data = null; try { data = await r.json(); } catch (err) {}
+    return data === null ? {} : data;
   }
   const post = (path, body) => api(path, {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body || {})});
   const timeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
@@ -738,49 +739,62 @@
     box.append(btn, body);
     return box;
   }
-  // ---- the dropdown under a message: only raw links & web sources fold into the compact tray;
-  // rich Intelligent UI cards (weather, stock, table, event, email, place, steps, quote, ui) render inline!
-  const TRAY = new Set(["link"]);
+  // ---- All cards render directly inline inside the reply (never hidden behind a dropdown).
+  // Sources render as a ChatGPT-style "[icons] Sources" pill underneath the reply that expands cleanly on click.
+  const TRAY = new Set();
   const compactKinds = {};  // one-line renderers (cards.js): Theta.compact(type, fn)
+  const SRC_COLORS = ["#e5484d", "#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899", "#06b6d4", "#f97316"];
+  function srcHueColor(host) {
+    let h = 0;
+    const s = String(host || "");
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return SRC_COLORS[h % SRC_COLORS.length];
+  }
   function tray(cards, sources, m) {
     const uniq = [], seen = new Set();
     sources.forEach((s, i) => { const c = s && citeParts(`[${i + 1}]`, sources); if (c && !seen.has(c[0].url)) { seen.add(c[0].url); uniq.push(c[0]); } });
-    if (!cards.length && !uniq.length) return null;
-    const n = t => cards.filter(c => c.type === t).length, plural = (k, w, ws) => k === 1 ? `1 ${w}` : `${k} ${ws}`;
-    const parts = [];
-    const ev = cards.filter(c => c.type === "event");
-    if (ev.length === 1) parts.push(ev[0].title); else if (ev.length) parts.push(plural(ev.length, "event", "events"));
-    const wx = cards.find(c => c.type === "weather"); if (wx) parts.push(`${Math.round(Number(wx.temp) || 0)}° ${wx.condition || ""}`.trim());
-    if (n("email")) parts.push(plural(n("email"), "email", "emails"));
-    const links = cards.filter(c => c.type === "link");
-    if (links.length === 1 && !parts.length) parts.push(links[0].title || links[0].site || "1 link"); else if (links.length) parts.push(plural(links.length, "link", "links"));
-    if (n("place")) parts.push(plural(n("place"), "place", "places"));
-    for (const t of ["stock", "quote"]) if (n(t)) parts.push(plural(n(t), t, t + "s"));
-    if (uniq.length) parts.push(plural(uniq.length, "source", "sources"));
-    const box = el("div", "tray"), sum = el("button", "tray-sum"), list = el("div", "tray-list");
-    sum.type = "button"; sum.setAttribute("aria-expanded", "false");
-    const chev = svg("i-chev"); chev.classList.add("tray-chev");
-    sum.append(el("span", "tray-txt", parts.join(" · ")), chev);
-    list.hidden = true;
+    if (!uniq.length) return null;
+    const box = el("div", "src-pill-wrap");
+    const btn = el("button", "src-pill");
+    btn.type = "button";
+    btn.setAttribute("aria-expanded", "false");
+    const stack = el("span", "src-av-stack");
+    stack.setAttribute("aria-hidden", "true");
+    for (const s of uniq.slice(0, 3)) {
+      const host = String(s.label || "").replace(/^www\./, "");
+      const ch = (host[0] || "S").toUpperCase();
+      const av = el("span", "src-av", ch);
+      av.style.background = srcHueColor(host);
+      stack.append(av);
+    }
+    btn.append(stack, el("span", "src-pill-lbl", uniq.length === 1 ? "Source" : "Sources"));
+    const pop = el("div", "src-pop");
+    pop.hidden = true;
     let built = false;
     const build = () => {
-      for (const c of cards) {
-        const fn = compactKinds[c.type] || cardKinds[c.type];
-        try { const node = fn && fn(c, m); if (node) { node.classList.add("tray-row"); list.append(node); } } catch (err) { console.error(err); }
-      }
+      const hd = el("div", "src-pop-head", `${uniq.length} ${uniq.length === 1 ? "Source" : "Sources"}`);
+      pop.append(hd);
       for (const s of uniq) {
-        const a = el("a", "tray-row tray-src"); a.href = s.url; a.target = "_blank"; a.rel = "noopener noreferrer";
-        a.append(el("span", "tray-n", String(s.n)), el("span", "tray-st", s.title || s.label), el("span", "tray-site", s.label));
-        list.append(a);
+        const host = String(s.label || "").replace(/^www\./, "");
+        const a = el("a", "src-pop-item");
+        a.href = s.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+        const ic = el("span", "src-av", (host[0] || "S").toUpperCase());
+        ic.style.background = srcHueColor(host);
+        const tx = el("span", "src-pop-txt");
+        tx.append(el("b", null, s.title || host), el("small", null, host));
+        a.append(ic, tx);
+        pop.append(a);
       }
       built = true;
     };
-    sum.addEventListener("click", () => {
+    btn.addEventListener("click", () => {
       if (!built) build();
-      list.hidden = !list.hidden; sum.setAttribute("aria-expanded", String(!list.hidden)); box.classList.toggle("open", !list.hidden);
-      if (!list.hidden) requestAnimationFrame(() => list.scrollIntoView({block: "nearest", behavior: REDUCE.matches ? "auto" : "smooth"}));
+      pop.hidden = !pop.hidden;
+      btn.setAttribute("aria-expanded", String(!pop.hidden));
+      box.classList.toggle("open", !pop.hidden);
+      if (!pop.hidden) requestAnimationFrame(() => pop.scrollIntoView({block: "nearest", behavior: REDUCE.matches ? "auto" : "smooth"}));
     });
-    box.append(sum, list);
+    box.append(btn, pop);
     return box;
   }
   const decorators = []; // features add things to a message (images, call transcripts): Theta.decorate(fn)

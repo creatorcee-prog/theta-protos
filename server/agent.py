@@ -34,7 +34,7 @@ def _env_int(name, default):
         return default
 
 
-MAX_STEPS = _env_int("PROTOS_MAX_STEPS", 32)
+MAX_STEPS = _env_int("PROTOS_MAX_STEPS", 48)
 TOOL_SECONDS = 20
 TOOL_TIMEOUT_AWARE = True  # a tool with its own "timeout" gets that long (see _run_tools)
 TURN_SECONDS = _env_int("PROTOS_TURN_SECONDS", 360)
@@ -93,6 +93,17 @@ def _approval_key(name, args):
     return str(a.get("url") or a.get("to") or a.get("event_id") or a.get("file_id") or a.get("message_id") or "")
 
 
+def _log_approval(what, aid, tool="", preview=""):
+    """One stderr line per approval lifecycle event, so 'the card never showed up' is diagnosable
+    from journalctl instead of guesswork (app.log is imported lazily: app imports agent)."""
+    try:
+        from .app import log
+        extra = (" | " + re.sub(r"\s+", " ", str(preview))[:120]) if preview else ""
+        log(f"[approval] {what} id={aid} tool={tool}{extra}")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _approval(call, ctx, emit, info):
     """Turn a send-risk call into a pending approval. Returns the text the model sees."""
     name, args = call["name"], call.get("args") or {}
@@ -120,7 +131,9 @@ def _approval(call, ctx, emit, info):
             pass
         info["approvals"].remove(old)
     info["approvals"].append({"id": aid, "tool": name, "preview": text, "key": _approval_key(name, args)})
+    _log_approval("created", aid, name, preview=text)
     emit("approval", {"id": aid, "tool": name, "preview": text, "expires": action["expires"]})
+    _log_approval("emitted", aid, name)
     needs = _NEEDS.get(name)
     if needs and not _service_ready(needs):  # say so now, not when they tap Approve: the connect card comes too
         try:
@@ -460,6 +473,16 @@ def _run_tools(calls, ctx, emit, info, deadline):
                 traj.record_tool(info.get("steps", 0), c["id"], name, c.get("args") or {}, False, msg, 0, policy=pol_dec)
             results[i] = (c, False, msg)
             continue
+        if pol_dec and pol_dec.get("action") == "ask":
+            # hot-swap: feed the args to the approval layer, and don't ask twice for something the
+            # Permissions pill already allowed (that's what made a plain restart command need a card).
+            try:
+                from . import approvals as _A
+                _A.note_args(name, c.get("args") or {})
+                if pol_dec.get("source") in ("builtin_default", "user_rule", "session_grant") and _A.on(name):
+                    pol_dec = dict(pol_dec, action="allow", reason="")
+            except Exception:  # noqa: BLE001
+                pass
         if pol_dec and pol_dec.get("action") == "ask":
             ok, text = _approval(c, ctx, emit, info)
             if ok and pol_dec.get("reason"):

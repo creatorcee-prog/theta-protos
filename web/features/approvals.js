@@ -127,7 +127,8 @@ blockquote.q { margin: 8px 0; padding: 6px 12px; border-left: 3px solid #444; co
     calendar_invite: "calendar", calendar_delete: "calendar", calendar_move: "calendar",
     drive_share: "drive", drive_trash: "drive", call_someone: "phone", send_text: "phone"};
   const STATES = {done: ["good", "check", "Done"], auto: ["good", "bolt", "Done without asking"], denied: ["meh", "x", "Discarded"],
-    failed: ["bad", "x", "Didn't go through"], expired: ["meh", "clock", "Expired: ask again if you still want it"]};
+    failed: ["bad", "x", "Didn't go through"], expired: ["meh", "clock", "Expired: ask again if you still want it"],
+    handled: ["meh", "clock", "Already handled: someone answered this one"], missing: ["meh", "x", "That request is gone"]};
 
   function stateLine(state, result) {
     const [cls, ic, text] = STATES[state] || ["meh", "clock", state];
@@ -163,15 +164,30 @@ blockquote.q { margin: 8px 0; padding: 6px 12px; border-left: 3px solid #444; co
     const decide = async decision => {
       if (T.state.demo) { T.toast("Demo mode: nothing was sent."); return; }
       ok.disabled = no.disabled = true;
+      let st = null, res = null, why = "";
       try {
-        const r = await T.post("/api/approve", {id: c.id, decision});
-        const st = (r && r.state) || (decision === "deny" ? "denied" : "done");
-        T.store(key, st);
-        btns.replaceWith(...stateLine(st, r && r.result));
+        res = await T.post("/api/approve", {id: c.id, decision});
+        st = (res && res.state) || (decision === "deny" ? "denied" : "done");
       } catch (e) {
-        // 409: already handled elsewhere (another device, a double tap); show what the server says
+        // A settled card is not an error: /api/approve answers 200 with the real state (already denied, expired,
+        // missing...). An older server may 409 instead: then say "already handled", never guess the direction.
+        // Only a page served across a restart (stale token: 403) or a real fault leaves the buttons live.
+        const code = e && e.status, msg = (e && e.message) || "";
+        if (code === 409) st = "handled";
+        else if (code === 404 && /can't find that request|not find that request/i.test(msg)) st = "missing";
+        else { why = human(msg) || "That didn't go through. Try again."; }
+      }
+      if (st) {
+        T.store(key, st);
+        c.state = st;  // the object itself: a re-render (new message, agent switch) then shows the settled line too
+        const [line] = stateLine(st, res && res.result);
+        if (line && btns.isConnected) btns.replaceWith(line);
+        // fold the card into its receipt (and offer Undo when the server said it can put it back), as a list row does
+        const D = Dots();
+        if (D && D.folds(st) && box.isConnected) D.foldCard(box, {text: D.doneText(c, st), undo: D.undoFor(c)});
+      } else {
         ok.disabled = no.disabled = false;
-        T.toast(human(e && e.message) || "That didn't go through. Try again.", 3600);
+        T.toast(why, 3600);
       }
       window.dispatchEvent(new Event("protos:inbox"));
     };

@@ -262,6 +262,21 @@ button.oui-list-item:hover, a.oui-list-item:hover { background: rgba(255, 255, 2
 .oui-btn.ghost:hover { background: rgba(255, 255, 255, .08); color: #fff; }
 
 .oui-img { width: 100%; border-radius: 14px; display: block; object-fit: cover; max-height: 300px; background: rgba(255,255,255,.04); }
+/* Metric tones + fluid value sizing + progress fix (Theta, Dec 2026) */
+.oui-metric.accent { background: rgba(79, 211, 255, .07); border-color: rgba(79, 211, 255, .22); }
+.oui-metric.good { background: rgba(52, 199, 89, .08); border-color: rgba(52, 199, 89, .22); }
+.oui-metric.warn { background: rgba(255, 179, 64, .08); border-color: rgba(255, 179, 64, .24); }
+.oui-metric.bad { background: rgba(255, 69, 58, .08); border-color: rgba(255, 69, 58, .24); }
+.oui-metric.accent .oui-metric-val { color: #6ee0ff; }
+.oui-metric.good .oui-metric-val { color: #4cd964; }
+.oui-metric.warn .oui-metric-val { color: #ffc466; }
+.oui-metric.bad .oui-metric-val { color: #ff6961; }
+.oui-metric-val {
+  font-size: clamp(18px, 5.6vw, 24px);
+  overflow-wrap: anywhere; word-break: break-word; min-width: 0;
+}
+.oui-prog-frac { font-variant-numeric: tabular-nums; font-weight: 650; color: #fff; font-size: 13.5px; }
+
 `;
   document.head.append(style);
 
@@ -550,7 +565,8 @@ button.oui-list-item:hover, a.oui-list-item:hover { background: rgba(255, 255, 2
         node = el("div", "oui-callout" + tone);
         bindText(node, n.text || n.message || "");
       } else if (kind === "metric" || kind === "kpi") {
-        node = el("div", "oui-metric");
+        const mTone = ["accent", "good", "warn", "bad"].includes(n.tone) ? " " + n.tone : "";
+        node = el("div", "oui-metric" + mTone);
         const lbl = el("div", "oui-metric-lbl"); bindText(lbl, n.label || "");
         const val = el("div", "oui-metric-val"); bindText(val, n.value != null ? String(n.value) : "—");
         node.append(lbl, val);
@@ -575,10 +591,13 @@ button.oui-list-item:hover, a.oui-list-item:hover { background: rgba(255, 255, 2
         trk.append(fill);
         const upd = () => {
           const max = Math.max(1, evalNum(n.max != null ? n.max : 100, state, 100));
-          const v = Math.max(0, Math.min(max, evalNum(n.value, state, 0)));
+          const raw = evalNum(n.value, state, 0);
+          const v = Math.max(0, Math.min(max, raw));
           const p = Math.round((v / max) * 100);
-          fill.style.width = p + "%";
-          pctEl.textContent = n.valueLabel ? interpolate(n.valueLabel, state) : (p + "%");
+          fill.style.width = Math.min(100, Math.round((raw / max) * 100)) + "%";
+          pctEl.className = "oui-prog-frac";
+          pctEl.textContent = n.valueLabel ? interpolate(n.valueLabel, state)
+            : (max === 100 ? (p + "%") : (evalNum(n.value, state, 0) + " / " + max));
         };
         upd(); subs.add(upd);
         node.append(top, trk);

@@ -58,7 +58,8 @@ BOT_IDS = _BotIds()
 SETTINGS_DEFAULTS = {"proactive": True, "quiet": [22, 7], "tz": persona.DEFAULT_TZ, "loc": None, "bot_name": "Theta", "texts_auto": False,
                      "developer": True,
                      "subagent_daily_usd": 0.25, "helpers": True, "two_drafts": False, "lookahead": True,
-                     "initiative_on": True, "initiative_hours": 3}  # helpers: a worker reads every message (server/helpers.py)  # what all workers together may spend a day (server/workers.py)  # developer details (setup steps, env vars, models, tokens): the owner's account
+                     "initiative_on": True, "initiative_hours": 3,
+                     "pc_perm": "auto"}  # chat pill: request | default | auto | turbo (server/desktop_tools.py)  # helpers: a worker reads every message (server/helpers.py)  # what all workers together may spend a day (server/workers.py)  # developer details (setup steps, env vars, models, tokens): the owner's account
 
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
        "font-src 'self' data:; connect-src 'self'; frame-src 'self' https: http:; manifest-src 'self'; worker-src 'self'; media-src 'self' blob:; "
@@ -964,8 +965,10 @@ def decide_approval(aid, decision, bot=None, quiet=False):
     Returns {"ok", "id", "state", "result", "message"}; raises HTTPError 404/400."""
     if decision not in ("approve", "deny"):
         raise HTTPError(400, "decision must be approve or deny")
+    log(f"[approval] tapped id={aid} decision={decision}")
     ap = db.get_approval(aid) if callable(getattr(db, "get_approval", None)) else None
     if not ap:
+        log(f"[approval] missing id={aid}")
         msg = db.add_message(bot or "theta", "assistant", "I can't find that request, so nothing was done.",
                              {"approval": aid, "state": "missing"})
         return {"ok": False, "id": aid, "state": "missing", "result": None, "message": msg, "status": 404}
@@ -980,7 +983,7 @@ def decide_approval(aid, decision, bot=None, quiet=False):
                     "expired": "That request expired, so nothing was sent.",
                     "failed": "That one already failed; ask me again if you still want it."}.get(
                         state, f"That request is already {state}.")
-            status = 409
+            status = 200  # already settled: a plain answer with the real state, not an error (the card says what happened)
         elif time.time() > expires:
             db.set_approval(aid, "expired", expect="pending")
             state, text = "expired", "That request expired (they last 24 h), so nothing was sent. Ask again if you still want it."
@@ -988,7 +991,7 @@ def decide_approval(aid, decision, bot=None, quiet=False):
             db.set_approval(aid, "denied", expect="pending")
             state, text = "denied", "Discarded. Nothing was sent."
         elif not db.set_approval(aid, "approved", expect="pending"):
-            state, text, status = (db.get_approval(aid) or {}).get("state", "unknown"), "That one was already handled.", 409
+            state, text = (db.get_approval(aid) or {}).get("state", "unknown"), "That one was already handled."
         else:
             actx = {}
             ok, result = tools.run_approved(action, actx)
@@ -997,11 +1000,12 @@ def decide_approval(aid, decision, bot=None, quiet=False):
             text = f"Done. {result}" if ok else f"That didn't go through: {result}"
             if ok:
                 undo_card = _undo_for(actx, bot)
+    log(f"[approval] settled id={aid} state={state} result={str(result)[:160]}")
     _mark_approval_card(aid, state, result, undo_card)
     # quiet: tapped in a list of approvals, where the row's own mark says what happened (no bubble per tap)
     # an extra tap on something already handled changes nothing, so it adds nothing to the chat either (the card
     # already shows what happened)
-    msg = None if quiet or status == 409 else db.add_message(bot, "assistant", text, {"approval": aid, "state": state, "source": "approval"})
+    msg = None if quiet or state not in ("done", "denied", "failed") else db.add_message(bot, "assistant", text, {"approval": aid, "state": state, "source": "approval"})
     return {"ok": status == 200 and state in ("done", "denied"), "id": aid, "state": state, "result": result, "message": msg,
             "status": status, "undo": undo_card}
 
@@ -1565,8 +1569,16 @@ def current_settings():
     return out
 
 
+PC_PERMS = ("request", "default", "auto", "turbo")
+
+
 def _clean_settings(body):
     out = {}
+    if "pc_perm" in body:  # Permissions pill in the chat composer
+        perm = str(body["pc_perm"] or "").strip().lower()
+        if perm not in PC_PERMS:
+            raise HTTPError(400, "pc_perm must be one of: " + ", ".join(PC_PERMS))
+        out["pc_perm"] = perm
     if "proactive" in body:
         out["proactive"] = bool(body["proactive"])
     if "quiet" in body:

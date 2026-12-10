@@ -377,6 +377,34 @@ def current_think():
     return getattr(_think_tls, "effort", "auto")
 
 
+_ollama_caps_cache = {}
+
+
+def _ollama_caps(model):
+    """Capabilities Ollama reports for a local model ('tools', 'thinking', 'vision', ...).
+
+    Returns None when the lookup fails, so callers can fail open instead of blocking a model."""
+    key = str(model or "")
+    if key in _ollama_caps_cache:
+        return _ollama_caps_cache[key]
+    caps = None
+    try:
+        base = _local_url().rstrip("/")
+        if base.endswith("/v1"):
+            base = base[:-3]
+        req = urllib.request.Request(
+            base + "/api/show",
+            data=json.dumps({"model": model}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=5) as r:
+            caps = list((json.loads(r.read().decode("utf-8", "replace")) or {}).get("capabilities") or [])
+    except Exception:
+        caps = None
+    _ollama_caps_cache[key] = caps
+    return caps
+
+
 def _ollama_gen(provider, model, messages, max_tokens, tools=None, usage=None, tool_choice="auto", timeout=None, think=None):
     """Native Ollama /api/chat streaming with explicit options.num_ctx (overrides Ollama's 4096 default!),
     configurable thinking effort, native vision image support, and accurate token usage."""
@@ -410,13 +438,29 @@ def _ollama_gen(provider, model, messages, max_tokens, tools=None, usage=None, t
     if tools and tool_choice != "none":
         body["tools"] = _openai_tools(tools)
     def _is_complex_turn():
+        """True when this turn likely needs real reasoning. Deliberately conservative:
+        a think flip changes the prompt prefix and forces Ollama to re-prefill."""
         last_user = ""
         for m in reversed(messages or []):
             if m.get("role") == "user":
                 last_user = str(m.get("content") or "").strip()
                 break
-        complex_rx = r"\b(code|debug|fix|build|plan|analy[sz]e|compare|explain|prove|calculate|solve|refactor|design|architect|step by step|think|reason|research|write a |script|function|error|bug)\b"
-        return (len(last_user) > 220) or bool(re.search(complex_rx, last_user, re.I))
+        if len(last_user) > 220:
+            return True
+        # Bare "think" still fires on plain chatter ("I think I'll grab food"), so it stays out.
+        # Everything else from the original verb list is back in.
+        complex_rx = (r"\b(code|coding|debug|fix|build|plan|refactor|analy[sz]e|compare|"
+                      r"explain|prove|calculate|solve|design|architect|reason|research|"
+                      r"script|function|error|bug|step by step|write a |stack ?trace|"
+                      r"traceback|regression|regex|wifi|wi-fi|drop)\b")
+        if re.search(complex_rx, last_user, re.I):
+            return True
+        # Mid tool-loop: an earlier assistant turn called a tool and results came back.
+        # Tool *definitions* are attached on nearly every Theta turn, so they are not a signal.
+        msgs = messages or []
+        saw_tool_result = any(isinstance(m, dict) and m.get("role") == "tool" for m in msgs)
+        saw_tool_call = any(isinstance(m, dict) and m.get("tool_calls") for m in msgs)
+        return saw_tool_call and saw_tool_result
 
     if "gpt-oss" in ml:
         if eff in ("off", "low"):
@@ -427,13 +471,24 @@ def _ollama_gen(provider, model, messages, max_tokens, tools=None, usage=None, t
             # Smart auto: low effort on quick chat / single-step turns for fast TTFT, medium on complex tasks
             body["think"] = "medium" if _is_complex_turn() else "low"
     elif any(k in ml for k in ("qwen3", "qwen4", "deepseek-r1", "inkling")):
-        if eff == "off":
+        # Ollama 400s ("does not support thinking") on any truthy "think" for a model whose
+        # capabilities lack "thinking" (Inkling GGUFs reason from their own template), so only
+        # send the flag when the server says it understands it.
+        _caps = _ollama_caps(model)
+        if _caps is not None and "thinking" not in _caps:
+            body.pop("think", None)
+        elif eff == "off":
             body["think"] = False
         elif eff in ("medium", "high"):
             body["think"] = True
         else:
             # Smart auto/low: skip slow hidden <think> monologue on short casual messages so TTFT is ~1s instead of ~10s
             body["think"] = _is_complex_turn()
+        if "inkling" in ml:
+            # Inkling takes effort through its template (reasoning_effort 0.0-0.99), not Ollama's think flag
+            _ire = {"off": "none", "low": "low", "medium": "medium", "high": "high"}.get(eff) or (
+                "medium" if _is_complex_turn() else "low")
+            body["chat_template_kwargs"] = {"reasoning_effort": _ire}
     resp = _post(provider, url, {}, body, max(float(timeout or 0), 300.0))
     _set_usage(usage)
     calls = []

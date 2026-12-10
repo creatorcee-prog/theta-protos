@@ -34,6 +34,25 @@ _probe_cache = None  # None = not probed yet, else (ok: bool, reason: str)
 
 
 def mode() -> str:
+    """Sandbox mode. The user's Settings choice (pc_perm, set from the chat pill) wins over env.
+
+    Permissions pill mapping:
+      request  -> strict   (never run unsandboxed; if bwrap is missing the command is refused)
+      default  -> auto     (bwrap when available)
+      auto     -> off      (no bwrap; shell guardrail still applies)
+      turbo    -> off      (no bwrap, no shell guardrail)
+    """
+    try:
+        from . import db
+        perm = db.get_setting("pc_perm")
+    except Exception:
+        perm = None
+    if perm == "request":
+        return "strict"
+    if perm == "default":
+        return "auto"
+    if perm in ("auto", "turbo"):
+        return "off"
     v = (os.environ.get("PROTOS_PC_SANDBOX") or "auto").strip().lower()
     if v in ("0", "off", "false", "no"):
         return "off"

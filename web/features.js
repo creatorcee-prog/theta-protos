@@ -31,8 +31,9 @@
   FEATURES.push("prefs"); // "Which answer do you like more?": the preference test between models (server/prefs.py)
   FEATURES.push("review"); // the Dec 2 page review: merged pages shown inside their new homes (load last)
   FEATURES.push("modelswitch"); // quick model switcher pill in the chat header (Desktop + iPhone)
+  FEATURES.push("permpill"); // permissions pill next to the mic in the composer (Request / Default / Auto / Turbo)
   FEATURES.push("desktop_shell"); // desktop Option 1: 60px icon rail, center Home/Pages canvas, Modular Pane, docked right Chat
-  const V = "158";
+  const V = "160";
   for (const f of FEATURES) {
     const s = document.createElement("script");
     s.src = "/static/features/" + f + ".js?v=" + V; s.async = false;
