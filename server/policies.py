@@ -16,6 +16,8 @@ API:
 
 import fnmatch
 import os
+import re
+import shlex
 import secrets
 import threading
 import time
@@ -37,7 +39,7 @@ BUILTIN_DENY = [
     {"tool": "pc_write_file", "action": "deny", "pattern": "~/.ssh/*", "note": "SSH keys"},
     {"tool": "pc_write_file", "action": "deny", "pattern": "~/.gnupg/*", "note": "GPG keys"},
     {"tool": "pc_write_file", "action": "deny", "pattern": "~/.config/theta-protos/.env", "note": "Theta secrets"},
-    {"tool": "pc_run", "action": "deny", "pattern": "*rm -rf /*", "note": "Destructive root delete"},
+    {"tool": "pc_run", "action": "deny", "pattern": "__root_delete__", "note": "Destructive root delete"},
     {"tool": "pc_run", "action": "deny", "pattern": "*mkfs*", "note": "Filesystem format"},
     {"tool": "pc_run", "action": "deny", "pattern": "*dd if=*", "note": "Raw disk write"},
     {"tool": "pc_run", "action": "deny", "pattern": "*| sh*", "note": "Pipe to shell"},
@@ -100,9 +102,58 @@ def _extract_target(tool: str, args: dict) -> str:
     return str(a.get("to") or a.get("target") or a.get("url") or "").strip()
 
 
+# Root-level targets only: wiping these whole trees is the hard block.
+_TOP_DIRS = {
+    "/home", "/etc", "/usr", "/var", "/boot", "/root", "/opt", "/srv",
+    "/bin", "/sbin", "/lib", "/lib64", "/lib32", "/proc", "/sys", "/dev",
+    "/mnt", "/media", "/run", "/tmp",
+}
+
+
+def _is_root_path(p: str) -> bool:
+    """True only for a root path or its whole contents, e.g. /, /*, /home, /home/*."""
+    q = str(p or "")
+    if q in ("/", "/*", "~", "~/"):
+        return True
+    base = q[:-2] if q.endswith("/*") else q
+    base = base.rstrip("/")
+    if base in ("", "/"):
+        return True
+    return base in _TOP_DIRS
+
+
+def _is_root_delete(cmd: str) -> bool:
+    """True for a recursive delete aimed at a root path. Subdirectories are allowed."""
+    c = str(cmd or "")
+    if "rm" not in c:
+        return False
+    for seg in re.split(r"[;&|\n]", c):
+        try:
+            toks = shlex.split(seg, posix=True)
+        except Exception:
+            toks = seg.split()
+        while toks and toks[0] in ("sudo", "doas", "command", "nice"):
+            toks = toks[1:]
+        if not toks or toks[0] != "rm":
+            continue
+        rest = toks[1:]
+        flags = [t for t in rest if t.startswith("-")]
+        recursive = any("r" in f.lower() for f in flags if not f.startswith("--")) or any(
+            f == "--recursive" for f in flags
+        )
+        if not recursive:
+            continue
+        paths = [t for t in rest if not t.startswith("-")]
+        if any(_is_root_path(t) for t in paths):
+            return True
+    return False
+
+
 def _matches(tool: str, pattern: str, target: str) -> bool:
     if not pattern or not target:
         return False
+    if pattern == "__root_delete__":
+        return _is_root_delete(target)
     pat = str(pattern).strip()
     if tool in ("pc_read_file", "pc_write_file", "pc_list_dir", "pc_open"):
         if pat.startswith("~/"):
@@ -192,12 +243,21 @@ def active_sessions() -> list[dict]:
         return [dict(v) for v in _session_grants.values()]
 
 
+def _turbo() -> bool:
+    """True when the composer Permissions pill is Turbo: hard denies only, no built-in asks, no taint asks."""
+    try:
+        return str(db.get_setting("pc_perm") or "").strip().lower() == "turbo"
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def evaluate(tool: str, args: dict, ctx: dict | None = None, info: dict | None = None) -> dict:
     """Evaluate a tool call against deny rules, taint barrier, session grants, user rules, and defaults.
     Returns {"action": "allow"|"ask"|"deny", "reason": str, "rule": str, "source": str}.
     """
     target = _extract_target(tool, args or {})
     u_rules = user_rules()
+    turbo = _turbo()
 
     # 1. Hard DENY (user deny + built-in deny) — always wins
     for src, rlist in (("user_deny", [r for r in u_rules if r.get("action") == "deny"]), ("builtin_deny", BUILTIN_DENY)):
@@ -228,6 +288,8 @@ def evaluate(tool: str, args: dict, ctx: dict | None = None, info: dict | None =
     decision = {"action": "allow", "reason": "", "rule": "", "source": "default"}
     if sess_hit:
         decision = {"action": "allow", "reason": "Allowed by active session grant.", "rule": sess_hit["pattern"], "source": "session"}
+    elif user_hit and turbo and user_hit.get("action") == "ask":
+        decision = {"action": "allow", "reason": "Turbo overrides user ask rule.", "rule": user_hit["pattern"], "source": "turbo"}
     elif user_hit:
         decision = {
             "action": user_hit["action"],
@@ -238,6 +300,8 @@ def evaluate(tool: str, args: dict, ctx: dict | None = None, info: dict | None =
     else:
         for r in BUILTIN_ASK:
             if r["tool"] == tool and _matches(tool, r["pattern"], target):
+                if turbo:
+                    break  # Turbo: built-in ask list does not card, hard denies above still win
                 decision = {
                     "action": "ask",
                     "reason": f"Requires approval ({r.get('note') or r['pattern']}).",
@@ -252,7 +316,7 @@ def evaluate(tool: str, args: dict, ctx: dict | None = None, info: dict | None =
                     break
 
     # 5. Taint barrier: untrusted external content or unattended turns downgrade allow -> ask on local exec/write
-    if decision["action"] == "allow" and tool in ("pc_run", "pc_write_file"):
+    if decision["action"] == "allow" and tool in ("pc_run", "pc_write_file") and not turbo:
         try:
             from . import approvals
             is_tainted = approvals.tainted(info) or bool((ctx or {}).get("routine") or (ctx or {}).get("resume"))
